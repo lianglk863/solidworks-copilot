@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<title>SolidWorks Copilot 面板 · TaskPane(IE)</title>
+<style>
+body{margin:0;background:#f4f6f9;color:#1b2430;font:12px/1.55 "Microsoft YaHei",Arial,sans-serif}
+#hdr{background:#fff;border-bottom:1px solid #e2e7ef;padding:9px 12px}
+#htitle{font-size:14px;font-weight:bold}
+#hsub{color:#6b7686;font-size:11px;margin-top:2px;word-break:break-all}
+.badge{font-size:10px;color:#6b7686;font-weight:normal;background:#eef2f8;padding:1px 6px;border-radius:9px}
+#mockbar{display:none;background:#fef3c7;color:#92400e;font-size:11px;padding:3px 10px;text-align:center}
+.card{background:#fff;border:1px solid #e2e7ef;border-radius:10px;margin:10px 10px 0 10px;padding:9px 11px}
+.chead{margin-bottom:5px;overflow:hidden}
+.chead b{font-size:13px}
+.rule{float:right;color:#2563eb;font-size:11px;font-weight:bold}
+.kv{border-bottom:1px dashed #e2e7ef;padding:3px 0;overflow:hidden}
+.kv span{color:#6b7686;float:left;width:58px}
+.kv b{font-weight:normal;display:block;margin-left:64px;word-break:break-all}
+.r{border-bottom:1px dashed #e2e7ef;padding:5px 0;overflow:hidden}
+.r .l{float:left;width:58px;color:#6b7686;font-size:11px;font-weight:bold}
+.r .t{margin-left:64px}
+.r.next .t{font-weight:bold}
+.ask{margin-top:6px;padding:5px 8px;background:#eef2f8;color:#b45309;font-size:11px}
+.actions{margin-top:8px}
+button{font-family:"Microsoft YaHei",Arial,sans-serif;font-size:12px;padding:5px 9px;margin:0 6px 6px 0;border-radius:7px;border:1px solid #d5dbe6;background:#fff;color:#1b2430;cursor:pointer}
+button.primary{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:bold}
+.toolbar{padding:8px 10px 14px 10px}
+.hint{color:#6b7686;font-size:11px;padding:0 12px 10px 12px;line-height:1.5}
+#toast{display:none;position:fixed;left:8px;right:8px;bottom:10px;background:#111827;color:#fff;font-size:12px;padding:7px 10px;border-radius:8px;text-align:center}
+.err{color:#dc2626;font-size:12px;padding:4px 0}
+</style>
+</head>
+<body>
+<div id="hdr">
+  <div id="htitle">SolidWorks Copilot <span class="badge" id="badge">L2</span></div>
+  <div id="hsub">连接中…</div>
+</div>
+<div id="mockbar">MOCK 预览模式：未连接 SolidWorks，数据来自 sample_state.json</div>
+
+<div class="card">
+  <div class="chead"><b>当前状态（只读）</b><span class="rule" id="ustate">—</span></div>
+  <div id="stateRows"></div>
+</div>
+
+<div class="card">
+  <div class="chead"><b id="cardTitle">建议卡</b><span class="rule" id="cardRule"></span></div>
+  <div id="rows"></div>
+  <div id="ask" class="ask" style="display:none"></div>
+  <div id="actions" class="actions"></div>
+</div>
+
+<div class="card">
+  <div class="chead"><b>交图体检（C-01）</b><span class="rule" id="chkSummary">—</span></div>
+  <div class="hint">选工程图导出的 PDF 或 DXF，读回文本层尺寸与模型真值比对。只读，不改图。</div>
+  <div style="margin-top:6px">
+    <input type="file" id="chkPdf" accept=".pdf,.dxf">
+    <button id="btnCheck">开始体检</button>
+  </div>
+  <div id="chkResult" style="margin-top:6px"></div>
+</div>
+
+<div class="card">
+  <div class="chead"><b>报错速查（L1 §6）</b><span class="rule" id="errRule">—</span></div>
+  <div style="margin-top:6px">
+    <select id="errSel"><option value="">选择报错症状…</option></select>
+    <button id="btnErr">出建议卡</button>
+  </div>
+  <div id="errResult" style="margin-top:6px"></div>
+</div>
+
+<div class="card">
+  <div class="chead"><b>一键诊断</b><span class="rule" id="diagSummary">—</span></div>
+  <div style="margin-top:6px"><button id="btnDiag">运行诊断</button></div>
+  <div id="diagResult" style="margin-top:6px"></div>
+</div>
+
+<div class="card">
+  <div class="chead"><b>陪练（T3 · CSWA/CSWP）</b><span class="rule" id="drillSummary">—</span></div>
+  <div class="hint">出题→自己画→按评分点批改，AI 不代做。</div>
+  <div style="margin-top:6px">
+    <select id="drillSel"><option value="">选题…</option></select>
+    <button id="btnDrillPick">出题</button>
+  </div>
+  <div id="drillQuestion" style="margin-top:6px"></div>
+  <div id="drillGrade" style="margin-top:6px"></div>
+  <div id="drillResult" style="margin-top:6px"></div>
+  <div style="margin-top:6px"><button id="btnWeak">薄弱项清单</button></div>
+  <div id="weakResult" style="margin-top:6px"></div>
+</div>
+
+<div class="card">
+  <div class="chead"><b>复盘沉淀（T4）</b><span class="rule" id="reviewSummary">—</span></div>
+  <div style="margin-top:6px"><button id="btnReview">刷新复盘</button></div>
+  <div id="reviewResult" style="margin-top:6px"></div>
+</div>
+
+<div class="card">
+  <div class="chead"><b>门禁 · 验收 · 防NG</b><span class="rule" id="permMode">—</span></div>
+  <div class="hint" style="padding:0 0 4px 0">权限模式由人切换，API 不接受提权；8 道门禁无自动判据者标「需人工」。</div>
+  <div style="margin-top:4px">
+    <button id="btnGates">评估8道门禁</button>
+    <button id="btnProof">采集真机验收记录</button>
+    <button id="btnGdt">GD&T速查</button>
+  </div>
+  <div id="gateResult" style="margin-top:4px"></div>
+  <div id="proofResult" style="margin-top:4px"></div>
+  <div id="gdtResult" style="margin-top:4px"></div>
+  <div style="margin-top:6px">
+    壁厚 <input id="dfmWall" type="number" step="any" style="width:56px">
+    边距 <input id="dfmEdge" type="number" step="any" style="width:56px">
+    孔距 <input id="dfmPitch" type="number" step="any" style="width:56px">
+    圆角 <input id="dfmFillet" type="number" step="any" style="width:56px">
+    孔径 <input id="dfmHole" type="number" step="any" style="width:56px">
+    <button id="btnDfm">参数体检</button>
+  </div>
+  <div id="dfmResult" style="margin-top:4px"></div>
+</div>
+
+<div class="toolbar">
+  <button id="btnUndo">撤销上一步</button>
+</div>
+<div id="applyResult" class="hint" style="padding:4px 0"></div>
+<div class="hint">只读状态 → 给建议；点「采纳」并确认后才执行（写前影子备份 + 写后回读校验）。白名单：加几何关系 / 重命名 / 撤销。</div>
+<div id="toast"></div>
+
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  var DOC = { part: "零件", assembly: "装配体", drawing: "工程图", unknown: "未知" };
+  var ST = { under: "欠定义", fully: "完全定义", over: "过定义", unknown: "未知" };
+  var CHK = { pass: "通过", warn: "警示", fail: "不通过", manual: "需人工" };
+  var state = null, card = null, mock = false, lastErr = "", toastTimer = null;
+  var lastCheckReport = null;
+  var lastDocKey = null, lastDocName = "";
+  var VLABEL = { verified: "已回读确认", uncertain: "证据不足（不冒充成功）", mismatch: "回读不符",
+    mismatch_rolled_back: "回读不符·已自动改回", mismatch_rollback_failed: "回读不符·自动改回失败",
+    skipped_precheck: "预检未通过·未执行" };
+
+  function toast(msg) {
+    var t = $("toast");
+    t.innerHTML = esc(msg);
+    t.style.display = "block";
+    if (toastTimer) { clearTimeout(toastTimer); }
+    toastTimer = setTimeout(function () { t.style.display = "none"; }, 2400);
+  }
+
+  function ajax(method, url, body, cb) {
+    var xhr = new XMLHttpRequest();
+    xhr.open(method, url, true);
+    if (body) { xhr.setRequestHeader("Content-Type", "application/json"); }
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) { return; }
+      var data = null;
+      try { data = JSON.parse(xhr.responseText); } catch (e) { data = null; }
+      cb(xhr.status, data);
+    };
+    xhr.send(body ? JSON.stringify(body) : null);
+  }
+
+  function renderHeader() {
+    var dname = "无文档";
+    if (lastErr) { dname = "连接失败"; }
+    else if (state && state.doc) { dname = state.doc.name || "未命名"; }
+    $("hsub").innerHTML = esc(dname);
+    $("badge").innerHTML = mock ? "L2 · MOCK" : "L2 · LIVE";
+    $("mockbar").style.display = mock ? "block" : "none";
+  }
+
+  function renderState() {
+    var box = $("stateRows");
+    if (lastErr && !state) {
+      box.innerHTML = '<div class="err">读取失败：' + esc(lastErr) + "</div>";
+      return;
+    }
+    if (!state) { box.innerHTML = ""; return; }
+    var doc = state.doc || {};
+    var sk = state.active_sketch;
+    var feats = state.features || [];
+    var sel = state.selection || {};
+    var mass = state.mass;
+    var rows = [];
+    rows.push(["文档", (doc.name || "—") + " · " + (DOC[doc.type] || doc.type || "?") + (doc.modified ? " · 已修改" : "")]);
+    if (sk) {
+      rows.push(["草图", (sk.name || "当前草图") + " · " + (ST[sk.status] || sk.status) + "（raw=" + sk.status_raw + "）"]);
+    } else {
+      rows.push(["草图", "未在草图编辑"]);
+    }
+    rows.push(["选中", (sel.count || 0) + " 个对象"]);
+    var lastFeat = feats.length ? feats[feats.length - 1].name || "" : "";
+    rows.push(["特征数", feats.length + " 个" + (lastFeat ? " · 最后：" + lastFeat : "")]);
+    if (mass && mass.mass_kg != null) {
+      rows.push(["质量", Number(mass.mass_kg).toFixed(4) + " kg"]);
+    }
+    var html = "";
+    for (var i = 0; i < rows.length; i++) {
+      html += '<div class="kv"><span>' + esc(rows[i][0]) + "</span><b>" + esc(rows[i][1]) + "</b></div>";
+    }
+    box.innerHTML = html;
+  }
+
+  function renderCard() {
+    var rowsEl = $("rows"), askEl = $("ask"), actEl = $("actions");
+    if (!card) {
+      rowsEl.innerHTML = ""; actEl.innerHTML = ""; askEl.style.display = "none";
+      $("cardTitle").innerHTML = "建议卡";
+      $("cardRule").innerHTML = "";
+      return;
+    }
+    $("cardTitle").innerHTML = esc("建议卡 · " + (card.stage || ""));
+    $("cardRule").innerHTML = esc((card.rule || "") + (card.rule_title ? " " + card.rule_title : ""));
+    var html = "";
+    var rows = card.rows || [];
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      html += '<div class="r' + (r.label === "下一步" ? " next" : "") + '"><div class="l">'
+        + esc(r.label) + '</div><div class="t">' + esc(r.text) + "</div></div>";
+    }
+    rowsEl.innerHTML = html;
+
+    if (card.ask) { askEl.style.display = "block"; askEl.innerHTML = "看不清时只问：" + esc(card.ask); }
+    else { askEl.style.display = "none"; }
+
+    actEl.innerHTML = "";
+    var acts = card.actions || [];
+    for (var j = 0; j < acts.length; j++) {
+      (function (a) {
+        var b = document.createElement("button");
+        b.className = "primary";
+        b.innerHTML = esc("采纳：" + a.label);
+        b.onclick = function () { applyAction(a); };
+        actEl.appendChild(b);
+      })(acts[j]);
+    }
+  }
+
+  function renderAll() { renderHeader(); renderState(); renderCard(); }
+
+  function refresh() {
+    ajax("GET", "/api/snapshot", null, function (sc, s) {
+      if (!s) {
+        lastErr = "本地服务未启动（先运行 python server.py）";
+        state = null; card = null; renderAll(); return;
+      }
+      mock = !!s.mock; lastErr = s.error || ""; state = s.state || null; card = s.card || null;
+      // 活动文档身份变更 → 重置建议卡与旧文档的体检/速查结果
+      var di = s.doc_identity || {};
+      if (lastDocKey !== null && di.key !== undefined && di.key !== lastDocKey) {
+        var newName = (state && state.doc && state.doc.name) || "无文档";
+        card = null; lastCheckReport = null;
+        if ($("chkResult")) { $("chkResult").innerHTML = ""; $("chkSummary").innerHTML = "—"; }
+        if ($("errResult")) { $("errResult").innerHTML = ""; $("errRule").innerHTML = "—"; }
+        toast("活动文档已切换（" + (lastDocName || "上一个文档") + " → " + newName + "），已重置建议卡");
+      }
+      if (di.key !== undefined) {
+        lastDocKey = di.key;
+        lastDocName = (state && state.doc && state.doc.name) || "";
+      }
+      renderAll();
+    });
+  }
+
+  function showApplyResult(j) {
+    var box = $("applyResult");
+    if (!box || !j) { return; }
+    var v = j.verify || {};
+    var vl = VLABEL[v.status] || v.status || "—";
+    var h = '<b style="color:' + (j.ok ? "#16a34a" : "#dc2626") + '">' + (j.ok ? "已执行" : "未执行/失败")
+      + "</b>：" + esc(j.msg || "");
+    if (v.status) { h += "<br>写后回读校验：<b>" + esc(vl) + "</b>" + (v.detail ? " — " + esc(v.detail) : ""); }
+    if (j.shadow_id) { h += "<br>影子备份：logs/shadow/" + esc(j.shadow_id) + ".json"; }
+    if (j.rollback_result) { h += "<br>自动回滚：" + esc(j.rollback_result.detail || ""); }
+    if (j.rollback && !j.ok) { h += '<br><span style="color:#b45309">回滚指引：' + esc(j.rollback) + "</span>"; }
+    box.innerHTML = h;
+  }
+
+  function applyAction(action) {
+    if (!window.confirm("AI 建议：" + (action.label || action.type) + "\n\n将执行这一步（写前影子备份 + 写后回读校验）。确认执行？")) { return; }
+    ajax("POST", "/api/apply", { confirm: true, action: action }, function (sc, j) {
+      if (j) {
+        var vl = (j.verify && (VLABEL[j.verify.status] || j.verify.status)) || "";
+        toast((j.msg || (j.ok ? "已执行" : "执行失败")) + (vl ? "｜" + vl : ""));
+        showApplyResult(j);
+      }
+      else { toast("请求失败"); }
+      setTimeout(refresh, 300);
+    });
+  }
+
+  $("btnUndo").onclick = function () { applyAction({ type: "undo", label: "撤销上一步" }); };
+
+  function runCheck() {
+    var f = $("chkPdf").files && $("chkPdf").files[0];
+    if (!f) { toast("先选一个工程图 PDF 或 DXF"); return; }
+    $("chkSummary").innerHTML = "体检中…";
+    $("chkResult").innerHTML = "";
+    var fd = new FormData();
+    fd.append("pdf", f);
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/drawing_check", true);
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) { return; }
+      var j = null;
+      try { j = JSON.parse(xhr.responseText); } catch (e) { j = null; }
+      if (!j || j.error) {
+        $("chkSummary").innerHTML = "失败";
+        $("chkResult").innerHTML = '<div class="err">' + esc(j ? j.error : "请求失败") + "</div>";
+        return;
+      }
+      var s = j.summary || {};
+      $("chkSummary").innerHTML = esc(CHK[s.status] || s.status || "—");
+      var h = "";
+      var miss = j.missing || [], bad = j.mismatch || [];
+      if (miss.length || bad.length) {
+        h += '<div class="ask"><b>标注问题（先修再交）</b><br>';
+        for (var i = 0; i < miss.length; i++) {
+          h += "• " + esc(miss[i].msg) + "（建议标在" + esc(miss[i].view_hint || "待定") + "）<br>";
+        }
+        for (var k = 0; k < bad.length; k++) { h += "• " + esc(bad[k].msg) + "<br>"; }
+        h += "</div>";
+      }
+      h += '<div class="hint" style="padding:6px 0 0 0">真值来源：' + esc(j.truth_source || "—")
+        + "　|　PDF " + (j.pdf_pages || 0) + " 页　|　尺寸 " + ((j.dimensions || []).length)
+        + " 处　|　容差 ±" + j.tolerance_mm + "mm</div>";
+      var cl = j.checklist || [];
+      for (var n = 0; n < cl.length; n++) {
+        h += '<div class="r"><div class="l">' + cl[n].no + " · " + esc(CHK[cl[n].status] || cl[n].status)
+          + '</div><div class="t">' + esc(cl[n].title) + "<br><span style=\"color:#6b7686\">"
+          + esc(cl[n].evidence) + "</span></div></div>";
+      }
+      $("chkResult").innerHTML = h;
+      lastCheckReport = j;
+    };
+    xhr.send(fd);
+  }
+  $("btnCheck").onclick = runCheck;
+
+  var DIAG = { pass: "全部通过", fail: "有失败项", mock: "MOCK 模式", partial: "部分跳过" };
+  var DICON = { ok: "✓", fail: "✗", skip: "–" };
+  function runDiag() {
+    $("diagSummary").innerHTML = "诊断中…";
+    $("diagResult").innerHTML = "";
+    ajax("GET", "/api/selftest", null, function (sc, j) {
+      if (!j) {
+        $("diagSummary").innerHTML = "失败";
+        $("diagResult").innerHTML = '<div class="err">诊断请求失败</div>';
+        return;
+      }
+      $("diagSummary").innerHTML = esc((DIAG[j.overall] || j.overall)
+        + "（通过 " + j.passed + " / 失败 " + j.failed + " / 跳过 " + j.skipped + "）");
+      var h = "", items = j.items || [];
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        var col = it.status === "fail" ? "#dc2626" : (it.status === "ok" ? "#16a34a" : "#6b7686");
+        h += '<div class="r"><div class="l" style="color:' + col + '">'
+          + (DICON[it.status] || "?") + " " + esc(it.name)
+          + '</div><div class="t">' + esc(it.detail)
+          + (it.ms ? ' <span style="color:#6b7686;font-size:11px">(' + it.ms + 'ms)</span>' : "")
+          + "</div></div>";
+      }
+      $("diagResult").innerHTML = h;
+    });
+  }
+  $("btnDiag").onclick = runDiag;
+
+  function initErrTopics() {
+    ajax("GET", "/api/error_quick", null, function (sc, j) {
+      if (!j) { return; }
+      var sel = $("errSel"), topics = j.topics || [];
+      for (var i = 0; i < topics.length; i++) {
+        var o = document.createElement("option");
+        o.value = topics[i].id;
+        o.innerHTML = esc(topics[i].id + " · " + topics[i].symptom);
+        sel.appendChild(o);
+      }
+    });
+  }
+  function runErr() {
+    var id = $("errSel").value;
+    if (!id) { toast("先选一个报错症状"); return; }
+    ajax("GET", "/api/error_quick?q=" + encodeURIComponent(id), null, function (sc, j) {
+      var c = j && j.card;
+      if (!c) { $("errResult").innerHTML = '<div class="err">没有匹配的建议卡</div>'; return; }
+      $("errRule").innerHTML = esc((c.rule || "") + (c.rule_title ? " " + c.rule_title : ""));
+      var rows = c.rows || [], h = "";
+      for (var i = 0; i < rows.length; i++) {
+        h += '<div class="r' + (rows[i].label === "下一步" ? " next" : "") + '"><div class="l">'
+          + esc(rows[i].label) + '</div><div class="t">' + esc(rows[i].text) + "</div></div>";
+      }
+      $("errResult").innerHTML = h;
+    });
+  }
+  $("btnErr").onclick = runErr;
+  initErrTopics();
+
+  // ---------- T3 陪练（IE11 / ES5） ----------
+  var curDrill = null;
+  function initDrills() {
+    ajax("GET", "/api/drills", null, function (sc, j) {
+      if (!j) { return; }
+      var sel = $("drillSel"), ds = j.drills || [];
+      for (var i = 0; i < ds.length; i++) {
+        var o = document.createElement("option");
+        o.value = ds[i].id;
+        o.innerHTML = esc(ds[i].id + " · " + ds[i].cert + " " + ds[i].category + " " + ds[i].title);
+        sel.appendChild(o);
+      }
+    });
+  }
+  function pickDrill() {
+    var id = $("drillSel").value;
+    if (!id) { toast("先选一道题"); return; }
+    $("drillSummary").innerHTML = "出题…";
+    ajax("GET", "/api/drill?id=" + encodeURIComponent(id), null, function (sc, j) {
+      if (!j || j.error) { $("drillSummary").innerHTML = "失败"; $("drillQuestion").innerHTML = '<div class="err">没有匹配的题目</div>'; return; }
+      curDrill = j;
+      $("drillSummary").innerHTML = esc(j.id);
+      var h = '<div class="r"><div class="l">题目</div><div class="t"><b>' + esc(j.title) + "</b><br>" + esc(j.brief) + "</div></div>";
+      h += '<div class="r"><div class="l">评分点</div><div class="t">';
+      var rr = j.rubric || [];
+      for (var i = 0; i < rr.length; i++) { h += esc(rr[i].id + " " + rr[i].label + "（" + rr[i].weight + "分 · " + rr[i].rule + "）") + "<br>"; }
+      h += "</div></div>";
+      // 简易作答表单：尺寸 + 草图状态 + 孔规格/数量 + 材料
+      var f = '<div class="hint">自己做完后填结果，点「批改」（只读，不代做）：</div><div style="margin-top:6px">';
+      var spec = j.spec || {}, dims = spec.dims || {};
+      for (var k in dims) {
+        if (dims.hasOwnProperty(k)) { f += esc(k) + ' <input data-dim="' + esc(k) + '" type="number" step="any" style="width:62px">&nbsp; '; }
+      }
+      f += '</div><div style="margin-top:6px">草图状态 <select id="dgSketch"><option value="">未选</option><option value="fully">完全定义</option><option value="under">欠定义</option><option value="over">过定义</option></select>';
+      if (spec.holes) { f += ' &nbsp;孔规格 <input id="dgHoleSpec" style="width:62px" placeholder="' + esc(spec.holes.spec || "") + '"> &nbsp;孔数 <input id="dgHoleCount" type="number" style="width:46px">'; }
+      f += ' &nbsp;材料 <input id="dgMat" style="width:110px" placeholder="' + esc(spec.material || "") + '">';
+      f += '</div><div style="margin-top:6px">特征类型(逗号分隔) <input id="dgFeats" style="width:100%"></div>';
+      f += '<div style="margin-top:6px"><button class="primary" id="btnGrade">按评分点批改</button></div>';
+      $("drillQuestion").innerHTML = h;
+      $("drillGrade").innerHTML = f;
+      $("drillResult").innerHTML = "";
+      $("btnGrade").onclick = gradeDrill;
+    });
+  }
+  function gradeDrill() {
+    if (!curDrill) { return; }
+    var dims = {};
+    var ins = $("drillGrade").getElementsByTagName("input");
+    for (var i = 0; i < ins.length; i++) {
+      var dk = ins[i].getAttribute("data-dim");
+      if (dk && ins[i].value !== "") { dims[dk] = Number(ins[i].value); }
+    }
+    var sub = {
+      dims: dims,
+      sketch_status: $("dgSketch").value || null,
+      material: $("dgMat").value || null,
+      features: ($("dgFeats").value || "").replace(/，/g, ",").split(","),
+      holes: { spec: $("dgHoleSpec") ? ($("dgHoleSpec").value || null) : null,
+               count: $("dgHoleCount") && $("dgHoleCount").value !== "" ? Number($("dgHoleCount").value) : null }
+    };
+    ajax("POST", "/api/drill_grade", { drill_id: curDrill.id, submission: sub, record: true }, function (sc, j) {
+      if (!j || j.error) { $("drillResult").innerHTML = '<div class="err">' + esc(j ? j.error : "批改失败") + "</div>"; return; }
+      var h = '<div class="ask"><b>' + esc(j.grade) + "</b> · " + esc(j.summary) + "</div>";
+      var items = j.items || [];
+      for (var n = 0; n < items.length; n++) {
+        var it = items[n];
+        h += '<div class="r"><div class="l" style="color:' + (it.passed ? "#16a34a" : "#dc2626") + '">'
+          + (it.passed ? "✓ " : "✗ ") + esc(it.id) + " · " + it.earned + "/" + it.weight
+          + '</div><div class="t">' + esc(it.label) + '<br><span style="color:#6b7686">期望 '
+          + esc(it.expected) + " ｜ 实际 " + esc(it.got)
+          + ((it.rule_titles && it.rule_titles.length) ? "<br>规则：" + esc(it.rule_titles.join(" / ")) : "")
+          + "</span></div></div>";
+      }
+      var wd = j.wrong_rule_details || [];
+      if (wd.length) {
+        h += '<div class="ask" style="margin-top:6px"><b>错题 → 规则号</b><br>';
+        for (var m = 0; m < wd.length; m++) {
+          h += "• " + esc(wd[m].rule) + " " + esc(wd[m].title || "（题库未收录该规则号）")
+            + "：失 " + wd[m].lost_weight + " 分" + (wd[m].stage ? "（" + esc(wd[m].stage) + "阶段）" : "") + "<br>";
+        }
+        h += "</div>";
+      }
+      $("drillResult").innerHTML = h;
+      if (j.recorded) { runWeak(); }
+    });
+  }
+  function runWeak() {
+    ajax("GET", "/api/weak_profile", null, function (sc, j) {
+      if (!j) { $("weakResult").innerHTML = '<div class="err">薄弱项请求失败</div>'; return; }
+      if (!j.has_data) { $("weakResult").innerHTML = '<div class="hint">' + esc(j.note || "暂无真实批改记录") + "</div>"; return; }
+      var h = '<div class="hint" style="padding:0 0 4px 0">真实批改 ' + j.attempts + " 次（通过 " + j.passed
+        + "，通过率 " + (j.pass_rate * 100).toFixed(1) + "%）</div>";
+      var ws = j.weak_rules || [];
+      for (var i = 0; i < ws.length; i++) {
+        var w = ws[i], prac = [];
+        for (var k = 0; k < w.practice.length && k < 3; k++) { prac.push(w.practice[k].id); }
+        h += '<div class="r"><div class="l">' + esc(w.priority) + " · " + esc(w.rule)
+          + '</div><div class="t"><b>' + esc(w.title || "（未收录规则号）") + "</b>（" + esc(w.stage || "—") + "）<br>"
+          + '<span style="color:#6b7686;font-size:11px">失分 ' + w.miss_count + " 次 · 累计丢 " + w.lost_weight
+          + " 分 · 题目 " + esc((w.drills || []).join("、")) + " · 推荐练习 " + esc(prac.join("、") || "—") + "</span></div></div>";
+      }
+      $("weakResult").innerHTML = h;
+    });
+  }
+  $("btnDrillPick").onclick = pickDrill;
+  $("btnWeak").onclick = runWeak;
+  initDrills();
+
+  // ---------- T4 复盘（IE11 / ES5） ----------
+  function runReview() {
+    $("reviewSummary").innerHTML = "统计中…";
+    $("reviewResult").innerHTML = "";
+    ajax("GET", "/api/review", null, function (sc, j) {
+      if (!j) { $("reviewSummary").innerHTML = "失败"; $("reviewResult").innerHTML = '<div class="err">复盘请求失败</div>'; return; }
+      var w = j.weekly || {}, c = j.compare || {}, b = c.before || {}, a = c.after || {};
+      $("reviewSummary").innerHTML = w.has_data ? esc(w.week + " · " + w.total + " 条") : "暂无真实数据";
+      var h = '<div class="r"><div class="l">命中率</div><div class="t"><b>改前 '
+        + (b.hit || 0) + "/" + (b.total || 0) + "（" + ((b.rate || 0) * 100).toFixed(1) + "%） → 改后 "
+        + (a.hit || 0) + "/" + (a.total || 0) + "（" + ((a.rate || 0) * 100).toFixed(1) + "%）</b>；提升 +" + (c.delta_hit || 0) + " 项</div></div>";
+      if (!w.has_data) { h += '<div class="hint">' + esc(w.note || "apply.log 暂无真实记录，不编造数据。") + "</div>"; }
+      else {
+        h += '<div class="hint">共 ' + w.total + " 条（成功 " + w.ok + " / 失败 " + w.fail
+          + "，成功率 " + (w.ok_rate * 100).toFixed(1) + "%）</div>";
+        var tc = w.top_causes || [];
+        for (var i = 0; i < tc.length; i++) {
+          h += '<div class="r"><div class="l">' + esc(tc[i].cause) + '</div><div class="t">' + tc[i].count + " 次</div></div>";
+        }
+      }
+      $("reviewResult").innerHTML = h;
+    });
+  }
+  $("btnReview").onclick = runReview;
+
+  // ---------- 门禁 / 验收 / GD&T / 防NG（IE11 / ES5） ----------
+  var GL = { pass: "通过", warn: "警示", fail: "不通过", manual: "需人工" };
+  function loadPerm() {
+    ajax("GET", "/api/permission", null, function (sc, j) {
+      if (!j) { return; }
+      $("permMode").innerHTML = esc("权限：" + j.mode);
+    });
+  }
+  function runGates() {
+    $("gateResult").innerHTML = '<div class="hint" style="padding:0">评估中…</div>';
+    ajax("POST", "/api/delivery_gates", { state: state, check_report: lastCheckReport }, function (sc, j) {
+      if (!j) { $("gateResult").innerHTML = '<div class="err">门禁请求失败</div>'; return; }
+      var c = j.count || {};
+      var h = '<div class="ask"><b>8 道交付门禁 · ' + esc(GL[j.overall] || j.overall) + "</b>（通过 " + (c.pass || 0)
+        + " · 警示 " + (c.warn || 0) + " · 不通过 " + (c.fail || 0) + " · 需人工 " + (c.manual || 0) + "）</div>";
+      var gs = j.gates || [];
+      for (var i = 0; i < gs.length; i++) {
+        var g = gs[i];
+        h += '<div class="r"><div class="l">' + esc(g.id) + " · " + esc(GL[g.status] || g.status)
+          + '</div><div class="t"><b>' + esc(g.title) + "</b>（" + esc(g.rule) + "）<br><span style=\"color:#6b7686\">"
+          + esc(g.evidence) + "</span></div></div>";
+      }
+      $("gateResult").innerHTML = h;
+    });
+  }
+  function runProof() {
+    $("proofResult").innerHTML = '<div class="hint" style="padding:0">采集中…</div>';
+    ajax("POST", "/api/verification", { save: true }, function (sc, j) {
+      if (!j) { $("proofResult").innerHTML = '<div class="err">验收请求失败</div>'; return; }
+      var lbl = { pass: "通过", fail: "不通过", skip: "未采集" }, c = j.count || {};
+      var h = '<div class="ask"><b>真机验收记录</b>（通过 ' + (c.pass || 0) + " · 不通过 " + (c.fail || 0)
+        + " · 未采集 " + (c.skip || 0) + "）</div>";
+      var items = j.items || [];
+      for (var i = 0; i < items.length; i++) {
+        h += '<div class="r"><div class="l">' + esc(items[i].id) + " · " + esc(lbl[items[i].status] || items[i].status)
+          + '</div><div class="t">' + esc(items[i].name) + "<br><span style=\"color:#6b7686\">"
+          + esc(items[i].evidence) + "</span></div></div>";
+      }
+      if (j.saved && j.saved.md) { h += '<div class="hint" style="padding:4px 0 0 0">已保存：' + esc(j.saved.md) + "</div>"; }
+      $("proofResult").innerHTML = h;
+    });
+  }
+  function runGdt() {
+    ajax("GET", "/api/gdt", null, function (sc, j) {
+      if (!j) { $("gdtResult").innerHTML = '<div class="err">GD&T 请求失败</div>'; return; }
+      var h = '<div class="hint" style="padding:0 0 4px 0">' + esc(j.standard || "") + "</div>";
+      var sy = j.symbols || [];
+      for (var i = 0; i < sy.length; i++) {
+        h += '<div class="r"><div class="l">' + esc(sy[i].name) + '</div><div class="t">' + esc(sy[i].symbol || "")
+          + "（" + esc(sy[i].category || "") + "）" + esc(sy[i].tip || "") + "</div></div>";
+      }
+      $("gdtResult").innerHTML = h;
+    });
+  }
+  function runDfm() {
+    var params = {};
+    function num(id) { var v = $(id).value; return v === "" ? null : Number(v); }
+    var w = num("dfmWall"), e = num("dfmEdge"), p = num("dfmPitch"), f = num("dfmFillet"), d = num("dfmHole");
+    if (w !== null) { params.wall_mm = w; }
+    if (e !== null) { params.edge_dist_mm = e; }
+    if (p !== null) { params.hole_pitch_mm = p; }
+    if (f !== null) { params.fillet_r_mm = f; }
+    if (d !== null) { params.hole_d_mm = d; }
+    ajax("POST", "/api/dfm_check", { params: params }, function (sc, j) {
+      if (!j || j.error) { $("dfmResult").innerHTML = '<div class="err">' + esc(j ? j.error : "请求失败") + "</div>"; return; }
+      var lbl = { pass: "合格", ng: "NG", skip: "未评" }, c = j.count || {};
+      var h = '<div class="ask"><b>防 NG 参数体检 · ' + esc(lbl[j.overall] || j.overall) + "</b></div>";
+      var items = j.items || [];
+      for (var i = 0; i < items.length; i++) {
+        h += '<div class="r"><div class="l">' + esc(items[i].id) + " · " + esc(lbl[items[i].status] || items[i].status)
+          + '</div><div class="t">' + esc(items[i].name) + "：" + esc(items[i].msg) + "（" + esc(items[i].rule) + "）</div></div>";
+      }
+      $("dfmResult").innerHTML = h;
+    });
+  }
+  $("btnGates").onclick = runGates;
+  $("btnProof").onclick = runProof;
+  $("btnGdt").onclick = runGdt;
+  $("btnDfm").onclick = runDfm;
+  loadPerm();
+
+  refresh();
+  setInterval(refresh, 2000);
+})();
+</script>
+</body>
+</html>

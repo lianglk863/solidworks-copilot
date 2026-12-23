@@ -1,0 +1,29 @@
+REGEDIT4
+
+[HKEY_CLASSES_ROOT\SwCopilot.Addin]
+@="SwCopilot.SwCopilotAddin"
+
+[HKEY_CLASSES_ROOT\SwCopilot.Addin\CLSID]
+@="{B6D3F1A2-7C4E-4F3B-9A51-2E8D6C0B7F45}"
+
+[HKEY_CLASSES_ROOT\CLSID\{B6D3F1A2-7C4E-4F3B-9A51-2E8D6C0B7F45}]
+@="SwCopilot.SwCopilotAddin"
+
+[HKEY_CLASSES_ROOT\CLSID\{B6D3F1A2-7C4E-4F3B-9A51-2E8D6C0B7F45}\InprocServer32]
+@="mscoree.dll"
+"ThreadingModel"="Both"
+"Class"="SwCopilot.SwCopilotAddin"
+"Assembly"="SwCopilotAddin, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null"
+"RuntimeVersion"="v4.0.30319"
+"CodeBase"="file:///D:/deliverables/接收项目/2026-12-23/project/solidworks-copilot/addin_taskpane/bin/SwCopilotAddin.dll"
+
+[HKEY_CLASSES_ROOT\CLSID\{B6D3F1A2-7C4E-4F3B-9A51-2E8D6C0B7F45}\InprocServer32\0.0.0.0]
+"Class"="SwCopilot.SwCopilotAddin"
+"Assembly"="SwCopilotAddin, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null"
+"RuntimeVersion"="v4.0.30319"
+"CodeBase"="file:///D:/deliverables/接收项目/2026-12-23/project/solidworks-copilot/addin_taskpane/bin/SwCopilotAddin.dll"
+
+[HKEY_CLASSES_ROOT\CLSID\{B6D3F1A2-7C4E-4F3B-9A51-2E8D6C0B7F45}\ProgId]
+@="SwCopilot.Addin"
+
+[HKEY_CLASSES_ROOT\CLSID\{B6D3F1A2-7C4E-4F3B-9A51-2E8D6C0B7F45}\Implemented Categories\{62C8FE65-4EBB-45E7-B440-6E39B2CDBF29}]

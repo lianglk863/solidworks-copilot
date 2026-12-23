@@ -1,0 +1,551 @@
+# -*- coding: utf-8 -*-
+"""工程图「交图体检」（T1）：读回 PDF 文本层尺寸，与模型真值比对，输出 12 项清单。
+
+纯 Python + pypdf，不依赖 SolidWorks，可在 Linux 下跑单测。
+核心判定：
+- 漏标：模型关键尺寸（包围盒 X/Y/Z、已知孔径）在 PDF 文本层找不到匹配值；
+- 错标：PDF 里出现与真值接近但超出容差的尺寸，定位到页码与上下文。
+只读：不修改 PDF、不写 SolidWorks；只在调用方指定路径时输出 report.json / report.md。
+"""
+import argparse
+import io
+import json
+import os
+import re
+
+try:
+    from pypdf import PdfReader
+except ImportError:  # pragma: no cover
+    PdfReader = None
+
+try:
+    import ezdxf
+except ImportError:  # pragma: no cover
+    ezdxf = None
+
+# 与 L1 §5 C-01 12 项自检一一对应
+CHECKLIST_TITLES = [
+    (1, "所有草图完全定义", "C-01 / S-04"),
+    (2, "无重建错误图标", "C-01"),
+    (3, "特征树重命名清晰", "C-01 / F-03"),
+    (4, "材料 + 密度设置", "C-01"),
+    (5, "质量/重心核对过", "C-01"),
+    (6, "干涉检查通过", "C-01 / A-04"),
+    (7, "视图数与方向够用", "C-01 / D-01"),
+    (8, "尺寸基准统一、无封闭尺寸链", "C-01 / D-03"),
+    (9, "公差/形位/粗糙度齐全", "C-01 / D-05"),
+    (10, "标题栏（图号、名称、材料、比例、设计/审核）", "C-01"),
+    (11, "图框与比例正确", "C-01 / D-06"),
+    (12, "导出 PDF 后标注值回读核对过一次", "C-01 / D-03"),
+]
+
+# 尺寸正则：直径 / 半径 / 螺纹 / 线性（可带 ±公差）
+_PATTERNS = [
+    ("diameter", re.compile(r"(?:[ØΦφ⌀]|DIA\s*)\s*(\d+(?:\.\d+)?)", re.I)),
+    ("radius", re.compile(r"(?<![A-Za-z])R\s*(\d+(?:\.\d+)?)", re.I)),
+    ("thread", re.compile(r"(?<![A-Za-z])M\s*(\d+(?:\.\d+)?)", re.I)),
+    ("linear", re.compile(r"(?<![A-Za-z0-9.:\-])(\d+(?:\.\d+)?)(?:\s*±\s*\d+(?:\.\d+)?)?(?![A-Za-z0-9])")),
+]
+
+
+def _reader(pdf):
+    if isinstance(pdf, (bytes, bytearray)):
+        return PdfReader(io.BytesIO(pdf))
+    if hasattr(pdf, "read"):
+        return PdfReader(pdf)
+    return PdfReader(pdf)
+
+
+def extract_pdf(pdf):
+    """pdf 可为文件路径、bytes 或 file-like；返回逐页文本。"""
+    if PdfReader is None:
+        return {"pages": [], "error": "缺少 pypdf，请先执行 python -m pip install pypdf"}
+    try:
+        reader = _reader(pdf)
+        pages = [(p.extract_text() or "") for p in reader.pages]
+        return {"pages": pages, "error": None}
+    except Exception as e:
+        return {"pages": [], "error": "PDF 读取失败：%s" % e}
+
+
+def detect_format(src):
+    """按字节头或扩展名识别工程图格式，返回 'pdf' / 'dxf' / 'unknown'。"""
+    if isinstance(src, (bytes, bytearray)):
+        head = bytes(src[:16]).lstrip()
+        if head.startswith(b"%PDF"):
+            return "pdf"
+        if head.startswith((b"  0", b"  1", b"  2", b"  3", b"  9", b"999")) or b"SECTION" in bytes(src[:4096]):
+            return "dxf"
+        return "unknown"
+    if hasattr(src, "read"):
+        try:
+            pos = src.tell()
+            head = src.read(16)
+            src.seek(pos)
+            return detect_format(head)
+        except Exception:
+            return "unknown"
+    name = str(src).lower()
+    if name.endswith(".dxf"):
+        return "dxf"
+    if name.endswith(".pdf"):
+        return "pdf"
+    return "unknown"
+
+
+def _dxf_doc(src):
+    if isinstance(src, (bytes, bytearray)) or hasattr(src, "read"):
+        import tempfile
+        data = bytes(src) if isinstance(src, (bytes, bytearray)) else src.read()
+        if not isinstance(data, bytes):
+            data = str(data).encode("utf-8")
+        fd, tmp = tempfile.mkstemp(suffix=".dxf")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+            return ezdxf.readfile(tmp)
+        finally:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+    return ezdxf.readfile(src)
+
+
+def extract_dxf(dxf):
+    """从 DXF 的 TEXT/MTEXT/DIMENSION/ATTRIB 实体读回标注文本，供尺寸比对。
+
+    dxf 可为路径、bytes 或 file-like；返回逐页文本（DXF 模型空间+布局合并为 1 页）。
+    """
+    if ezdxf is None:
+        return {"pages": [], "error": "缺少 ezdxf，请先执行 python -m pip install ezdxf"}
+    try:
+        doc = _dxf_doc(dxf)
+        lines = []
+
+        def walk(space):
+            for e in space:
+                t = e.dxftype()
+                txt = None
+                if t == "TEXT":
+                    txt = e.dxf.get("text", "")
+                elif t == "MTEXT":
+                    txt = e.plain_text()
+                elif t == "ATTRIB":
+                    txt = e.dxf.get("text", "")
+                elif t == "DIMENSION":
+                    txt = e.dxf.get("text", "")
+                    if not txt or txt == "<>":
+                        try:
+                            m = e.get_measurement()
+                            txt = ("%g" % round(float(m), 4))
+                            dt = int(e.dxf.get("dimtype", 0)) & 0x0F
+                            if dt == 3:      # 直径标注
+                                txt = "DIA " + txt
+                            elif dt == 4:    # 半径标注
+                                txt = "R " + txt
+                        except Exception:
+                            txt = ""
+                elif t == "INSERT":
+                    for a in e.attribs:
+                        lines.append(str(a.dxf.get("text", "")))
+                if txt:
+                    s = str(txt).replace("\\P", " ").replace("\n", " ").strip()
+                    if s:
+                        lines.append(s)
+
+        walk(doc.modelspace())
+        for layout in doc.layouts:
+            if layout.name != "Model":
+                walk(layout)
+        return {"pages": ["\n".join(lines)], "error": None}
+    except Exception as e:
+        return {"pages": [], "error": "DXF 读取失败：%s" % e}
+
+
+def is_cn_titleblock(pages):
+    """识别带中文标题栏的国标工程图（启用坐标噪声区过滤）。"""
+    text = "\n".join(pages)
+    return ("质量" in text and "比例" in text) or ("图样代号" in text) or ("图样名称" in text)
+
+
+def _in_frame_noise(xp, yp):
+    """国标图框四边分区号 + 右下角标题栏区（相对坐标 0..1）。"""
+    if yp < 0.06 or yp > 0.95 or xp < 0.03 or xp > 0.97:
+        return True
+    if xp > 0.55 and yp < 0.25:
+        return True
+    return False
+
+
+def extract_pdf_positions(pdf):
+    """采集每页文本片段的相对坐标，供真实国标工程图过滤标题栏/图框噪声。"""
+    if PdfReader is None:
+        return {"pages": [], "error": "缺少 pypdf"}
+    try:
+        reader = _reader(pdf)
+        out = []
+        for p in reader.pages:
+            w = float(p.mediabox.width) or 1.0
+            h = float(p.mediabox.height) or 1.0
+            toks = []
+            def visit(text, cm, tm, font, size):
+                t = text.strip()
+                if not t:
+                    return
+                x = cm[4] + tm[4]
+                y = cm[5] + tm[5]
+                toks.append({"text": t, "xp": x / w, "yp": y / h})
+            try:
+                p.extract_text(visitor_text=visit)
+            except Exception:
+                toks = []
+            out.append(toks)
+        return {"pages": out, "error": None}
+    except Exception as e:
+        return {"pages": [], "error": "坐标提取失败：%s" % e}
+
+
+# 标题栏、比例、粗糙度、图号等非尺寸文本行：整行跳过，避免误当标注尺寸
+_NOISE_LINE = re.compile(
+    r"(?:scale|比例|drawing\s*no|图号|designer|checker|设计|审核|material|材料|title\s*block|标题栏"
+    r"|ra\s*\d|粗糙度|日期|date|weight|重量|page|页码|\d+\s*:\s*\d+)", re.I)
+
+
+def _emit_dims(line, pno, dims):
+    if not line.strip() or _NOISE_LINE.search(line):
+        return
+    for kind, pat in _PATTERNS:
+        for m in pat.finditer(line):
+            try:
+                val = float(m.group(1))
+            except ValueError:
+                continue
+            # 排除明显的年份/图号数字（4 位整数且非直径/半径/螺纹）
+            if kind == "linear" and val >= 1000 and val == int(val) and 1900 <= val <= 2100:
+                continue
+            a = max(0, m.start() - 28)
+            b = min(len(line), m.end() + 28)
+            ctx = re.sub(r"\s+", " ", line[a:b]).strip()
+            dims.append({
+                "value": val, "kind": kind, "raw": m.group(0),
+                "page": pno, "context": ctx,
+            })
+
+
+def extract_dimensions(pages, positions=None):
+    """从逐页文本提取尺寸值，保留页码与上下文以便定位。
+    positions 提供时（国标工程图），按坐标跳过图框分区号与标题栏噪声区。
+    """
+    dims = []
+    for pno, text in enumerate(pages, 1):
+        if positions is not None and pno - 1 < len(positions):
+            for tok in positions[pno - 1]:
+                if _in_frame_noise(tok["xp"], tok["yp"]):
+                    continue
+                _emit_dims(tok["text"], pno, dims)
+        else:
+            for line in text.splitlines():
+                _emit_dims(line, pno, dims)
+    return dims
+
+
+def truth_specs(truth):
+    """把模型真值转成待核对的关键尺寸清单。"""
+    specs = []
+    if not isinstance(truth, dict):
+        return specs
+    bbox = (truth.get("bbox") or {}).get("size_mm") or {}
+    view_hint = {"x": "主视图/俯视图", "y": "俯视图/左视图", "z": "主视图/左视图"}
+    axis_cn = {"x": "X 向总长", "y": "Y 向总宽", "z": "Z 向总高"}
+    for axis in ("x", "y", "z"):
+        if bbox.get(axis) is not None:
+            try:
+                v = float(bbox[axis])
+                if v > 0:
+                    specs.append({
+                        "label": axis_cn[axis], "value": v, "kind": "linear",
+                        "source": "模型包围盒", "view_hint": view_hint[axis],
+                    })
+            except (TypeError, ValueError):
+                pass
+    for h in truth.get("holes") or []:
+        if h.get("diameter_mm") is not None:
+            try:
+                v = float(h["diameter_mm"])
+                if v > 0:
+                    specs.append({
+                        "label": "孔径（%s）" % (h.get("feature") or "孔"),
+                        "value": v, "kind": "diameter",
+                        "source": "孔特征定义", "view_hint": "主视图/剖视图",
+                    })
+            except (TypeError, ValueError):
+                pass
+    for d in truth.get("expected_dimensions") or []:
+        if d.get("value") is not None:
+            try:
+                specs.append({
+                    "label": d.get("label") or "自定义尺寸", "value": float(d["value"]),
+                    "kind": d.get("kind") or "linear", "source": "用户指定",
+                    "view_hint": d.get("view_hint") or "",
+                })
+            except (TypeError, ValueError):
+                pass
+    return specs
+
+
+def _kind_match(dim_kind, spec_kind):
+    if spec_kind == "linear":
+        return dim_kind in ("linear", "radius")
+    return dim_kind == spec_kind
+
+
+def compare(specs, dims, tol=0.05):
+    """漏标 / 错标判定（错标优先于漏标，避免同一处既报漏标又报错标）。
+    - 精确匹配：spec 在 tol 内找到同类型尺寸 → 通过；
+    - 错标：spec 无精确匹配，但在 (tol, 25%] 窗口内找到同类型尺寸 → 判错标并消费该尺寸；
+    - 漏标：spec 既无精确匹配也无窗口内候选 → 判漏标。
+    """
+    missing, mismatch = [], []
+    exact_dim_idx, used_dim_idx, resolved_spec = set(), set(), set()
+
+    for si, sp in enumerate(specs):
+        hits = [i for i, d in enumerate(dims)
+                if i not in used_dim_idx and _kind_match(d["kind"], sp["kind"])
+                and abs(d["value"] - sp["value"]) <= tol]
+        if hits:
+            exact_dim_idx.update(hits)
+            resolved_spec.add(si)
+
+    for si, sp in enumerate(specs):
+        if si in resolved_spec or sp["value"] <= 0:
+            continue
+        best = None
+        for i, d in enumerate(dims):
+            if i in exact_dim_idx or i in used_dim_idx:
+                continue
+            if not _kind_match(d["kind"], sp["kind"]):
+                continue
+            delta = abs(d["value"] - sp["value"])
+            if tol < delta <= max(2.0, sp["value"] * 0.25):
+                if best is None or delta < best[1]:
+                    best = (i, d, delta)
+        if best is not None:
+            i, d, delta = best
+            used_dim_idx.add(i)
+            resolved_spec.add(si)
+            mismatch.append({
+                "label": sp["label"], "expected_mm": sp["value"],
+                "pdf_value_mm": d["value"], "delta_mm": round(delta, 4),
+                "kind": d["kind"], "raw": d["raw"],
+                "page": d["page"], "context": d["context"],
+                "msg": "错标：第 %d 页「%s」= %g，应为模型%s %g（差 %g mm）" % (
+                    d["page"], d["raw"], d["value"], sp["label"], sp["value"], round(delta, 4)),
+            })
+        else:
+            missing.append({
+                "label": sp["label"], "expected_mm": sp["value"],
+                "kind": sp["kind"], "source": sp["source"],
+                "view_hint": sp["view_hint"],
+                "msg": "漏标：模型%s %.4g mm 在图纸文本层未找到" % (sp["label"], sp["value"]),
+            })
+    return missing, mismatch
+
+
+def _checklist(truth, dims, missing, mismatch, full_text, tol):
+    """按 C-01 12 项给出 通过/警示/不通过/需人工。"""
+    rows = {}
+    has_truth = isinstance(truth, dict) and truth.get("doc") is not None
+
+    # 1 草图完全定义
+    if has_truth and "under_sketches" in truth:
+        u = truth.get("under_sketches") or []
+        rows[1] = ("fail" if u else "pass",
+                   ("仍有 %d 个欠定义草图：%s" % (len(u), "、".join(x.get("name", "") for x in u))) if u else "遍历特征树，无欠定义草图")
+    else:
+        rows[1] = ("manual", "需提供模型测量真值或在 SW 中确认状态栏")
+
+    # 2 重建错误图标
+    rows[2] = ("manual", "重建错误图标需在 SolidWorks 特征树人工确认")
+
+    # 3 特征重命名清晰
+    if has_truth:
+        defaults = [f.get("name", "") for f in (truth.get("features") or [])
+                    if re.match(r"^(草图\d+|凸台-拉伸\d+|切除-拉伸\d+|Boss-Extrude\d+|Sketch\d+)$", f.get("name", ""))]
+        rows[3] = ("warn" if defaults else "pass",
+                   ("默认名未改：%s" % "、".join(defaults[:6])) if defaults else "未见明显默认命名")
+    else:
+        rows[3] = ("manual", "需提供模型特征清单")
+
+    # 4 材料 + 密度
+    if has_truth:
+        mat = str(truth.get("material") or "").strip()
+        rows[4] = ("pass" if mat else "warn",
+                   ("材料：%s" % mat) if mat else "未读到材料设置")
+    else:
+        rows[4] = ("manual", "需提供模型材料信息")
+
+    # 5 质量/重心
+    if has_truth and (truth.get("mass") or {}).get("mass_kg") is not None:
+        rows[5] = ("pass", "质量 %.5f kg" % truth["mass"]["mass_kg"])
+    else:
+        rows[5] = ("manual", "需提供模型质量/重心")
+
+    # 6 干涉检查
+    rows[6] = ("manual", "干涉检查需人工在装配体执行")
+
+    # 7 视图数与方向
+    rows[7] = ("manual", "视图方向与数量需人工对照图形判断")
+
+    # 8 尺寸基准 / 封闭尺寸链
+    if missing or mismatch:
+        rows[8] = ("fail", "存在 %d 处漏标、%d 处错标，先核对基准与尺寸链" % (len(missing), len(mismatch)))
+    elif truth_specs(truth):
+        rows[8] = ("pass", "关键尺寸与模型真值一致（容差 ±%g mm）" % tol)
+    else:
+        rows[8] = ("manual", "未提供模型真值，无法核对尺寸链")
+
+    # 9 公差/形位/粗糙度
+    marks = [k for k in ("±", "Ra", "平面度", "垂直度", "同轴度", "位置度") if k in full_text]
+    rows[9] = ("pass" if marks else "warn",
+               ("检出公差/表面质量标记：%s" % "、".join(marks)) if marks else "文本层未检出公差/粗糙度，需人工核对图纸")
+
+    # 10 标题栏
+    keys = ["图号", "名称", "材料", "比例", "设计", "审核"]
+    hit = [k for k in keys if k in full_text]
+    if len(hit) >= 4:
+        rows[10] = ("pass", "标题栏字段：%s" % "、".join(hit))
+    elif hit:
+        rows[10] = ("warn", "标题栏仅检出 %d/6 项：%s" % (len(hit), "、".join(hit)))
+    else:
+        rows[10] = ("manual", "文本层未检出标题栏字段（可能是图片/矢量文字），需人工核对")
+
+    # 11 图框与比例
+    scales = re.findall(r"\b\d+\s*:\s*\d+\b", full_text)
+    rows[11] = ("pass" if scales else "warn",
+                ("检出比例：%s" % "、".join(scales[:4])) if scales else "文本层未检出比例，需人工核对图框")
+
+    # 12 PDF 标注回读核对
+    if truth_specs(truth):
+        rows[12] = ("fail" if (missing or mismatch) else "pass",
+                    ("发现 %d 处标注问题，不得直接交付" % (len(missing) + len(mismatch))) if (missing or mismatch)
+                    else "已回读图纸文本层并与模型真值逐项比对通过")
+    else:
+        rows[12] = ("warn", "已回读图纸文本层，但缺少模型真值，仅完成格式检查")
+
+    out = []
+    for no, title, rule in CHECKLIST_TITLES:
+        st, ev = rows[no]
+        out.append({"no": no, "title": title, "rule": rule, "status": st, "evidence": ev})
+    return out
+
+
+def render_md(report):
+    s = report["summary"]
+    label = {"pass": "通过", "warn": "警示", "fail": "不通过"}
+    fmt = report.get("source_format", "pdf").upper()
+    lines = [
+        "# 交图体检报告（C-01）",
+        "",
+        "结论：**%s**　|　通过 %d · 警示 %d · 不通过 %d · 需人工 %d" % (
+            label[s["status"]], s["pass"], s["warn"], s["fail"], s["manual"]),
+        "",
+        "%s 页数：%d　|　检出尺寸：%d　|　核对容差：±%g mm" % (
+            fmt, report["pdf_pages"], len(report["dimensions"]), report["tolerance_mm"]),
+        "",
+    ]
+    if report.get("error"):
+        lines += ["> 错误：%s" % report["error"], ""]
+    if report["missing"] or report["mismatch"]:
+        lines += ["## 标注问题（需先修）", ""]
+        for m in report["missing"]:
+            lines.append("- [漏标] %s（建议标注位置：%s）" % (m["msg"], m["view_hint"] or "待定"))
+        for m in report["mismatch"]:
+            lines.append("- [错标] %s（上下文：%s）" % (m["msg"], m["context"]))
+        lines.append("")
+    lines += ["## 12 项自检清单", "", "| # | 项目 | 判定 | 依据 |", "|---|---|---|---|"]
+    st_cn = {"pass": "通过", "warn": "警示", "fail": "不通过", "manual": "需人工"}
+    for r in report["checklist"]:
+        lines.append("| %d | %s | %s | %s |" % (r["no"], r["title"], st_cn[r["status"]], r["evidence"]))
+    lines.append("")
+    return "\n".join(lines)
+
+
+def check(pdf, truth=None, tol=0.05):
+    """主入口：pdf 为 PDF 或 DXF 的路径/bytes/流；truth 为 dict 或 JSON 文件路径。
+
+    按字节头或扩展名自动分派 PDF / DXF 提取，其余比对与 12 项清单逻辑完全一致。
+    """
+    if isinstance(truth, str) and os.path.isfile(truth):
+        with open(truth, "r", encoding="utf-8") as f:
+            truth = json.load(f)
+    fmt = detect_format(pdf)
+    if fmt == "dxf":
+        extracted = extract_dxf(pdf)
+        pages = extracted["pages"]
+        positions = None
+    elif fmt == "pdf" or fmt == "unknown":
+        extracted = extract_pdf(pdf)
+        pages = extracted["pages"]
+        positions = None
+        if pages and is_cn_titleblock(pages):
+            pos = extract_pdf_positions(pdf)
+            if not pos["error"]:
+                positions = pos["pages"]
+        if extracted.get("error") and fmt == "unknown" and ezdxf is not None:
+            # 兜底：PDF 解析失败时再试 DXF
+            dxf_try = extract_dxf(pdf)
+            if not dxf_try["error"]:
+                extracted, fmt, positions = dxf_try, "dxf", None
+                pages = dxf_try["pages"]
+    else:
+        extracted = {"pages": [], "error": "无法识别图纸格式（仅支持 PDF / DXF）"}
+        pages = []
+        positions = None
+    dims = extract_dimensions(pages, positions=positions)
+    specs = truth_specs(truth)
+    missing, mismatch = compare(specs, dims, tol=tol)
+    full_text = "\n".join(pages)
+    checklist = _checklist(truth, dims, missing, mismatch, full_text, tol)
+    cnt = {"pass": 0, "warn": 0, "fail": 0, "manual": 0}
+    for r in checklist:
+        cnt[r["status"]] += 1
+    # 总体结论：有不通过→不通过；有警示或标注问题→警示；仅人工项且标注全对→通过
+    if cnt["fail"] or missing or mismatch:
+        overall = "fail" if cnt["fail"] else "warn"
+    elif cnt["warn"]:
+        overall = "warn"
+    else:
+        overall = "pass"
+    report = {
+        "summary": {"status": overall, **cnt},
+        "source_format": fmt,
+        "pdf_pages": len(pages),
+        "dimensions": dims,
+        "specs": specs,
+        "missing": missing,
+        "mismatch": mismatch,
+        "checklist": checklist,
+        "tolerance_mm": tol,
+        "error": extracted["error"],
+    }
+    report["report_md"] = render_md(report)
+    return report
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="工程图交图体检（PDF/DXF 文本层 ↔ 模型真值）")
+    ap.add_argument("pdf", help="工程图 PDF 或 DXF 路径")
+    ap.add_argument("--truth", help="模型真值 JSON 路径（sw_measure.py 导出）")
+    ap.add_argument("--tol", type=float, default=0.05, help="尺寸比对容差 mm，默认 0.05")
+    ap.add_argument("--json", help="输出 report.json 路径")
+    ap.add_argument("--md", help="输出 report.md 路径")
+    a = ap.parse_args()
+    rep = check(a.pdf, truth=a.truth, tol=a.tol)
+    if a.json:
+        with open(a.json, "w", encoding="utf-8") as f:
+            json.dump(rep, f, ensure_ascii=False, indent=2)
+    if a.md:
+        with open(a.md, "w", encoding="utf-8") as f:
+            f.write(rep["report_md"])
+    print(rep["report_md"])

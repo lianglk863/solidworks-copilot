@@ -1,0 +1,194 @@
+# SolidWorks Copilot V1.0.0
+
+给 SolidWorks 2023 配的本地「带教 + 交图把关」工具：只读状态 → 本地规则给建议 → 白名单动作经人工确认才执行 → 写前影子备份、写后回读校验 → 交图前体检与门禁。
+
+只在本机 `127.0.0.1:8765` 运行，不联网、不上传模型、不调大模型。
+
+版本：`1.0.0`（见 `VERSION`、`CHANGELOG.md`）
+
+---
+
+## 1. 能做什么
+
+| 模块 | 面板入口 | 说明 |
+|---|---|---|
+| 当前状态（只读） | 顶部卡片 | 活动文档、草图状态、选中数、特征列表、质量属性 |
+| 建议卡 | 顶部卡片 | 本地规则引擎按状态出建议；有动作时出蓝色「采纳」按钮 |
+| 白名单采纳 | 建议卡按钮 / 底部「撤销上一步」 | 只放行 3 类：加几何关系、重命名特征、撤销；必须人工确认 |
+| 交图体检 | 上传 PDF / DXF →「开始体检」 | 读文本层尺寸与模型真值比对，查漏标 / 错标；只读不改图 |
+| 报错速查 | 下拉症状 →「出建议卡」 | 症状映射到规则号与处理建议 |
+| 一键诊断 | 「运行诊断」 | 逐项检查 COM 只读调用与依赖可用性 |
+| 陪练模式（T3） | 选证书 / 类型 →「出题」 | CSWA / CSWP × 轴 / 板 / 支架 / 箱体 共 8 题；按评分点批改 |
+| 薄弱项清单 | 「薄弱项清单」 | 扣分点映射到规则号，按失分次数 / 丢分 / 优先级排序并推荐练习题 |
+| 复盘沉淀（T4） | 「刷新复盘」 | `logs/apply.log` 错因周表 + 改前 / 改后规则命中率对比 |
+| 交付门禁（G1–G8） | 「评估 8 道交付门禁」 | 无自动判据者标 `manual`，不自动放行 |
+| 真机验收（V-01..V-06） | 「采集并保存真机验收记录」 | 按「输入 → 判据 → 实测证据」输出并落盘 |
+| GD&T 速查 | 「GD&T 速查」 | 8 种形位公差符号与基准 A / B / C 规则 |
+| 防 NG 参数体检 | 填 5 个参数 →「参数体检」 | 壁厚 / 孔边距 / 孔间距 / 圆角 / 孔径：5 条绝对阈值 + 2 条比例；留空跳过 |
+| 文档切换重置 | 自动 | 换文档即清 5 秒缓存、建议卡会话号 +1、清旧文档体检结果 |
+| 复制给 AI | 底部「复制给 AI」 | 把状态与建议卡复制到剪贴板，贴给任意对话 AI；AI 只出建议，落地仍走「采纳」 |
+
+规则库：`rules/sop_rules.json` 共 32 条规则（29 条基础 + D-07 / D-08 / M-01）以及 GD&T、DFM 检查参数。
+
+---
+
+## 2. 快速开始（Windows 10/11）
+
+环境：64 位 Python 3.10–3.13（本机实测 3.13）；SolidWorks 2023 已启动且至少打开一个文档。
+
+```bat
+cd solidworks-copilot
+pip install -r requirements.txt
+```
+
+先看面板（不需要 SolidWorks）：
+
+```bat
+python server.py --mock
+```
+
+
+浏览器打开 <http://127.0.0.1:8765>（旧内核或 TaskPane 内嵌页用 <http://127.0.0.1:8765/ie>）。
+
+连真机（任选其一）：
+
+```bat
+python start_copilot.py      REM 拉起后台服务；SW 正在运行则顺带挂载 TaskPane 插件
+python server.py             REM 前台运行，便于看日志
+```
+
+侧栏小窗：双击 `start_sidebar.bat`，或：
+
+```bat
+start "" "C:\Program Files\Google\Chrome\Application\chrome.exe" --app=http://127.0.0.1:8765 --window-size=380,940
+```
+
+配 PowerToys 的 Always on Top（Win+Ctrl+T）钉在 SolidWorks 右侧。
+
+开机自启（用户级，无需管理员）：
+
+```bat
+python autostart.py --install     REM 写 HKCU Run 并启动后台守护
+python autostart.py --status      REM 查看服务 / SW / 插件 / 自启项 / 守护状态
+python autostart.py --uninstall   REM 移除自启项并停止守护
+```
+
+环境变量：`SW_PORT`（默认 8765）、`SW_MOCK=1`（等价 `--mock`）、`SW_PERMISSION_MODE`（见第 4 节）。
+
+---
+
+## 3. 日常使用顺序
+
+1. 在 SolidWorks 里正常画（进入草图、选中实体、拉凸台……），面板 5 秒内自动刷新。
+2. 看「当前状态」与「建议卡」；有蓝色按钮时点击 → 确认弹窗 → 执行。
+3. 执行结果会显示回读校验状态（`verified` 已核对 / `mismatch` 已自动改回 / `uncertain` 无观测证据）；做错点「撤销上一步」。
+
+4. 交图前：上传 PDF 或 DXF →「开始体检」→「评估 8 道交付门禁」→「采集并保存真机验收记录」。
+5. 练题：选证书 / 类型 →「出题」→ 自己建模 → 填答案 → 批改 → 看「薄弱项清单」。
+6. 复看：点「刷新复盘」看周表与命中率；明细在 `logs/apply.log`、`logs/shadow/`。
+
+---
+
+## 4. 白名单、权限与红线
+
+| 模式 | 允许的白名单动作 | 说明 |
+|---|---|---|
+| `read-only`（默认） | 无 | 只读分析；写动作全部拒绝 |
+| `standard` | rename / undo / sketch_relation | 三类低风险动作；仍需 confirm=true 与人工确认 |
+| `full` | 同 standard | 仍受白名单与确认门禁约束 |
+
+- 权限只能由人切换：环境变量 `SW_PERMISSION_MODE`，或 `python permissions.py --set standard` 写入 `rules/permission.json`（本机文件不入库；仓库只带 `rules/permission.example.json`，默认只读）。
+- 任何请求体里出现 `mode` / `permission_mode` / `elevate` 一律 400 `SELF_APPROVAL_PROHIBITED`。
+- 白名单外动作（改尺寸、改特征参数、删配合、删特征、改材料、批量出图）永远拒绝，只提示不代做。
+- 每次真实写调用写 `logs/apply.log`；影子快照写 `logs/shadow/<shadow_id>.json`；回读失配时 rename 自动改回原名，响应带回滚指引（重命名不进 SolidWorks 撤销栈）。
+
+---
+
+## 5. 目录结构
+
+```
+solidworks-copilot/
+├─ server.py              Flask 本地服务（127.0.0.1:8765，单线程，HTTP/1.0 短连接）
+├─ sw_conn.py             SolidWorks COM 连接（makepy 类型化包装）
+├─ sw_state.py            只读状态采集
+├─ sw_measure.py          质量 / 尺寸测量
+├─ sw_actions.py          白名单动作：影子备份、预检、执行、回读、回滚指引
+├─ rule_engine.py         本地规则引擎（建议卡、报错速查）
+├─ drawing_check.py       交图体检（PDF / DXF 自动分派）
+├─ selftest.py            一键诊断
+├─ review.py              T4 复盘周表与命中率
+├─ drills/                T3 题库 bank.json + drill_engine.py 批改与薄弱项
+├─ delivery_gates.py      G1–G8 交付门禁
+├─ permissions.py         三级权限 + 禁止自授权
+├─ verification.py        V-01..V-06 真机验收
+├─ dfm.py                 GD&T 速查 + 防 NG 参数体检
+├─ rules/                 sop_rules.json、permission.example.json
+├─ panel/                 index.html（现代浏览器）、ie.html（IE / TaskPane）
+├─ addin_taskpane/        C# TaskPane 插件源码、编译与用户级挂载脚本
+├─ start_copilot.py       一键拉起服务（+ 挂载插件）
+├─ start_sidebar.bat      侧栏小窗启动
+├─ autostart.py           用户级自启与守护
+├─ tests/                 7 组单测
+├─ logs/                  运行期日志（不入库）
+└─ VERSION / CHANGELOG.md / requirements.txt
+```
+
+---
+
+## 6. HTTP 接口（仅本机）
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | `/` `/ie` | 两版面板 |
+| GET | `/api/state` | 当前只读状态 |
+| GET | `/api/card` | 建议卡 |
+| GET | `/api/snapshot` | 状态 + 建议卡 + `doc_identity`（文档身份与会话号） |
+| GET | `/api/error_quick` | 报错速查目录 |
+| GET | `/api/selftest` | 一键诊断 |
+| POST | `/api/apply` | 白名单动作（需 `confirm=true`） |
+| POST | `/api/drawing_check` | 交图体检（PDF / DXF） |
+| GET | `/api/drills` `/api/drill` | 题库列表 / 取题 |
+| POST | `/api/drill_grade` | 批改（`record=true` 才写历史） |
+| GET | `/api/weak_profile` | 薄弱项清单 |
+| GET | `/api/review` | 复盘周表与命中率 |
+| GET | `/api/permission` | 当前权限模式与白名单 |
+| GET/POST | `/api/delivery_gates` | 8 道交付门禁评估 |
+| GET | `/api/gdt` | GD&T 速查 |
+| POST | `/api/dfm_check` | 防 NG 参数体检 |
+| GET/POST | `/api/verification` | 真机验收（POST 可落盘证据） |
+
+---
+
+## 7. 测试
+
+```bat
+cd solidworks-copilot
+python tests\test_drawing_check.py
+python tests\test_dxf_check.py
+python tests\test_selftest.py
+python tests\test_rule_engine_t2.py
+python tests\test_t3_t4.py
+python tests\test_five_ports.py
+python tests\test_three_localized.py
+```
+
+- 测试在 `tests/_sample_pdf`、`tests/_sample_dxf` 重新生成样例；真实国标 PDF 校准仅在样例文件存在时执行，不存在自动跳过。
+- 单测会临时改日志目录，不写生产 `logs/`；跑完 `git status` 应保持干净。
+- 面板 JS 语法可用 `node --check` 校验（需本机有 Node.js）。
+
+---
+
+## 8. 已知边界
+
+- 只做过 1 个真实零件（`real_bracket.SLDPRT`）与 1 张自建工程图的 T0 校准；GB 数值以标准原文为准。
+- 交图体检是 PDF / DXF 文本层尺寸比对，不是图像识别；扫描件无效。
+- 不做自动建模、不改尺寸、不改特征参数、不删配合；门禁无自动判据项只标 `manual`。
+- `sketch_relation` 与 `undo` 的回读校验在缺少观测证据时只标 `uncertain`，不冒充成功。
+- 原生 TaskPane 插件依赖本机 .NET Framework 4.8 的 csc 编译；无管理员权限时使用用户级注册脚本。
+- 仅监听 `127.0.0.1`；不提供安装包、授权码与多版本兼容层（V1 为源码 + 脚本运行）。
+
+---
+
+## 9. 来源说明
+
+本项目在接收到的 SolidWorks Copilot 交付包基础上继续开发（真机校准、规则补全、交图体检、T3/T4、交付门禁、权限分级、真机验收、GD&T/DFM、文档切换重置、影子备份回读、薄弱项）。原始项目的许可条款以原仓库为准；再分发前请核对原许可。

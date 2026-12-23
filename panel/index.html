@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SolidWorks Copilot 面板</title>
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#ffffff; --fg:#1b2430; --muted:#6b7686;
+    --line:#e2e7ef; --soft:#eef2f8; --accent:#2563eb; --warn:#b45309;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#12151a; --card:#1b2027; --fg:#e8edf4; --muted:#96a1b0;
+           --line:#2a323c; --soft:#222932; --accent:#6ea8ff; --warn:#f0b35b; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:13px/1.55 system-ui,-apple-system,"Microsoft YaHei",sans-serif}
+  header{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;
+         padding:12px 14px;background:var(--card);border-bottom:1px solid var(--line)}
+  .dot{width:9px;height:9px;border-radius:50%;background:#6b7280;flex:0 0 auto}
+  .dot.on{background:#16a34a}.dot.mock{background:#d97706}.dot.err{background:#dc2626}
+  .title{font-size:14px;font-weight:700;display:flex;gap:6px;align-items:center}
+  .sub{font-size:11.5px;color:var(--muted);max-width:250px;overflow:hidden;
+       text-overflow:ellipsis;white-space:nowrap}
+  .badge{font-size:10px;padding:1px 7px;border-radius:99px;background:var(--soft);
+         color:var(--muted);font-weight:600}
+  main{padding:10px 12px 24px;display:flex;flex-direction:column;gap:10px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .chead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+  .chead b{font-size:13px}
+  .rule{font-size:11px;color:var(--accent);font-weight:600}
+  .kv{display:flex;justify-content:space-between;gap:8px;padding:4px 0;
+      border-bottom:1px dashed var(--line);font-size:12px}
+  .kv:last-child{border-bottom:0}
+  .kv span{color:var(--muted)}
+  .kv b{font-weight:600;text-align:right;word-break:break-all}
+  .r{display:grid;grid-template-columns:58px 1fr;gap:8px;padding:7px 0;
+     border-bottom:1px dashed var(--line)}
+  .r:last-child{border-bottom:0}
+  .r .l{font-size:11px;font-weight:700;color:var(--muted)}
+  .r .t{font-size:12.5px}
+  .r.k-next .t{font-weight:600}
+  .ask{margin-top:8px;padding:7px 9px;border-radius:8px;background:var(--soft);
+       color:var(--warn);font-size:11.5px}
+  .actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+  button{font:inherit;cursor:pointer;border-radius:9px;padding:7px 11px;border:1px solid var(--line);
+         background:var(--card);color:var(--fg)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  button.ghost{font-size:12px}
+  button:active{transform:translateY(1px)}
+  .toolbar{display:flex;gap:8px;justify-content:space-between}
+  .hint{font-size:11px;color:var(--muted);line-height:1.5}
+  .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);
+         background:#111827;color:#fff;padding:8px 14px;border-radius:10px;font-size:12px;
+         box-shadow:0 6px 18px rgba(0,0,0,.25);max-width:90%}
+  .err{color:#dc2626;font-size:12px;padding:6px 0}
+  .mockbar{background:#fef3c7;color:#92400e;font-size:11px;padding:4px 10px;text-align:center}
+  @media (prefers-color-scheme: dark){ .mockbar{background:#3a2c12;color:#f5c98a} }
+</style>
+</head>
+<body>
+<header>
+  <div class="dot" id="dot"></div>
+  <div>
+    <div class="title">SolidWorks Copilot <span class="badge" id="badge">L2</span></div>
+    <div class="sub" id="docname">连接中…</div>
+  </div>
+</header>
+<div class="mockbar" id="mockbar" hidden>MOCK 预览模式：未连接 SolidWorks，数据来自 sample_state.json</div>
+
+<main>
+  <section class="card">
+    <div class="chead"><b>当前状态（只读）</b><span class="rule" id="uState">—</span></div>
+    <div id="stateRows"><div class="err" id="stateErr" hidden></div></div>
+  </section>
+
+  <section class="card">
+    <div class="chead"><b id="cardTitle">建议卡</b><span class="rule" id="cardRule"></span></div>
+    <div id="rows"></div>
+    <div class="ask" id="ask" hidden></div>
+    <div class="actions" id="actions"></div>
+  </section>
+
+  <section class="card">
+    <div class="chead"><b>交图体检（C-01）</b><span class="rule" id="chkSummary">—</span></div>
+    <div class="hint">选工程图导出的 PDF 或 DXF，读回文本层尺寸与模型真值比对，检出漏标/错标。只读，不改图。</div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
+      <input type="file" id="chkPdf" accept=".pdf,.dxf,application/pdf" style="font:inherit;max-width:100%">
+      <button class="ghost" id="btnCheck">开始体检</button>
+    </div>
+    <div id="chkResult" style="margin-top:8px"></div>
+  </section>
+
+  <section class="card">
+    <div class="chead"><b>报错速查（L1 §6）</b><span class="rule" id="errRule">—</span></div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap">
+      <select id="errSel" style="font:inherit;max-width:100%"><option value="">选择报错症状…</option></select>
+      <button class="ghost" id="btnErr">出建议卡</button>
+    </div>
+    <div id="errResult" style="margin-top:8px"></div>
+  </section>
+
+  <section class="card">
+    <div class="chead"><b>一键诊断</b><span class="rule" id="diagSummary">—</span></div>
+    <div class="toolbar">
+      <button class="ghost" id="btnDiag" title="逐项检查 COM 只读调用与依赖可用性">运行诊断</button>
+    </div>
+    <div id="diagResult" style="margin-top:8px"></div>
+  </section>
+
+  <section class="card">
+    <div class="chead"><b>陪练模式（T3 · CSWA/CSWP）</b><span class="rule" id="drillSummary">—</span></div>
+    <div class="hint">出题→自己画→按评分点批改，AI 不代做。选择证书与典型件类型。</div>
+    <div style="display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap">
+      <select id="drillCert" style="font:inherit"><option value="">全部证书</option><option>CSWA</option><option>CSWP</option></select>
+      <select id="drillCat" style="font:inherit"><option value="">全部类型</option><option>轴</option><option>板</option><option>支架</option><option>箱体</option></select>
+      <button class="ghost" id="btnDrillPick">出题</button>
+    </div>
+    <div id="drillQuestion" style="margin-top:8px"></div>
+    <div id="drillAnswer" style="margin-top:8px"></div>
+    <div id="drillResult" style="margin-top:8px"></div>
+    <div style="margin-top:8px"><button class="ghost" id="btnWeak" title="把陪练扣分点映射到 SOP 规则号，统计个性化薄弱项">薄弱项清单</button></div>
+    <div id="weakResult" style="margin-top:6px"></div>
+  </section>
+
+  <section class="card">
+    <div class="chead"><b>复盘沉淀（T4）</b><span class="rule" id="reviewSummary">—</span></div>
+    <div class="toolbar">
+      <button class="ghost" id="btnReview" title="统计 apply.log 错因周表 + 改前/改后命中率对比">刷新复盘</button>
+    </div>
+    <div id="reviewResult" style="margin-top:8px"></div>
+  </section>
+
+  <section class="card">
+    <div class="chead"><b>交付门禁 · 验收 · 防 NG</b><span class="rule" id="permMode">—</span></div>
+    <div class="hint">权限模式由人切换（环境变量/本地配置），API 不接受提权；默认只读，当前 <b id="permModeTxt">—</b>。8 道门禁无自动判据者如实标「需人工」，不自动放行。</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      <button class="ghost" id="btnGates">评估 8 道交付门禁</button>
+      <button class="ghost" id="btnProof">采集并保存真机验收记录</button>
+      <button class="ghost" id="btnGdt">GD&T 速查</button>
+    </div>
+    <div id="gateResult" style="margin-top:8px"></div>
+    <div id="proofResult" style="margin-top:8px"></div>
+    <div id="gdtResult" style="margin-top:8px"></div>
+    <div style="margin-top:8px">
+      <div class="hint">防 NG 参数体检（mm，留空=跳过）：壁厚 / 孔边距 / 孔间距 / 圆角 / 孔径</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+        <input id="dfmWall" type="number" step="any" placeholder="壁厚" style="width:70px;font:inherit">
+        <input id="dfmEdge" type="number" step="any" placeholder="孔边距" style="width:70px;font:inherit">
+        <input id="dfmPitch" type="number" step="any" placeholder="孔间距" style="width:70px;font:inherit">
+        <input id="dfmFillet" type="number" step="any" placeholder="圆角" style="width:70px;font:inherit">
+        <input id="dfmHole" type="number" step="any" placeholder="孔径" style="width:70px;font:inherit">
+        <button class="ghost" id="btnDfm">参数体检</button>
+      </div>
+      <div id="dfmResult" style="margin-top:6px"></div>
+    </div>
+  </section>
+
+  <div class="toolbar">
+    <button class="ghost" id="btnUndo" title="EditUndo2(1)：撤销上一步">撤销上一步</button>
+    <button class="ghost" id="btnCopy" title="复制状态与建议卡，贴到 AI 对话">复制给 AI</button>
+  </div>
+  <div id="applyResult" class="hint" style="margin-top:6px"></div>
+  <div class="hint">
+    规则：AI 只读状态 → 给建议；你点「采纳」并确认后才执行，随时可撤销。写操作白名单：加几何关系 / 重命名 / 撤销。
+  </div>
+</main>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s)
+  .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+let state = null, card = null, mock = false, lastErr = "";
+let lastCheckReport = null;
+let lastDocKey = null, lastDocName = "";
+const VERIFY_LABEL = {verified:"已回读确认", uncertain:"证据不足（不冒充成功）", mismatch:"回读不符",
+  mismatch_rolled_back:"回读不符·已自动改回", mismatch_rollback_failed:"回读不符·自动改回失败", skipped_precheck:"预检未通过·未执行"};
+
+const DOC_LABEL = {part:"零件", assembly:"装配体", drawing:"工程图", unknown:"未知"};
+const ST_LABEL = {under:"欠定义", fully:"完全定义", over:"过定义", unknown:"未知"};
+const CHK_LABEL = {pass:"通过", warn:"警示", fail:"不通过", manual:"需人工"};
+
+function toast(msg){
+  const t = $("#toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(window.__tt); window.__tt = setTimeout(()=> t.hidden = true, 2200);
+}
+
+function renderState(){
+  const box = $("#stateRows");
+  if (lastErr && !state){
+    box.innerHTML = `<div class="err">读取失败：${esc(lastErr)}</div>`;
+    return;
+  }
+  if (!state) { box.innerHTML = ""; return; }
+  const doc = state.doc || {};
+  const sk = state.active_sketch;
+  const feats = state.features || [];
+  const sel = state.selection || {};
+  const mass = state.mass;
+  const rows = [];
+  rows.push(["文档", `${doc.name || "—"} · ${DOC_LABEL[doc.type] || doc.type || "?"}${doc.modified ? " · 已修改" : ""}`]);
+  rows.push(["草图", sk ? `${sk.name || "当前草图"} · ${ST_LABEL[sk.status] || sk.status}（raw=${sk.status_raw}）` : "未在草图编辑"]);
+  rows.push(["选中", `${sel.count || 0} 个对象`]);
+  rows.push(["特征数", `${feats.length} 个${feats.length ? " · 最后：" + (feats[feats.length-1].name || "") : ""}`]);
+  if (mass && mass.mass_kg != null) rows.push(["质量", `${Number(mass.mass_kg).toFixed(4)} kg（体积 ${mass.volume_m3 != null ? Number(mass.volume_m3).toExponential(3) + " m³" : "—"}）`]);
+  box.innerHTML = rows.map(([k,v]) => `<div class="kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("");
+}
+
+function renderCard(){
+  const rows = $("#rows"), acts = $("#actions"), ask = $("#ask");
+  if (!card){ rows.innerHTML = ""; acts.innerHTML = ""; ask.hidden = true; return; }
+  $("#cardTitle").textContent = `建议卡 · ${card.stage || ""}`;
+  $("#cardRule").textContent = `${card.rule || ""}${card.rule_title ? " " + card.rule_title : ""}`;
+  rows.innerHTML = (card.rows || []).map(r =>
+    `<div class="r${r.label === "下一步" ? " k-next" : ""}"><div class="l">${esc(r.label)}</div><div class="t">${esc(r.text)}</div></div>`
+  ).join("");
+  if (card.ask){ ask.hidden = false; ask.textContent = "看不清时只问：" + card.ask; }
+  else ask.hidden = true;
+
+  acts.innerHTML = "";
+  (card.actions || []).forEach(a => {
+    const b = document.createElement("button");
+    b.className = "primary";
+    b.textContent = "采纳：" + a.label;
+    b.onclick = () => apply(a);
+    acts.appendChild(b);
+  });
+}
+
+function renderHeader(){
+  const dot = $("#dot");
+  dot.className = "dot" + (lastErr ? " err" : (mock ? " mock" : " on"));
+  const dname = (state && state.doc && state.doc.name) || (lastErr ? "连接失败" : "无文档");
+  $("#docname").textContent = dname;
+  $("#badge").textContent = mock ? "L2 · MOCK" : "L2 · LIVE";
+  $("#mockbar").hidden = !mock;
+}
+
+async function refresh(){
+  let s = null;
+  try{
+    s = await fetch("/api/snapshot").then(r => r.json());
+    mock = !!s.mock;
+    lastErr = s.error || "";
+    state = s.state || null;
+    card = s.card || null;
+  }catch(e){
+    lastErr = "本地服务未启动（先运行 python server.py）";
+    state = null; card = null;
+  }
+  // 活动文档身份变更 → 重置建议卡与旧文档的体检/速查结果，避免沿用上一个零件的状态
+  const di = (s && s.doc_identity) || {};
+  if (lastDocKey !== null && di.key !== undefined && di.key !== lastDocKey){
+    const newName = (state && state.doc && state.doc.name) || "无文档";
+    card = null; lastCheckReport = null;
+    if ($("#chkResult")) { $("#chkResult").innerHTML = ""; $("#chkSummary").textContent = "—"; }
+    if ($("#errResult")) { $("#errResult").innerHTML = ""; $("#errRule").textContent = "—"; }
+    toast("活动文档已切换（" + (lastDocName || "上一个文档") + " → " + newName + "），已重置建议卡");
+  }
+  if (di.key !== undefined){ lastDocKey = di.key; lastDocName = (state && state.doc && state.doc.name) || ""; }
+  renderHeader(); renderState(); renderCard();
+}
+
+function showApplyResult(j){
+  const box = $("#applyResult");
+  if (!box) return;
+  const v = j.verify || {};
+  const vl = VERIFY_LABEL[v.status] || v.status || "—";
+  let h = `<b style="color:${j.ok ? "#16a34a" : "#dc2626"}">${j.ok ? "已执行" : "未执行/失败"}</b>：${esc(j.msg || "")}`;
+  if (v.status) h += `<br>写后回读校验：<b>${esc(vl)}</b>${v.detail ? " — " + esc(v.detail) : ""}`;
+  if (j.shadow_id) h += `<br>影子备份：logs/shadow/${esc(j.shadow_id)}.json`;
+  if (j.rollback_result) h += `<br>自动回滚：${esc(j.rollback_result.detail || "")}`;
+  if (j.rollback && !j.ok) h += `<br><span style="color:#b45309">回滚指引：${esc(j.rollback)}</span>`;
+  box.innerHTML = h;
+}
+
+async function apply(action){
+  if(!window.confirm("AI 建议：" + (action.label || action.type) + "\n\n将执行这一步（先在本地做写前影子备份，写后回读校验）。确认执行？")) return;
+  try{
+    const r = await fetch("/api/apply", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({confirm:true, action})
+    });
+    const j = await r.json();
+    const vl = (j.verify && VERIFY_LABEL[j.verify.status]) || (j.verify && j.verify.status) || "";
+    toast((j.msg || (j.ok ? "已执行" : "执行失败")) + (vl ? "｜" + vl : ""));
+    showApplyResult(j);
+  }catch(e){ toast("请求失败：" + e.message); }
+  setTimeout(refresh, 250);
+}
+
+$("#btnUndo").onclick = () => apply({type:"undo", label:"撤销上一步"});
+
+async function runCheck(){
+  const f = $("#chkPdf").files[0];
+  if(!f){ toast("先选一个工程图 PDF 或 DXF"); return; }
+  $("#chkSummary").textContent = "体检中…";
+  $("#chkResult").innerHTML = "";
+  try{
+    const fd = new FormData(); fd.append("pdf", f);
+    const r = await fetch("/api/drawing_check", {method:"POST", body:fd});
+    const j = await r.json();
+    if(!r.ok || j.error){
+      $("#chkSummary").textContent = "失败";
+      $("#chkResult").innerHTML = `<div class="err">${esc(j.error || "请求失败")}</div>`;
+      return;
+    }
+    const s = j.summary || {};
+    $("#chkSummary").textContent = CHK_LABEL[s.status] || s.status || "—";
+    let h = "";
+    if((j.missing && j.missing.length) || (j.mismatch && j.mismatch.length)){
+      h += '<div class="ask"><b>标注问题（先修再交）</b><br>';
+      (j.missing || []).forEach(m => h += "• " + esc(m.msg) + "（建议标在" + esc(m.view_hint || "待定") + "）<br>");
+      (j.mismatch || []).forEach(m => h += "• " + esc(m.msg) + "<br>");
+      h += "</div>";
+    }
+    h += `<div class="hint" style="margin-top:7px">真值来源：${esc(j.truth_source || "—")}　|　PDF ${j.pdf_pages || 0} 页　|　尺寸 ${(j.dimensions || []).length} 处　|　容差 ±${j.tolerance_mm}mm</div>`;
+    h += '<details style="margin-top:7px"><summary style="cursor:pointer;font-weight:600">12 项自检清单</summary>';
+    (j.checklist || []).forEach(x => {
+      h += `<div class="r"><div class="l">${x.no} · ${esc(CHK_LABEL[x.status] || x.status)}</div><div class="t">${esc(x.title)}<br><span style="color:var(--muted);font-size:11px">${esc(x.evidence)}</span></div></div>`;
+    });
+    h += "</details>";
+    $("#chkResult").innerHTML = h;
+    lastCheckReport = j;
+  }catch(e){
+    $("#chkSummary").textContent = "失败";
+    $("#chkResult").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  }
+}
+$("#btnCheck").onclick = runCheck;
+
+const DIAG_LABEL = {pass:"全部通过", fail:"有失败项", mock:"MOCK 模式", partial:"部分跳过"};
+async function runDiag(){
+  $("#diagSummary").textContent = "诊断中…";
+  $("#diagResult").innerHTML = "";
+  try{
+    const j = await fetch("/api/selftest").then(r => r.json());
+    $("#diagSummary").textContent = `${DIAG_LABEL[j.overall] || j.overall}（通过 ${j.passed} / 失败 ${j.failed} / 跳过 ${j.skipped}）`;
+    const icon = {ok:"✓", fail:"✗", skip:"–"};
+    let h = "";
+    (j.items || []).forEach(it => {
+      h += `<div class="r"><div class="l" style="color:${it.status==="fail"?"#dc2626":(it.status==="ok"?"#16a34a":"var(--muted)")}">${icon[it.status]||"?"} ${esc(it.name)}</div>`
+        + `<div class="t">${esc(it.detail)}${it.ms ? ` <span style="color:var(--muted);font-size:11px">(${it.ms}ms)</span>` : ""}</div></div>`;
+    });
+    $("#diagResult").innerHTML = h;
+  }catch(e){
+    $("#diagSummary").textContent = "失败";
+    $("#diagResult").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  }
+}
+$("#btnDiag").onclick = runDiag;
+
+async function initErrTopics(){
+  try{
+    const j = await fetch("/api/error_quick").then(r => r.json());
+    const sel = $("#errSel");
+    (j.topics || []).forEach(t => {
+      const o = document.createElement("option");
+      o.value = t.id; o.textContent = t.id + " · " + t.symptom;
+      sel.appendChild(o);
+    });
+  }catch(e){ /* 面板主功能不受影响 */ }
+}
+async function runErr(){
+  const id = $("#errSel").value;
+  if(!id){ toast("先选一个报错症状"); return; }
+  try{
+    const j = await fetch("/api/error_quick?q=" + encodeURIComponent(id)).then(r => r.json());
+    const c = j.card;
+    if(!c){ $("#errResult").innerHTML = '<div class="err">没有匹配的建议卡</div>'; return; }
+    $("#errRule").textContent = c.rule + " " + (c.rule_title || "");
+    $("#errResult").innerHTML = (c.rows || []).map(r =>
+      `<div class="r${r.label === "下一步" ? " k-next" : ""}"><div class="l">${esc(r.label)}</div><div class="t">${esc(r.text)}</div></div>`
+    ).join("");
+  }catch(e){ $("#errResult").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+$("#btnErr").onclick = runErr;
+initErrTopics();
+
+// ---------- T3 陪练 ----------
+let curDrill = null;
+async function pickDrill(){
+  const cert = $("#drillCert").value, cat = $("#drillCat").value;
+  const q = new URLSearchParams();
+  if (cert) q.set("cert", cert);
+  if (cat) q.set("category", cat);
+  try{
+    const j = await fetch("/api/drill?" + q.toString()).then(r => r.json());
+    if (j.error){ $("#drillSummary").textContent = "无题"; $("#drillQuestion").innerHTML = '<div class="err">没有匹配的题目</div>'; return; }
+    curDrill = j;
+    $("#drillSummary").textContent = j.id + " · " + j.cert + " " + j.category;
+    let h = `<div class="r k-next"><div class="l">题目</div><div class="t"><b>${esc(j.title)}</b><br>${esc(j.brief)}</div></div>`;
+    h += `<div class="r"><div class="l">考点</div><div class="t">${esc((j.exam_points||[]).join(" / "))}</div></div>`;
+    h += '<div class="r"><div class="l">评分点</div><div class="t">' +
+      (j.rubric||[]).map(r => `${esc(r.id)} ${esc(r.label)}（${r.weight}分 · ${esc(r.rule)}）`).join("<br>") + "</div></div>";
+    $("#drillQuestion").innerHTML = h;
+    // 依题面自动生成作答表单
+    const spec = j.spec || {};
+    let f = '<div class="hint">自己做完后填结果，点「按评分点批改」（只读，不替你建模）：</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">';
+    Object.keys(spec.dims || {}).forEach(k => { f += `<label class="hint">${esc(k)} <input data-dim="${esc(k)}" type="number" step="any" style="width:74px;font:inherit"></label>`; });
+    if (spec.holes){ f += `<label class="hint">孔规格 <input id="ansHoleSpec" style="width:74px;font:inherit" placeholder="${esc(spec.holes.spec||'')}"></label>`;
+      f += `<label class="hint">孔数 <input id="ansHoleCount" type="number" style="width:56px;font:inherit"></label>`; }
+    f += `<label class="hint">草图状态 <select id="ansSketch" style="font:inherit"><option value="">未选</option><option value="fully">完全定义</option><option value="under">欠定义</option><option value="over">过定义</option></select></label>`;
+    f += `<label class="hint">材料 <input id="ansMat" style="width:130px;font:inherit" placeholder="${esc(spec.material||'')}"></label>`;
+    f += `<label class="hint">质量kg <input id="ansMass" type="number" step="any" style="width:74px;font:inherit"></label>`;
+    f += `<label class="hint">同心 <select id="ansCoax" style="font:inherit"><option value="">未选</option><option value="同心">同心</option></select></label>`;
+    f += `<label class="hint">特征重命名 <select id="ansRename" style="font:inherit"><option value="">未选</option><option value="有">有</option></select></label>`;
+    f += '</div><div style="margin-top:8px"><label class="hint">特征类型（逗号分隔，如 Extrusion,HoleWizard,Fillet） <input id="ansFeats" style="width:100%;font:inherit"></label></div>';
+    f += '<div style="margin-top:8px"><button class="primary" id="btnGrade">按评分点批改</button></div>';
+    $("#drillAnswer").innerHTML = f;
+    $("#drillResult").innerHTML = "";
+    $("#btnGrade").onclick = gradeDrill;
+  }catch(e){ $("#drillQuestion").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+async function gradeDrill(){
+  if (!curDrill) return;
+  const dims = {};
+  $("#drillAnswer").querySelectorAll("[data-dim]").forEach(el => { if (el.value !== "") dims[el.dataset.dim] = Number(el.value); });
+  const sub = { dims, sketch_status: $("#ansSketch").value || null, material: $("#ansMat").value || null,
+    mass_kg: $("#ansMass").value !== "" ? Number($("#ansMass").value) : null,
+    features: ($("#ansFeats").value || "").split(/[,，]/).map(s=>s.trim()).filter(Boolean),
+    holes: { spec: $("#ansHoleSpec") ? $("#ansHoleSpec").value || null : null,
+             count: $("#ansHoleCount") && $("#ansHoleCount").value !== "" ? Number($("#ansHoleCount").value) : null },
+    answers: { coaxial: $("#ansCoax") ? $("#ansCoax").value || null : null,
+               rename: $("#ansRename") ? $("#ansRename").value || null : null } };
+  try{
+    const j = await fetch("/api/drill_grade", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({drill_id: curDrill.id, submission: sub, record: true})}).then(r => r.json());
+    if (j.error){ $("#drillResult").innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
+    let h = `<div class="ask"><b>${esc(j.grade)}</b> · ${esc(j.summary)}</div>`;
+    (j.items||[]).forEach(it => {
+      h += `<div class="r"><div class="l" style="color:${it.passed?"#16a34a":"#dc2626"}">${it.passed?"✓":"✗"} ${esc(it.id)} · ${it.earned}/${it.weight}</div>`
+        + `<div class="t">${esc(it.label)}<br><span style="color:var(--muted);font-size:11px">期望 ${esc(it.expected)} ｜ 实际 ${esc(it.got)}<br>${esc(it.detail)}${it.hint ? " · " + esc(it.hint) : ""}${(it.rule_titles&&it.rule_titles.length) ? "<br>规则：" + esc(it.rule_titles.join(" / ")) : ""}</span></div></div>`;
+    });
+    if ((j.wrong_rule_details||[]).length){
+      h += '<div class="ask" style="margin-top:6px"><b>错题 → 规则号</b><br>' +
+        j.wrong_rule_details.map(d => `• ${esc(d.rule)} ${esc(d.title || "（题库未收录该规则号）")}：失 ${d.lost_weight} 分${d.stage ? "（" + esc(d.stage) + "阶段）" : ""}`).join("<br>") + "</div>";
+    }
+    $("#drillResult").innerHTML = h;
+    if (j.recorded) runWeak();
+  }catch(e){ $("#drillResult").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+$("#btnDrillPick").onclick = pickDrill;
+
+async function runWeak(){
+  try{
+    const j = await fetch("/api/weak_profile").then(r => r.json());
+    if (!j.has_data){
+      $("#weakResult").innerHTML = `<div class="hint">${esc(j.note || "暂无真实批改记录")}</div>`;
+      return;
+    }
+    let h = `<div class="hint">真实批改 ${j.attempts} 次（通过 ${j.passed}，通过率 ${(j.pass_rate*100).toFixed(1)}%）</div>`;
+    (j.weak_rules||[]).forEach(w => {
+      const prac = (w.practice||[]).slice(0,3).map(p => p.id).join("、") || "—";
+      h += `<div class="r"><div class="l">${esc(w.priority)} · ${esc(w.rule)}</div>`
+        + `<div class="t"><b>${esc(w.title || "（未收录规则号）")}</b>（${esc(w.stage||"—")}）<br>`
+        + `<span style="color:var(--muted);font-size:11px">失分 ${w.miss_count} 次 · 累计丢 ${w.lost_weight} 分 · 题目 ${esc((w.drills||[]).join("、"))} · 推荐练习 ${esc(prac)}</span></div></div>`;
+    });
+    $("#weakResult").innerHTML = h;
+  }catch(e){ $("#weakResult").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+$("#btnWeak").onclick = runWeak;
+
+// ---------- T4 复盘 ----------
+async function runReview(){
+  $("#reviewSummary").textContent = "统计中…";
+  $("#reviewResult").innerHTML = "";
+  try{
+    const j = await fetch("/api/review").then(r => r.json());
+    const w = j.weekly || {}, c = j.compare || {};
+    $("#reviewSummary").textContent = w.has_data ? (w.week + " · " + w.total + " 条") : "暂无真实数据";
+    let h = "";
+    const b = c.before || {}, a = c.after || {};
+    h += `<div class="r"><div class="l">命中率对比</div><div class="t"><b>改前 ${b.hit||0}/${b.total||0}（${((b.rate||0)*100).toFixed(1)}%） → 改后 ${a.hit||0}/${a.total||0}（${((a.rate||0)*100).toFixed(1)}%）</b>；提升 +${c.delta_hit||0} 项</div></div>`;
+    if (!w.has_data){
+      h += `<div class="hint" style="margin-top:6px">${esc(w.note || "apply.log 暂无真实记录，周表留空，不编造数据。")}</div>`;
+    } else {
+      h += `<div class="hint" style="margin-top:6px">${esc(w.week)}：共 ${w.total} 条（成功 ${w.ok} / 失败 ${w.fail}，成功率 ${(w.ok_rate*100).toFixed(1)}%）</div>`;
+      (w.top_causes || []).forEach(t => { h += `<div class="r"><div class="l">${esc(t.cause)}</div><div class="t">${t.count} 次</div></div>`; });
+    }
+    $("#reviewResult").innerHTML = h;
+  }catch(e){ $("#reviewSummary").textContent = "失败"; $("#reviewResult").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+$("#btnReview").onclick = runReview;
+
+// ---------- 交付门禁 8 道 / 验收 live-proof / GD&T / 防 NG ----------
+const GATE_LABEL = {pass:"通过", warn:"警示", fail:"不通过", manual:"需人工"};
+async function loadPerm(){
+  try{
+    const p = await fetch("/api/permission").then(r => r.json());
+    $("#permMode").textContent = "权限：" + p.mode;
+    $("#permModeTxt").textContent = p.mode + "（白名单 " + (p.allowed_in_mode || []).length + " 类；禁止自授权）";
+  }catch(e){ /* 不影响主面板 */ }
+}
+async function runGates(){
+  $("#gateResult").innerHTML = '<div class="hint">评估中…</div>';
+  try{
+    const j = await fetch("/api/delivery_gates", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({state, check_report: lastCheckReport})}).then(r => r.json());
+    let h = `<div class="ask"><b>8 道交付门禁 · ${esc(GATE_LABEL[j.overall] || j.overall)}</b>（通过 ${j.count.pass} · 警示 ${j.count.warn} · 不通过 ${j.count.fail} · 需人工 ${j.count.manual}）</div>`;
+    (j.gates || []).forEach(g => {
+      h += `<div class="r"><div class="l">${esc(g.id)} · ${esc(GATE_LABEL[g.status] || g.status)}</div>`
+        + `<div class="t"><b>${esc(g.title)}</b>（${esc(g.rule)}）<br><span style="color:var(--muted);font-size:11px">判据：${esc(g.criterion)}<br>证据：${esc(g.evidence)}</span></div></div>`;
+    });
+    $("#gateResult").innerHTML = h;
+  }catch(e){ $("#gateResult").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+async function runProof(){
+  $("#proofResult").innerHTML = '<div class="hint">采集中…</div>';
+  try{
+    const j = await fetch("/api/verification", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({save:true})}).then(r => r.json());
+    const lbl = {pass:"通过", fail:"不通过", skip:"未采集"};
+    let h = `<div class="ask"><b>真机验收记录 live-proof</b>（通过 ${j.count.pass} · 不通过 ${j.count.fail} · 未采集 ${j.count.skip}）</div>`;
+    (j.items || []).forEach(it => {
+      h += `<div class="r"><div class="l">${esc(it.id)} · ${esc(lbl[it.status] || it.status)}</div>`
+        + `<div class="t">${esc(it.name)}<br><span style="color:var(--muted);font-size:11px">${esc(it.evidence)}</span></div></div>`;
+    });
+    if (j.saved && j.saved.md) h += `<div class="hint" style="margin-top:6px">已保存：${esc(j.saved.md)}</div>`;
+    $("#proofResult").innerHTML = h;
+  }catch(e){ $("#proofResult").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+async function runGdt(){
+  try{
+    const j = await fetch("/api/gdt").then(r => r.json());
+    let h = `<div class="hint">${esc(j.standard || "")} · ${esc(j.note || "")}</div>`;
+    (j.symbols || []).forEach(s => {
+      h += `<div class="r"><div class="l">${esc(s.name)}</div><div class="t">${esc(s.symbol || "")}（${esc(s.category || "")}）${esc(s.tip || "")}</div></div>`;
+    });
+    (j.datum_rules || []).forEach(r => { h += `<div class="hint">• ${esc(r)}</div>`; });
+    $("#gdtResult").innerHTML = h;
+  }catch(e){ $("#gdtResult").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+async function runDfm(){
+  const num = id => { const v = $(id).value; return v === "" ? null : Number(v); };
+  const params = {};
+  const map = {dfmWall:"wall_mm", dfmEdge:"edge_dist_mm", dfmPitch:"hole_pitch_mm",
+               dfmFillet:"fillet_r_mm", dfmHole:"hole_d_mm"};
+  Object.keys(map).forEach(k => { const v = num("#" + k); if (v !== null) params[map[k]] = v; });
+  try{
+    const j = await fetch("/api/dfm_check", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({params})}).then(r => r.json());
+    if (j.error){ $("#dfmResult").innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
+    const lbl = {pass:"合格", ng:"NG", skip:"未评"};
+    let h = `<div class="ask"><b>防 NG 参数体检 · ${esc(lbl[j.overall] || j.overall)}</b>（合格 ${j.count.pass} · NG ${j.count.ng} · 未评 ${j.count.skip}）</div>`;
+    (j.items || []).forEach(it => {
+      h += `<div class="r"><div class="l">${esc(it.id)} · ${esc(lbl[it.status] || it.status)}</div>`
+        + `<div class="t">${esc(it.name)}：${esc(it.msg)}（${esc(it.rule)}）</div></div>`;
+    });
+    h += `<div class="hint" style="margin-top:4px">${esc(j.disclaimer || "")}</div>`;
+    $("#dfmResult").innerHTML = h;
+  }catch(e){ $("#dfmResult").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+$("#btnGates").onclick = runGates;
+$("#btnProof").onclick = runProof;
+$("#btnGdt").onclick = runGdt;
+$("#btnDfm").onclick = runDfm;
+loadPerm();
+
+$("#btnCopy").onclick = async () => {
+  const payload = {
+    rule: "你是我的 SolidWorks 老手教练。我在自己操作，你只看状态给建议。每次只输出一张建议卡：当前状态 / 老手判断 / 下一步（只给1个动作，写到点哪里）/ 一个坑 / 验收 / 看不清只问1个问题。禁止一次列多步，禁止代画。",
+    state, card
+  };
+  const text = "【SolidWorks L1 开场规则】\n" + payload.rule + "\n\n【当前状态（只读采集）】\n```json\n" + JSON.stringify(state, null, 2) + "\n```\n\n请按建议卡格式回复。";
+  try{
+    await navigator.clipboard.writeText(text);
+    toast("已复制：贴到 AI 对话即可");
+  }catch(e){ toast("复制失败，请手动复制"); }
+};
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

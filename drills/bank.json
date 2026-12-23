@@ -1,0 +1,273 @@
+{
+  "meta": {
+    "title": "SolidWorks CSWA / CSWP 陪练题库",
+    "version": "2026-12-23",
+    "note": "所有尺寸/材料为题目设定值，用于练习建模流程与评分点对照；涉及 GB 标准数值须回到标准原文复核（L1 硬性约束第 3 条）。批改只对照评分点，不替学员建模。",
+    "certs": ["CSWA", "CSWP"],
+    "categories": ["轴", "板", "支架", "箱体"],
+    "default_pass_score": 70
+  },
+  "drills": [
+    {
+      "id": "D-CSWA-01",
+      "cert": "CSWA",
+      "category": "板",
+      "title": "矩形安装板 + 4×M6 通孔",
+      "difficulty": "入门",
+      "minutes": 25,
+      "exam_points": ["草图完全定义 S-04", "拉伸凸台 F-02", "异型孔向导 H-01", "特征顺序 F-01", "原点定位 S-01"],
+      "brief": "新建零件，单位 mm。在前视基准面画 100×80 矩形，左下角贴原点，完全定义后拉伸 8mm；用异型孔向导打 4 个 M6 通孔，矩形排布；材料设 Plain Carbon Steel。",
+      "spec": {
+        "dims": {"L": 100, "W": 80, "T": 8},
+        "holes": {"count": 4, "spec": "M6", "type": "通孔"},
+        "material": "Plain Carbon Steel",
+        "datum": "前视基准面"
+      },
+      "pass_score": 70,
+      "rubric": [
+        {"id": "R1", "label": "外形尺寸 100×80×8（±0.1mm）", "weight": 25,
+         "check": {"type": "dims", "fields": {"L": 100, "W": 80, "T": 8}, "tol": 0.1},
+         "rule": "F-02", "hint": "拉伸深度填 8mm，先确认单位是 mm；草图矩形用智能尺寸给 100 与 80"},
+        {"id": "R2", "label": "第一草图贴原点并完全定义", "weight": 20,
+         "check": {"type": "sketch_status", "expect": "fully"},
+         "rule": "S-01/S-04", "hint": "左下角顶点与原点加重合，状态栏须显示「完全定义」"},
+        {"id": "R3", "label": "使用拉伸凸台生成实体", "weight": 15,
+         "check": {"type": "feature", "any_of": ["extrusion", "boss", "凸台-拉伸"]},
+         "rule": "F-02", "hint": "第一个实体特征用「拉伸凸台/基体」，不要用切除"},
+        {"id": "R4", "label": "用异型孔向导做 4×M6 通孔", "weight": 25,
+         "check": {"type": "hole", "spec": "M6", "count": 4},
+         "rule": "H-01/H-02", "hint": "标准选 GB、类型选通孔、规格 M6，孔数 4；不要用草图+拉伸切除画标准孔"},
+        {"id": "R5", "label": "设置材料 Plain Carbon Steel", "weight": 15,
+         "check": {"type": "material", "expect": "Plain Carbon Steel"},
+         "rule": "C-01", "hint": "右键材料 → 编辑材料 → 选 Steel 分类下的 Plain Carbon Steel"}
+      ]
+    },
+    {
+      "id": "D-CSWA-02",
+      "cert": "CSWA",
+      "category": "轴",
+      "title": "两级阶梯轴",
+      "difficulty": "入门",
+      "minutes": 30,
+      "exam_points": ["旋转特征 / 拉伸台阶", "同轴定位", "完全定义 S-04", "直径与长度标注", "特征命名 F-03"],
+      "brief": "单位 mm。做一根两级阶梯轴：大端 Ø20 长 50，小端 Ø12 长 30，总长 80，两段同轴；草图完全定义；重命名特征体现台阶。",
+      "spec": {
+        "dims": {"D1": 20, "L1": 50, "D2": 12, "L2": 30, "L_total": 80},
+        "material": "Plain Carbon Steel",
+        "datum": "右视基准面 / 轴线与原点重合"
+      },
+      "pass_score": 70,
+      "rubric": [
+        {"id": "R1", "label": "大端 Ø20 × 50", "weight": 25,
+         "check": {"type": "dims", "fields": {"D1": 20, "L1": 50}, "tol": 0.1},
+         "rule": "F-02", "hint": "先做大端：圆 Ø20 拉伸 50mm"},
+        {"id": "R2", "label": "小端 Ø12 × 30、总长 80", "weight": 25,
+         "check": {"type": "dims", "fields": {"D2": 12, "L2": 30, "L_total": 80}, "tol": 0.1},
+         "rule": "F-02", "hint": "在大端端面建草图，圆 Ø12 拉伸 30mm，总长 50+30=80"},
+        {"id": "R3", "label": "两段同轴（选「同心」/圆心重合）", "weight": 20,
+         "check": {"type": "answer", "key": "coaxial", "expect": "同心"},
+         "rule": "A-02", "hint": "小端草图圆心与大端圆心加「同心」或重合，别只靠目测"},
+        {"id": "R4", "label": "草图完全定义", "weight": 20,
+         "check": {"type": "sketch_status", "expect": "fully"},
+         "rule": "S-04", "hint": "圆心锚定原点 + 智能尺寸给直径，退出前线条全黑"},
+        {"id": "R5", "label": "特征重命名清晰", "weight": 10,
+         "check": {"type": "answer", "key": "rename", "expect": "有"},
+         "rule": "F-03", "hint": "如「Ø20大端」「Ø12小端」，便于装配与图纸对照"}
+      ]
+    },
+    {
+      "id": "D-CSWA-03",
+      "cert": "CSWA",
+      "category": "支架",
+      "title": "L 型角板支架 + 2×Ø8.5 孔",
+      "difficulty": "入门",
+      "minutes": 35,
+      "exam_points": ["L 截面草图", "拉伸 F-02", "圆角 F-04", "标准通孔 H-01", "圆角放最后"],
+      "brief": "单位 mm。前视基准面画 L 型截面（边厚 6，两肢外长 60×40），拉伸宽度 20；外角加圆角 R5；在水平肢打 2 个 Ø8.5（M8 中系列通孔参考值）通孔。",
+      "spec": {
+        "dims": {"A": 60, "B": 40, "T": 6, "W": 20, "fillet_R": 5},
+        "holes": {"count": 2, "spec": "Ø8.5", "type": "通孔"},
+        "material": "Plain Carbon Steel"
+      },
+      "pass_score": 70,
+      "rubric": [
+        {"id": "R1", "label": "L 截面外廓 60×40、壁厚 6、宽 20", "weight": 30,
+         "check": {"type": "dims", "fields": {"A": 60, "B": 40, "T": 6, "W": 20}, "tol": 0.1},
+         "rule": "S-05", "hint": "L 型轮廓要闭合、无重复线；壁厚 6 用等距或尺寸锁定"},
+        {"id": "R2", "label": "拉伸凸台成形", "weight": 15,
+         "check": {"type": "feature", "any_of": ["extrusion", "boss", "凸台-拉伸"]},
+         "rule": "F-02", "hint": "深度 20mm，方向朝一侧，别反向试"},
+        {"id": "R3", "label": "外角圆角 R5 放在孔/主体之后", "weight": 20,
+         "check": {"type": "feature", "any_of": ["fillet", "圆角"]},
+         "rule": "F-04", "hint": "圆角放最后做（F-04）；先小半径试，避免薄壁报错"},
+        {"id": "R4", "label": "2 个 Ø8.5 通孔（M8 中系列参考）", "weight": 25,
+         "check": {"type": "hole", "spec": "Ø8.5", "count": 2},
+         "rule": "H-01/H-04", "hint": "用异型孔向导选 M8 中系列通孔（Ø9.0 参考，题目设 Ø8.5 时以题面为准）；孔距≥1.5d、边距≥1.2d"},
+        {"id": "R5", "label": "草图完全定义", "weight": 10,
+         "check": {"type": "sketch_status", "expect": "fully"},
+         "rule": "S-04", "hint": "状态栏须显示「完全定义」"}
+      ]
+    },
+    {
+      "id": "D-CSWA-04",
+      "cert": "CSWA",
+      "category": "箱体",
+      "title": "开口方盒（抽壳）",
+      "difficulty": "入门",
+      "minutes": 30,
+      "exam_points": ["长方体拉伸", "抽壳 Shell", "壁厚均匀", "完全定义", "材料"],
+      "brief": "单位 mm。画 80×60 矩形拉伸 40 得实心块；选顶面做「抽壳」壁厚 3mm 形成开口盒；材料设 ABS/Plastic。",
+      "spec": {
+        "dims": {"L": 80, "W": 60, "H": 40, "wall": 3},
+        "material": "ABS"
+      },
+      "pass_score": 70,
+      "rubric": [
+        {"id": "R1", "label": "外形 80×60×40（±0.1mm）", "weight": 30,
+         "check": {"type": "dims", "fields": {"L": 80, "W": 60, "H": 40}, "tol": 0.1},
+         "rule": "F-02", "hint": "矩形 80×60 拉伸 40"},
+        {"id": "R2", "label": "抽壳特征、壁厚 3mm", "weight": 30,
+         "check": {"type": "feature", "any_of": ["shell", "抽壳"]},
+         "rule": "F-01", "hint": "特征页「抽壳」→ 选顶面移除 → 壁厚 3mm；别用拉伸切除挖空"},
+        {"id": "R3", "label": "草图完全定义", "weight": 20,
+         "check": {"type": "sketch_status", "expect": "fully"},
+         "rule": "S-04", "hint": "左下角贴原点 + 两条边给尺寸"},
+        {"id": "R4", "label": "材料设 ABS", "weight": 20,
+         "check": {"type": "material", "expect": "ABS"},
+         "rule": "C-01", "hint": "右键材料 → Plastics → ABS"}
+      ]
+    },
+    {
+      "id": "D-CSWP-01",
+      "cert": "CSWP",
+      "category": "轴",
+      "title": "三段传动轴 + 键槽 + 质量校核",
+      "difficulty": "进阶",
+      "minutes": 60,
+      "exam_points": ["多段台阶同轴", "键槽切除", "全局变量/尺寸驱动", "材料与质量范围", "特征树规范"],
+      "brief": "单位 mm。轴三段同轴：Ø25×40、Ø20×50、Ø15×30（总长 120）；在 Ø20 段开宽 6、深 3.5 的键槽（参考 GB/T 1095 平键，具体以标准原文复核）；材料 AISI 1020，核对质量在合理区间。",
+      "spec": {
+        "dims": {"D1": 25, "L1": 40, "D2": 20, "L2": 50, "D3": 15, "L3": 30, "L_total": 120, "key_w": 6, "key_d": 3.5},
+        "material": "AISI 1020",
+        "mass_range_kg": [0.25, 0.45]
+      },
+      "pass_score": 70,
+      "rubric": [
+        {"id": "R1", "label": "三段直径与段长正确", "weight": 25,
+         "check": {"type": "dims", "fields": {"D1": 25, "L1": 40, "D2": 20, "L2": 50, "D3": 15, "L3": 30, "L_total": 120}, "tol": 0.1},
+         "rule": "F-02", "hint": "每段一个拉伸或用旋转一次成形；总长 40+50+30=120"},
+        {"id": "R2", "label": "各段同轴", "weight": 15,
+         "check": {"type": "answer", "key": "coaxial", "expect": "同心"},
+         "rule": "A-02", "hint": "每段圆心与原点/基准轴同心，避免偏心"},
+        {"id": "R3", "label": "键槽切除宽 6、深 3.5", "weight": 25,
+         "check": {"type": "feature", "any_of": ["cut", "切除"]},
+         "rule": "F-01", "hint": "在 Ø20 段表面建草图做「拉伸切除」；键槽宽/深按题面，标准值须复核 GB/T 1095 原文"},
+        {"id": "R4", "label": "材料 AISI 1020", "weight": 15,
+         "check": {"type": "material", "expect": "AISI 1020"},
+         "rule": "C-01", "hint": "右键材料 → Steel → AISI 1020"},
+        {"id": "R5", "label": "质量在 0.25–0.45 kg 区间", "weight": 20,
+         "check": {"type": "mass_range", "min": 0.25, "max": 0.45},
+         "rule": "C-01", "hint": "用「评估 → 质量属性」核对；超区间先查是否漏切键槽或尺寸错"}
+      ]
+    },
+    {
+      "id": "D-CSWP-02",
+      "cert": "CSWP",
+      "category": "板",
+      "title": "底板 + 4×M8 沉头孔 + R4 圆角",
+      "difficulty": "进阶",
+      "minutes": 55,
+      "exam_points": ["完全定义草图", "沉头孔规格 H-02", "线性阵列", "圆角顺序 F-04", "质量校核"],
+      "brief": "单位 mm。120×90×10 底板，左下角贴原点；用异型孔向导打 4 个 M8 沉头孔（GB/T 152.2 沉头参考 Ø17×9 90°，须复核原文）作矩形排布；四角圆角 R4；材料 Plain Carbon Steel。",
+      "spec": {
+        "dims": {"L": 120, "W": 90, "T": 10, "fillet_R": 4},
+        "holes": {"count": 4, "spec": "M8", "type": "沉头孔"},
+        "material": "Plain Carbon Steel"
+      },
+      "pass_score": 70,
+      "rubric": [
+        {"id": "R1", "label": "底板 120×90×10", "weight": 20,
+         "check": {"type": "dims", "fields": {"L": 120, "W": 90, "T": 10}, "tol": 0.1},
+         "rule": "F-02", "hint": "矩形 120×90 拉伸 10mm"},
+        {"id": "R2", "label": "异型孔向导 4×M8 沉头孔", "weight": 30,
+         "check": {"type": "hole", "spec": "M8", "count": 4},
+         "rule": "H-01/H-02", "hint": "沉头孔按孔向导规格选，不手改孔径（H-02）；沉头尺寸须复核标准原文"},
+        {"id": "R3", "label": "四角圆角 R4 在孔之后", "weight": 15,
+         "check": {"type": "feature", "any_of": ["fillet", "圆角"]},
+         "rule": "F-04", "hint": "圆角放最后（F-04），避免与孔定位互相影响"},
+        {"id": "R4", "label": "草图完全定义 + 阵列定位", "weight": 20,
+         "check": {"type": "sketch_status", "expect": "fully"},
+         "rule": "S-04", "hint": "孔位用定位尺寸或线性阵列，边距≥1.2d（H-04）"},
+        {"id": "R5", "label": "材料 Plain Carbon Steel", "weight": 15,
+         "check": {"type": "material", "expect": "Plain Carbon Steel"},
+         "rule": "C-01", "hint": "设置材料并在质量属性中核对"}
+      ]
+    },
+    {
+      "id": "D-CSWP-03",
+      "cert": "CSWP",
+      "category": "支架",
+      "title": "带加强筋的轴承座支架",
+      "difficulty": "进阶",
+      "minutes": 70,
+      "exam_points": ["底板+立板多特征", "加强筋 Rib", "同心轴承孔 H-01", "倒角/圆角 F-04", "特征顺序 F-01"],
+      "brief": "单位 mm。底板 100×60×10；其上居中立板厚 12、高 60；立板顶部开 Ø30 轴承孔（与立板居中同心）；两侧加加强筋；材料 Plain Carbon Steel。",
+      "spec": {
+        "dims": {"L": 100, "W": 60, "base_T": 10, "rib_T": 12, "H": 60, "bore_D": 30},
+        "holes": {"count": 1, "spec": "Ø30", "type": "轴承孔"},
+        "material": "Plain Carbon Steel"
+      },
+      "pass_score": 70,
+      "rubric": [
+        {"id": "R1", "label": "底板 100×60×10 + 立板厚 12 高 60", "weight": 25,
+         "check": {"type": "dims", "fields": {"L": 100, "W": 60, "base_T": 10, "rib_T": 12, "H": 60}, "tol": 0.1},
+         "rule": "F-01", "hint": "先大形：底板拉伸→立板拉伸，顺序不能反"},
+        {"id": "R2", "label": "立板顶部 Ø30 轴承孔", "weight": 25,
+         "check": {"type": "hole", "spec": "Ø30", "count": 1},
+         "rule": "H-01", "hint": "圆心与立板宽度中线同心，孔径 Ø30；配合孔公差 H7 须复核 GB/T 1800.1 原文"},
+        {"id": "R3", "label": "加强筋特征存在", "weight": 20,
+         "check": {"type": "feature", "any_of": ["rib", "筋"]},
+         "rule": "F-01", "hint": "用「筋」特征而非手动拉伸三角块，便于改厚"},
+        {"id": "R4", "label": "圆角/倒角收尾", "weight": 15,
+         "check": {"type": "feature", "any_of": ["fillet", "chamfer", "圆角", "倒角"]},
+         "rule": "F-04", "hint": "圆角放最后（F-04）"},
+        {"id": "R5", "label": "草图完全定义", "weight": 15,
+         "check": {"type": "sketch_status", "expect": "fully"},
+         "rule": "S-04", "hint": "底边贴原点、立板居中对称（S-02）"}
+      ]
+    },
+    {
+      "id": "D-CSWP-04",
+      "cert": "CSWP",
+      "category": "箱体",
+      "title": "抽壳箱体 + 安装法兰 + 4×M6 螺纹盲孔",
+      "difficulty": "进阶",
+      "minutes": 80,
+      "exam_points": ["抽壳 Shell", "法兰拉伸", "异型孔向导螺纹盲孔 H-03", "材料与质量", "完全定义"],
+      "brief": "单位 mm。主体 120×90×60 拉伸；顶部抽壳壁厚 4 形成开口箱；底部外扩法兰厚 8；法兰上打 4 个 M6 螺纹盲孔（底孔 Ø5.0 参考，须复核 GB/T 196 原文）；材料 AISI 1020。",
+      "spec": {
+        "dims": {"L": 120, "W": 90, "H": 60, "wall": 4, "flange_T": 8},
+        "holes": {"count": 4, "spec": "M6", "type": "螺纹盲孔"},
+        "material": "AISI 1020"
+      },
+      "pass_score": 70,
+      "rubric": [
+        {"id": "R1", "label": "主体 120×90×60 + 法兰厚 8", "weight": 25,
+         "check": {"type": "dims", "fields": {"L": 120, "W": 90, "H": 60, "flange_T": 8}, "tol": 0.1},
+         "rule": "F-01", "hint": "先主体拉伸，再在底面画法兰外廓拉伸 8"},
+        {"id": "R2", "label": "抽壳壁厚 4mm", "weight": 20,
+         "check": {"type": "feature", "any_of": ["shell", "抽壳"]},
+         "rule": "F-01", "hint": "选顶面移除，壁厚 4mm；抽壳放在打孔前"},
+        {"id": "R3", "label": "异型孔向导 4×M6 螺纹盲孔", "weight": 30,
+         "check": {"type": "hole", "spec": "M6", "count": 4},
+         "rule": "H-01/H-03", "hint": "孔向导选直螺纹孔 + 盲孔，装饰螺纹线显示打开（H-03）；底孔值须复核标准原文"},
+        {"id": "R4", "label": "材料 AISI 1020", "weight": 15,
+         "check": {"type": "material", "expect": "AISI 1020"},
+         "rule": "C-01", "hint": "设置材料并核对质量属性"},
+        {"id": "R5", "label": "草图完全定义", "weight": 10,
+         "check": {"type": "sketch_status", "expect": "fully"},
+         "rule": "S-04", "hint": "主体与法兰草图均须完全定义（S-04）"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "doc": {
+    "name": "零件1.SLDPRT",
+    "path": "D:\\work\\零件1.SLDPRT",
+    "type": "part",
+    "modified": true
+  },
+  "active_sketch": {
+    "name": "草图1",
+    "status": "under",
+    "status_raw": 2
+  },
+  "features": [
+    {"name": "前视基准面", "type": "RefPlane"},
+    {"name": "草图1", "type": "ProfileFeature"}
+  ],
+  "selection": {"count": 2, "raw_types": [2, 2]},
+  "mass": null
+}

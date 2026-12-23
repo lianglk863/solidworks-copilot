@@ -1,0 +1,33 @@
+# 运行期产物（不入库）
+logs/*
+!logs/.gitkeep
+!logs/shadow/
+logs/shadow/*
+!logs/shadow/.gitkeep
+
+# 本机人工设置（仓库只保留 rules/permission.example.json）
+rules/permission.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# 测试生成物（每次跑测试自动重建）
+tests/_sample_pdf/
+tests/_sample_dxf/
+tests/_*.js
+
+# 打包 / 备份
+backup/
+release/
+dist/
+build/
+*.zip
+*.log
+
+# 系统杂项
+.DS_Store
+Thumbs.db
