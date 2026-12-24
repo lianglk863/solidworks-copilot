@@ -1,10 +1,12 @@
-# SolidWorks Copilot V2.3.0
+# SolidWorks Copilot V2.4.0
 
-给 SolidWorks 2023 配的本地「带教 + 交图把关」工具（V1 面板）+「设计单到工程图/下料」的参数化生成流水线（V2 `pipeline/`）+「会答、会带、确认后替你干」的自建智能体（V2.1 `pipeline/agent.py`、`agent_mcp.py`）+ 钣金/焊件模块识别与带教（V2.2）+ 四项 MIT 开源能力搬运（V2.3：Nestbolt 套料、ezdxf 几何体检、早绑定与中英文基准面、STA COM Worker）。定位：**AI 设计辅助人工作图**。
+给 SolidWorks 2023 配的本地「带教 + 交图把关」工具（V1 面板）+「设计单到工程图/下料」的参数化生成流水线（V2 `pipeline/`）+「会答、会带、确认后替你干」的自建智能体（V2.1 `pipeline/agent.py`、`agent_mcp.py`）+ 钣金/焊件模块识别与带教（V2.2）+ 四项 MIT 开源能力搬运（V2.3：Nestbolt 套料、ezdxf 几何体检、早绑定与中英文基准面、STA COM Worker）+ 国标钣金展开参数化建模（V2.4：天圆地方、裤形 Y 字三通）。定位：**AI 设计辅助人工作图**。
 
 V1 面板只在本机 `127.0.0.1:8765` 运行，不联网、不上传模型；V2 流水线可选接本机/云端 OpenAI 兼容 LLM 端点（不配也能用手填设计单）。
 
-版本：`2.3.0`（见 `VERSION`、`CHANGELOG.md`）
+版本：`2.4.0`（见 `VERSION`、`CHANGELOG.md`）
+
+**国标钣金展开（V2.4）**：先检索同类真实设计图纸作依据，再按《新编钣金展开计算手册》展开。`pipeline/gb_flat.py` + `build_gb_square_round.py` 做「天圆地方」方变圆（4 等腰三角平面 + 4 斜圆锥面、圆周 12 等分、三角形素线法、沿对称素线 1/2 展开成 2 大片连续料）；`pipeline/gb_pants.py` + `build_gb_pants.py` 做「裤形 Y 字三通」（底方口、双斜张圆口、沿对称面共享分叉脊，每半 1 大块连续展开料）。三维与展开同源（同一套三角网 → 平面曲面 → 缝合 → 中面加厚），加厚参数按 `T/2000` 传入以得到实际板厚 T。
 
 
 **四项 MIT 开源能力搬运（V2.3）怎么接进系统**：

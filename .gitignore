@@ -31,3 +31,20 @@ build/
 # 系统杂项
 .DS_Store
 Thumbs.db
+
+# 展开调试探针与截图（不入库）
+_exp_*.py
+_shot.py
+_shots_multi.py
+_preview_dxf.py
+_*.png
+_test/
+_views/
+
+# 旧版作废建模脚本（已被 gb_* 国标版取代，仅留本地档，勿用）
+build_square_to_round.py
+build_square_to_round_tee.py
+build_tee_panels.py
+pipeline/square_round_flat.py
+pipeline/tee_flat.py
+pipeline/tee_panels.py
