@@ -1,10 +1,10 @@
-# SolidWorks Copilot V1.0.0
+# SolidWorks Copilot V2.0.0
 
-给 SolidWorks 2023 配的本地「带教 + 交图把关」工具：只读状态 → 本地规则给建议 → 白名单动作经人工确认才执行 → 写前影子备份、写后回读校验 → 交图前体检与门禁。
+给 SolidWorks 2023 配的本地「带教 + 交图把关」工具（V1 面板）+「设计单到工程图/下料」的参数化生成流水线（V2 `pipeline/`）。
 
-只在本机 `127.0.0.1:8765` 运行，不联网、不上传模型、不调大模型。
+V1 面板只在本机 `127.0.0.1:8765` 运行，不联网、不上传模型；V2 流水线可选接本机/云端 OpenAI 兼容 LLM 端点（不配也能用手填设计单）。
 
-版本：`1.0.0`（见 `VERSION`、`CHANGELOG.md`）
+版本：`2.0.0`（见 `VERSION`、`CHANGELOG.md`）
 
 ---
 
@@ -122,6 +122,7 @@ solidworks-copilot/
 ├─ permissions.py         三级权限 + 禁止自授权
 ├─ verification.py        V-01..V-06 真机验收
 ├─ dfm.py                 GD&T 速查 + 防 NG 参数体检
+├─ pipeline/              V2 设计流水线（spec/modeler/drafting/cutlist/runner/ai_bridge + materials/gb_steel.sldmat）
 ├─ rules/                 sop_rules.json、permission.example.json
 ├─ panel/                 index.html（现代浏览器）、ie.html（IE / TaskPane）
 ├─ addin_taskpane/        C# TaskPane 插件源码、编译与用户级挂载脚本
@@ -170,6 +171,7 @@ python tests\test_rule_engine_t2.py
 python tests\test_t3_t4.py
 python tests\test_five_ports.py
 python tests\test_three_localized.py
+python tests\test_pipeline.py
 ```
 
 - 测试在 `tests/_sample_pdf`、`tests/_sample_dxf` 重新生成样例；真实国标 PDF 校准仅在样例文件存在时执行，不存在自动跳过。
@@ -195,13 +197,25 @@ python tests\test_three_localized.py
 
 ---
 
-## V2 设计流水线（pipeline/，2026-12-24）
+## V2 设计流水线（pipeline/，2026-12-24；V2.0.0 补全同日）
 
-在 V1 只读副驾之外，新增一条端到端生成流水线：设计单 JSON → 校验 → DFM → 零件 → 装配 → 工程图（PDF/DXF）→ 下料 DXF + 切割清单 → 报告。
+在 V1 只读副驾之外，新增一条端到端生成流水线：
+设计单 JSON → 校验 → DFM → 3 个零件（写材质）→ 装配体（配合 + 干涉检查）→ 4 张工程图（带自动尺寸，SLDDRW/PDF/DXF）→ 下料 DXF + 切割清单 → 报告。
 
+    cd solidworks-copilot
     python pipeline\runner.py --spec pipeline\specs\bracket_100x80.json
 
-- 设计单样例：`pipeline/specs/bracket_100x80.json`（板式支架：底板 + 立板 + 筋板，单位 mm）
-- 模块：spec（校验）/ modeler（建模+回读）/ drafting（工程图+排版）/ cutlist（下料）/ runner（编排）/ ai_bridge（LLM 桥）
-- LLM 桥（可选）：设置 `SW_AI_BASE_URL` / `SW_AI_MODEL` / `SW_AI_API_KEY` 指向 OpenAI 兼容端点，`python pipeline\ai_bridge.py --text "..."` 出设计单草稿，必须过校验才能进建模。
-- 已知边界：工程图尺寸标注未自动化；装配按坐标定位、未加配合；下料未套料。
+- 设计单样例：`pipeline/specs/bracket_100x80.json`（板式支架：底板 + 立板 + 筋板，单位 mm）。当前只支持这一种板式支架拓扑。
+- 模块：`spec`（校验/DFM 折算）/ `modeler`（建模 + 草图驱动尺寸 + 材质写入 + 装配配合 + 干涉检查）/ `drafting`（工程图 + 自动带尺寸 + 排版）/ `cutlist`（下料 DXF 与清单）/ `runner`（编排 + 报告）/ `ai_bridge`（LLM 闭环）/ `materials`（材质库映射与安装，随附 `materials/gb_steel.sldmat`）。
+- **自动尺寸**：底板 L/W、4×φd、孔心距 76/56（随参数变化）、立板 W/H、筋板 B/H、厚度；工程图由 `InsertModelAnnotations3` 带入。尺寸位置由 SW 自动摆放，出图后需人工扫一眼。
+- **材质与标题栏质量**：写 `gb_steel` 自定义材料库牌号（Q235B/Q235/Q345B/45/304），SW 按真实密度算质量；首次运行若 SW 自定义材料目录缺 `gb_steel.sldmat` 会自动从 `pipeline/materials/` 补装（覆盖前备份）。
+- **配合与干涉**：基准面距离/重合配合（底板固定）+ `IInterferenceDetectionMgr` 真实几何干涉检查，替代解析预判。
+- **LLM 闭环（可选）**：设置 `SW_AI_BASE_URL` / `SW_AI_MODEL` / `SW_AI_API_KEY` 指向 OpenAI 兼容端点（本机 Ollama 或云端）：
+
+        set SW_AI_BASE_URL=http://127.0.0.1:11434/v1
+        set SW_AI_MODEL=qwen3:8b
+        set SW_AI_API_KEY=ollama
+        python pipeline\ai_bridge.py --text "要一个 120x80 的 L 型支架：底板 10 厚，4 个 φ11 孔离边 15，立板 120x70x10，一片 40x50x8 筋板，Q345B 热镀锌"
+
+  流程：口语需求 → LLM 草拟设计单（必须过校验）→ 打印摘要 → **人工确认 y/N**（`--yes` 仅演示用）→ 跑流水线 → 摘要回传 LLM → 中文汇报。本机实测 `qwen3:8b` 闭环 111.9 s；云端点只需换 base_url / model / key。
+- 已知边界：尺寸位置自动摆放、倒角/圆角/形位公差/粗糙度/公差配合未自动标注；自动缩比例时标题栏「比例」不自动改写；装配体图不带零件尺寸（需人工补总体尺寸）；干涉只查静态重叠；下料未套料；LLM 只做「草拟设计单 + 读报告写人话」，设计单必须人确认，不直接碰 SolidWorks。

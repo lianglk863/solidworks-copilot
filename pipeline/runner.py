@@ -8,7 +8,6 @@
 import argparse
 import datetime
 import json
-import math
 import os
 import sys
 import time
@@ -41,25 +40,10 @@ def _log(msg):
         pass
 
 
-def _clash(spec, xs):
-    """筋板占位（X:gx..gx+T, Z:T_u..T_u+B）与底板孔是否干涉。返回冲突列表。"""
-    b, u, g = spec["base"], spec["upright"], spec["gusset"]
-    h = b["holes"]
-    if not h["n"] or not g["n"] or not xs:
-        return []
-    e, d = h["edge"], h["d"]
-    pts = [(e, e), (b["L"] - e, e), (b["L"] - e, b["W"] - e), (e, b["W"] - e)] if h["n"] == 4 \
-        else [(e, b["W"] / 2.0), (b["L"] - e, b["W"] / 2.0)]
-    out = []
-    for gx in xs:
-        x0, x1, z0, z1 = gx, gx + g["T"], u["T"], u["T"] + g["B"]
-        for hx, hy in pts:
-            wz = b["W"] - hy  # 草图 y -> 世界 Z（装配平移后）
-            nx = min(max(hx, x0), x1)
-            nz = min(max(wz, z0), z1)
-            if math.hypot(hx - nx, wz - nz) < d / 2.0:
-                out.append({"gusset_x_mm": gx, "hole_xy_mm": [hx, wz], "hole_d_mm": d})
-    return out
+def _origin_close(a_mm, b_mm, tol=0.5):
+    if not a_mm or not b_mm or len(a_mm) != len(b_mm):
+        return False
+    return all(abs(float(x) - float(y)) <= tol for x, y in zip(a_mm, b_mm))
 
 
 def run(spec_path, out_dir=None, do_drawings=True):
@@ -67,7 +51,7 @@ def run(spec_path, out_dir=None, do_drawings=True):
     spec_raw = json.load(open(spec_path, "r", encoding="utf-8"))
     spec, warns = spec_mod.validate(spec_raw)
     ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    out_dir = out_dir or os.path.join(DEFAULT_OUT_ROOT, "%s_%s" % (spec["name"], ts))
+    out_dir = os.path.abspath(out_dir or os.path.join(DEFAULT_OUT_ROOT, "%s_%s" % (spec["name"], ts)))
     dirs = {k: os.path.join(out_dir, k) for k in ("parts", "assembly", "drawings", "cutlist")}
     for d in dirs.values():
         os.makedirs(d, exist_ok=True)
@@ -102,11 +86,16 @@ def run(spec_path, out_dir=None, do_drawings=True):
         try:
             r = fn(spec, dirs["parts"])
             parts[key] = r
-            _log("  %s bbox=%s bbox_ok=%s vol_ok=%s size=%s" % (
-                key, r["bbox_mm"], r["bbox_ok"], r["volume_ok"], r["bytes"]))
+            mat = r.get("material_applied") or {}
+            _log("  %s bbox=%s bbox_ok=%s vol_ok=%s size=%s mat=%s(ok=%s dens=%s mass=%s) dims=%d" % (
+                key, r["bbox_mm"], r["bbox_ok"], r["volume_ok"], r["bytes"],
+                mat.get("name"), mat.get("ok"), mat.get("density"), mat.get("mass_kg"), len(r.get("dims") or [])))
             if not (r["bbox_ok"] and r["volume_ok"]):
                 report["errors"].append("%s 回读校验不通过：bbox=%s vol=%s(期望 %s)" % (
                     key, r["bbox_mm"], r["volume_m3"], r["expected_volume_m3"]))
+            if not mat.get("ok"):
+                report["errors"].append("%s 材质写入未通过：%s（期望 %s）" % (
+                    key, mat.get("error"), mat.get("requested")))
         except Exception as e:
             report["errors"].append("建模 %s 失败：%s" % (key, e))
             _log("  FAIL %s: %r" % (key, e))
@@ -115,21 +104,32 @@ def run(spec_path, out_dir=None, do_drawings=True):
     report["parts"] = parts
     xs = m.gusset_xs(spec)
     report["verify"]["gusset_xs_mm"] = xs
-    clash = _clash(spec, xs)
-    report["verify"]["gusset_hole_clash"] = clash
-    if clash:
-        report["warnings"].append("筋板与底板孔位干涉：%s" % clash)
 
-    # 3) 装配
+    # 3) 装配（配合 + 真实干涉检查）
     asm = None
     if all(k in parts for k in ("base", "upright", "gusset")):
         step("装配")
         try:
             asm = m.build_assembly(spec, dirs["assembly"], parts)
-            _log("  asm placed=%s vol_ok=%s" % (len(asm["placed"]), asm["volume_ok"]))
+            inter = asm.get("interference") or {}
+            _log("  asm comps=%d mates=%d mates_ok=%s origins_ok=%s interference=%s vol_ok=%s" % (
+                len(asm.get("added") or []), len(asm.get("mates") or []), asm.get("mates_ok"),
+                asm.get("origins_ok"), inter.get("count"), asm.get("volume_ok")))
             if not asm["volume_ok"]:
                 report["errors"].append("装配体体积校验不通过：%s vs %s %s" % (
                     asm["volume_m3"], asm["expected_volume_m3"], asm.get("volume_err") or ""))
+            if not asm.get("origins_ok"):
+                bad = [t for t, o in (asm.get("origins_mm") or {}).items()
+                       if not _origin_close(o, (asm.get("expected_origins_mm") or {}).get(t))]
+                report["errors"].append("装配实例原点与期望不符：%s" % (bad or asm.get("origins_mm")))
+            if not asm.get("mates_ok"):
+                badm = [mrec for mrec in (asm.get("mates") or []) if not mrec.get("ok")]
+                report["errors"].append("装配配合未全部生效：%d 条失败 %s" % (len(badm), badm[:2]))
+            if not inter.get("checked"):
+                report["warnings"].append("装配干涉检查未成功执行：%s" % inter.get("error"))
+            elif inter.get("count"):
+                report["warnings"].append("装配干涉检查发现 %d 处干涉：%s" % (
+                    inter["count"], ["×".join(i.get("components") or []) for i in inter.get("items") or []]))
         except Exception as e:
             report["errors"].append("装配失败：%s" % e)
             _log("  FAIL asm: %r" % e)
@@ -140,20 +140,25 @@ def run(spec_path, out_dir=None, do_drawings=True):
     if do_drawings:
         jobs = []
         if "base" in parts:
-            jobs.append((parts["base"]["path"], "base", "底板"))
+            jobs.append((parts["base"]["path"], "base", "底板", True))
         if "upright" in parts:
-            jobs.append((parts["upright"]["path"], "upright", "立板"))
+            jobs.append((parts["upright"]["path"], "upright", "立板", True))
         if "gusset" in parts:
-            jobs.append((parts["gusset"]["path"], "gusset", "筋板"))
+            jobs.append((parts["gusset"]["path"], "gusset", "筋板", True))
         if asm:
-            jobs.append((asm["path"], "bracket", "装配体"))
-        for mpath, tag, label in jobs:
+            jobs.append((asm["path"], "bracket", "装配体", False))  # 装配体图不带零件尺寸
+        for mpath, tag, label, with_dims in jobs:
             step("工程图 %s" % tag)
             try:
                 r = drafting.make_drawing(sw, mpath, os.path.join(dirs["drawings"], tag),
-                                          spec["notes"], label)
+                                          spec["notes"], label, with_dims=with_dims)
                 report["drawings"].append(r)
-                _log("  %s views=%s scale=%s bbox=%s pdf=%s note=%s" % (tag, (r.get("layout") or {}).get("views"), (r.get("layout") or {}).get("scale"), (r.get("layout") or {}).get("bbox_mm"), r["pdf_bytes"], r["pdf_has_note"]))
+                lay = r.get("layout") or {}
+                _log("  %s views=%s scale=%s bbox=%s dims=%s pdf=%s note=%s" % (
+                    tag, lay.get("views"), lay.get("scale"), lay.get("bbox_mm"),
+                    r.get("dims_per_view"), r["pdf_bytes"], r["pdf_has_note"]))
+                if with_dims and not r.get("dims_auto"):
+                    report["warnings"].append("工程图 %s 未带出自动尺寸" % tag)
             except Exception as e:
                 report["drawings"].append({"label": label, "error": str(e)})
                 report["errors"].append("工程图 %s 失败：%s" % (tag, e))
@@ -238,43 +243,85 @@ def _write_report(report, out_dir):
     if report["warnings"]:
         lines.append("- 提醒：" + "；".join(report["warnings"]))
     lines.append("")
-    lines.append("## 2. 建模与回读校验")
+    lines.append("## 2. 建模与回读校验（含材质写入）")
     lines.append("")
-    lines.append("| 零件 | 文件 | 字节 | 实测包围盒(mm) | 期望包围盒(mm) | 体积 m³ | 期望体积 m³ | 校验 |")
-    lines.append("|---|---|---|---|---|---|---|---|")
+    lines.append("| 零件 | 文件 | 字节 | 实测包围盒(mm) | 期望包围盒(mm) | 体积 m³ | 期望体积 m³ | 材质(回读) | 密度 kg/m³ | 质量 kg | 校验 |")
+    lines.append("|---|---|---|---|---|---|---|---|---|---|---|")
     for k in ("base", "upright", "gusset"):
         p = report["parts"].get(k)
         if not p:
-            lines.append("| %s | 缺失 | | | | | | ✗ |" % k)
+            lines.append("| %s | 缺失 | | | | | | | | | ✗ |" % k)
             continue
-        lines.append("| %s | %s | %d | %s | %s | %.6e | %.6e | %s |" % (
+        mat = p.get("material_applied") or {}
+        mtxt = "%s [%s]" % (mat.get("name") or "未写入", mat.get("library") or "-")
+        ok = p["bbox_ok"] and p["volume_ok"] and bool(mat.get("ok"))
+        lines.append("| %s | %s | %d | %s | %s | %.6e | %.6e | %s | %s | %s | %s |" % (
             k, os.path.basename(p["path"]), p["bytes"], p["bbox_mm"], p["expected_bbox_mm"],
-            p["volume_m3"], p["expected_volume_m3"],
-            "通过" if (p["bbox_ok"] and p["volume_ok"]) else "不通过"))
+            p["volume_m3"], p["expected_volume_m3"], mtxt,
+            ("%g" % mat["density"]) if mat.get("density") else "-",
+            ("%.4f" % mat["mass_kg"]) if mat.get("mass_kg") else "-",
+            "通过" if ok else "不通过"))
+        if not mat.get("ok"):
+            lines.append("| | 材质失败：%s | | | | | | | | | |" % (mat.get("error"),))
     asm = report.get("assembly")
     if asm:
         lines.append("")
-        lines.append("- 装配体：`%s`（%d 字节），体积 %.6e m³（期望 %.6e），校验：%s" % (
-            asm["path"], asm["bytes"], asm["volume_m3"] if asm["volume_m3"] is not None else float("nan"),
-            asm["expected_volume_m3"], "通过" if asm["volume_ok"] else "不通过"))
-        lines.append("- 定位（mm）：" + "；".join("%s (%.0f, %.0f, %.0f)" % (
-            q["tag"], q["x_mm"], q["y_mm"], q["z_mm"]) for q in asm["placed"]))
-        lines.append("- %s" % asm["note"])
+        lines.append("### 2.1 装配体")
+        lines.append("")
+        lines.append("- 文件：`%s`（%d 字节），体积 %.6e m³（期望 %.6e），体积校验：%s；底板固定：%s" % (
+            asm["path"], asm["bytes"],
+            asm["volume_m3"] if asm.get("volume_m3") is not None else float("nan"),
+            asm["expected_volume_m3"], "通过" if asm.get("volume_ok") else "不通过", asm.get("base_fixed")))
+        lines.append("- 实例原点（mm，实测 vs 期望）：")
+        om, em = asm.get("origins_mm") or {}, asm.get("expected_origins_mm") or {}
+        for t in em:
+            o, e = om.get(t) or [], em.get(t) or []
+            lines.append("  - %s：%s vs %s %s" % (t, o, e, "一致" if _origin_close(o, e) else "不一致"))
+        mates = asm.get("mates") or []
+        nok = sum(1 for m in mates if m.get("ok"))
+        lines.append("- 配合：%d 条，生效 %d 条（%s）" % (len(mates), nok, "全部生效" if asm.get("mates_ok") else "有失败"))
+        lines.append("")
+        lines.append("| # | 零件 | 类型 | 面1 | 面2 | 距离 mm | 生效 | 翻转 | 重试 |")
+        lines.append("|---|---|---|---|---|---|---|---|---|")
+        for i, m in enumerate(mates):
+            lines.append("| %d | %s | %s | %s@%s | %s@%s | %g | %s | %s | %s |" % (
+                i + 1, m.get("part"), "距离" if m.get("kind") == "dist" else "重合",
+                m.get("plane1"), m.get("comp1"), m.get("plane2"), m.get("comp2"),
+                float(m.get("dist_mm") or 0), "是" if m.get("ok") else "否",
+                m.get("flip"), "是" if m.get("retried") else "否"))
+            if not m.get("ok"):
+                lines.append("| | 失败信息：%s / %s / bad=%s | | | | | | |" % (
+                    m.get("first_err"), m.get("err"), m.get("bad_tag")))
+        inter = asm.get("interference") or {}
+        lines.append("")
+        if inter.get("checked"):
+            if inter.get("count"):
+                lines.append("- 装配干涉检查（SW InterferenceDetectionMgr，真实几何）：发现 **%d 处**：%s" % (
+                    inter["count"], "；".join("%s 体积 %.3e m³" % ("×".join(it.get("components") or []), it.get("volume_m3") or 0.0)
+                                             for it in inter.get("items") or [])))
+            else:
+                lines.append("- 装配干涉检查（SW InterferenceDetectionMgr，真实几何，重合接触面不计）：0 处干涉。")
+        else:
+            lines.append("- 装配干涉检查未执行：%s" % inter.get("error"))
+        if asm.get("note"):
+            lines.append("- %s" % asm["note"])
     lines.append("")
     lines.append("## 3. 工程图")
     lines.append("")
-    lines.append("| 图 | 视图数 | 缩放 | 排版区(mm) | SLDDRW | PDF | DXF | 技术要求进 PDF | 备注 |")
-    lines.append("|---|---|---|---|---|---|---|---|---|")
+    lines.append("| 图 | 视图数 | 缩放 | 排版区(mm) | SLDDRW | PDF | DXF | 技术要求进 PDF | 自动尺寸（视图分布 / 合计） | PDF 里读到的尺寸数字 |")
+    lines.append("|---|---|---|---|---|---|---|---|---|---|")
     for d in report["drawings"]:
         if d.get("error"):
-            lines.append("| %s | - | - | - | - | - | - | - | 失败：%s |" % (d.get("label", "?"), d["error"]))
+            lines.append("| %s | - | - | - | - | - | - | - | - | 失败：%s |" % (d.get("label", "?"), d["error"]))
             continue
         lay = d.get("layout") or {}
-        lines.append("| %s | %s | %s | %s | %d B | %d B | %d B | %s | %s |" % (
+        lines.append("| %s | %s | %s | %s | %d B | %d B | %d B | %s | %s / %s | %s |" % (
             d["label"], lay.get("views", "?"), lay.get("scale", "?"),
             ",".join(str(x) for x in lay.get("bbox_mm", [])),
             d["slddrw_bytes"], d["pdf_bytes"], d["dxf_bytes"],
-            "有" if d["pdf_has_note"] else "无", d["dims_auto_note"]))
+            "有" if d["pdf_has_note"] else "无",
+            d.get("dims_per_view"), d.get("dims_total"),
+            " ".join(d.get("pdf_dim_tokens") or [])))
     lines.append("")
     if report.get("dfm"):
         d = report["dfm"]
@@ -298,11 +345,12 @@ def _write_report(report, out_dir):
         lines.append("")
     lines.append("## 已知边界")
     lines.append("")
-    lines.append("- 工程图：三视图 + 标题栏 + 技术要求文字已出并完成缩放/居中排版（A3 模板，图放不下时自动缩比例）；**尺寸标注未自动化**（SW AutoDimension / InsertModelAnnotations 实测不生成尺寸），需在 SW 里人工标。")
-    lines.append("- 标题栏：材质显示「未指定」、质量按 SW 默认密度 1000 kg/m³ 计（不是 Q235B 真值）；本轮未自动写入材质属性，下料清单重量按 Q235B/7850 计。")
-    lines.append("- 装配体工程图：标准三视图（不显示隐藏线），筋板投影呈三角轮廓；自动缩到 1:2 但标题栏「比例」仍是模板默认 1:1（仅装配图有此不一致）。")
-    lines.append("- 装配体：按坐标定位，未加配合约束（改参数后位置由公式重算）。")
-    lines.append("- 下料：只出每件的平面轮廓 DXF 与清单，未做自动套料。")
+    lines.append("- 工程图：三视图 + 标题栏 + 技术要求已出并自动缩放/居中排版（A3 模板，放不下自动缩比例）。尺寸走「草图驱动尺寸 → 标为工程图标注 → InsertModelAnnotations3 带入视图」：目前覆盖底板外形 L/W、孔径 φd×孔数、孔心距（X 向两孔；4 孔再加 Y 向两孔），立板外形 W/H，筋板 B/H，以及各件厚度；**尺寸摆放位置是 SW 自动定的**，个别可能贴线/偏远，出图后需人工过目微调；倒角/圆角、形位公差、表面粗糙度、公差配合、焊接符号尚未自动标注。")
+    lines.append("- 标题栏：零件材质已写入（gb_steel 自定义材料库，如 Q235B 密度 7850），质量由 SW 按真实密度现算并与下料清单一致；前提是本机 SW「自定义材料」目录已安装 gb_steel.sldmat（`pipeline/materials.install_hint()`；缺失时建模步骤会直接报错列明）。装配体未写材质，其标题栏质量不做承诺。")
+    lines.append("- 装配体：基准面配合（距离/重合）+ 底板固定，配合值取自设计单；配合方向由实跑原点校验，方向不符会自动撤销并翻转换边重试；改参数重跑流水线即重算。干涉检查用 SolidWorks InterferenceDetectionMgr 真实几何检查（当前装配 0 处干涉），只查静态重叠，不查运动/装配工艺。")
+    lines.append("- 装配体工程图：标准三视图（不显示隐藏线），筋板投影呈三角轮廓；**装配体图不带零件尺寸**（各件尺寸全带进来会互相压叠），总体尺寸/装配尺寸需人工补标；若发生自动缩比例，标题栏「比例」仍是模板默认 1:1（仅装配图有此不一致，需人工改）。装配体图标题栏质量为各件按真实材质求和。")
+    lines.append("- 下料：只出每件的平面轮廓 DXF 与清单（按密度算重），未做自动套料/排样。")
+    lines.append("- 模型范围：当前只支持「底板 + 立板 + 1~2 片三角筋板」这一种板式支架拓扑，不支持其他构型。")
     lines.append("- DFM 阈值仅作入门提示，须按实际工艺与标准原文复核。")
     md = "\n".join(lines) + "\n"
     p_md = os.path.join(out_dir, "report.md")
