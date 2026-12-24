@@ -192,3 +192,16 @@ python tests\test_three_localized.py
 ## 9. 来源说明
 
 本项目在接收到的 SolidWorks Copilot 交付包基础上继续开发（真机校准、规则补全、交图体检、T3/T4、交付门禁、权限分级、真机验收、GD&T/DFM、文档切换重置、影子备份回读、薄弱项）。原始项目的许可条款以原仓库为准；再分发前请核对原许可。
+
+---
+
+## V2 设计流水线（pipeline/，2026-12-24）
+
+在 V1 只读副驾之外，新增一条端到端生成流水线：设计单 JSON → 校验 → DFM → 零件 → 装配 → 工程图（PDF/DXF）→ 下料 DXF + 切割清单 → 报告。
+
+    python pipeline\runner.py --spec pipeline\specs\bracket_100x80.json
+
+- 设计单样例：`pipeline/specs/bracket_100x80.json`（板式支架：底板 + 立板 + 筋板，单位 mm）
+- 模块：spec（校验）/ modeler（建模+回读）/ drafting（工程图+排版）/ cutlist（下料）/ runner（编排）/ ai_bridge（LLM 桥）
+- LLM 桥（可选）：设置 `SW_AI_BASE_URL` / `SW_AI_MODEL` / `SW_AI_API_KEY` 指向 OpenAI 兼容端点，`python pipeline\ai_bridge.py --text "..."` 出设计单草稿，必须过校验才能进建模。
+- 已知边界：工程图尺寸标注未自动化；装配按坐标定位、未加配合；下料未套料。

@@ -1,0 +1,11 @@
+{
+  "name": "bracket_100x80",
+  "title": "L 型立式安装支架",
+  "material": "Q235B",
+  "surface": "热镀锌",
+  "density_kg_m3": 7850,
+  "base": {"L": 100, "W": 80, "T": 8, "holes": {"n": 4, "d": 9, "edge": 12}},
+  "upright": {"W": 100, "H": 60, "T": 8},
+  "gusset": {"B": 30, "H": 40, "T": 6, "n": 2},
+  "notes": ["未注倒角 C1", "去毛刺、锐边倒钝", "未注尺寸公差按 GB/T 1804-m"]
+}
