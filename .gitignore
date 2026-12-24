@@ -48,3 +48,11 @@ build_tee_panels.py
 pipeline/square_round_flat.py
 pipeline/tee_flat.py
 pipeline/tee_panels.py
+
+# 探针/调试脚本与临时截图（V2.5 粮仓建模期间新增，不入库）
+_probe_*.py
+_pan_*.py
+_zoom_shots.py
+_iso_zoom.py
+_dump_bodies.py
+_make_silo_previews.py
