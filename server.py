@@ -60,10 +60,10 @@ _RETRY_INTERVAL = 2.0  # 连接失败后 2 秒内不重复尝试，之后自动�
 # 多个面板实例（TaskPane IE + 浏览器）每 2 秒轮询同一状态，短时缓存合并重复 COM 采集，
 # 避免单线程模式下 COM 采集成为瓶颈、连接队列被打满导致新请求超时。
 _STATE_CACHE = {"t": 0.0, "state": None, "err": None}
-_STATE_TTL = 5.0  # 秒：复用采集结果，使多路面板轮询共享同一次 COM 采集；动作后立即失效
+_STATE_TTL = 2.0  # 秒：单次采集约 1.9 s，配合面板 2 s 轮询接近随动；动作后立即失效
 
 # 活动文档身份跟踪（借鉴 ashuein/solidworks-agent：切换文档即重置会话）：
-# 每次真采集后比对文档身份（类型|路径|名称），变了立刻清 5 秒状态缓存、
+# 每次真采集后比对文档身份（类型|路径|名称），变了立刻清状态缓存、
 # 建议卡会话号 +1（面板据此清掉旧文档的建议卡/体检结果），并记 logs/doc_switch.log。
 _DOC_TRACK = {"seen": False, "key": None, "prev": None, "session": 0,
               "changed": False, "changed_at": None}
@@ -94,7 +94,7 @@ def _log_doc_switch(prev, cur):
 
 
 def track_doc_state(state):
-    """比对文档身份；变更时清 5 秒缓存并重置建议卡会话。首次观察不算切换。返回值：是否发生切换。"""
+    """比对文档身份；变更时清状态缓存并重置建议卡会话。首次观察不算切换。返回值：是否发生切换。"""
     key = doc_identity_key(state)
     changed = False
     if _DOC_TRACK["seen"] and key != _DOC_TRACK["key"]:
@@ -102,7 +102,7 @@ def track_doc_state(state):
         _DOC_TRACK["prev"] = _DOC_TRACK["key"]
         _DOC_TRACK["session"] += 1
         _DOC_TRACK["changed_at"] = datetime.datetime.now().isoformat(timespec="seconds")
-        _STATE_CACHE["t"] = 0.0  # 清 5 秒状态缓存：下一次轮询立刻重新采集新文档
+        _STATE_CACHE["t"] = 0.0  # 清状态缓存：下一次轮询立刻重新采集新文档
         _log_doc_switch(_DOC_TRACK["prev"], key)
     if not _DOC_TRACK["seen"]:
         _DOC_TRACK["seen"] = True
@@ -126,12 +126,38 @@ def _reset_doc_track():
     _STATE_CACHE.update({"t": 0.0, "state": None, "err": None})
 
 
+def _sw_alive(sw):
+    """探活缓存的 COM 连接：SolidWorks 被关掉/重启后旧代理会抛 RPC 错或返回空，必须丢弃重连。"""
+    if sw is None:
+        return False
+    try:
+        rn = sw.RevisionNumber()
+        if not rn:
+            return False
+        sw.GetDocuments()
+        return True
+    except Exception:
+        return False
+
+
+def _drop_sw():
+    """丢弃缓存的 SolidWorks 连接并清状态缓存，下一次 get_sw() 会立刻重连。"""
+    global _sw, _sw_error, _sw_last_try
+    _sw = None
+    _sw_error = None
+    _sw_last_try = 0.0
+    _STATE_CACHE["t"] = 0.0
+
+
 def get_sw():
     global _sw, _sw_error, _sw_last_try
     if MOCK:
         return None
     if _sw is not None:
-        return _sw
+        if _sw_alive(_sw):
+            return _sw
+        print("[sw] 缓存的 SolidWorks 连接已失效（SW 可能重启过），丢弃重连", flush=True)
+        _drop_sw()
     now = time.time()
     if _sw_error is not None and (now - _sw_last_try) < _RETRY_INTERVAL:
         return None
@@ -155,6 +181,26 @@ def audit(rec):
         pass
 
 
+def _collect_with_retry(sw):
+    """采集状态；连接在采集途中失效（SW 重启）时立即重连重采一次，避免面板卡在「没有打开文档」。"""
+    try:
+        state = collect_state(sw, mock=False)
+    except Exception as e:
+        _drop_sw()
+        return None, str(e)
+    if (state or {}).get("doc") is None and not _sw_alive(sw):
+        print("[sw] 采集到空文档且连接已失效，重连后重采", flush=True)
+        _drop_sw()
+        sw2 = get_sw()
+        if sw2 is not None:
+            try:
+                return collect_state(sw2, mock=False), None
+            except Exception as e:
+                _drop_sw()
+                return None, str(e)
+    return state, None
+
+
 def _state_safe(use_cache=True):
     if MOCK:
         state = collect_state(None, mock=True)
@@ -167,10 +213,7 @@ def _state_safe(use_cache=True):
     if sw is None:
         state, err = None, _sw_error or "未连接 SolidWorks"
     else:
-        try:
-            state, err = collect_state(sw, mock=False), None
-        except Exception as e:
-            state, err = None, str(e)
+        state, err = _collect_with_retry(sw)
     _STATE_CACHE.update({"t": now, "state": state, "err": err})
     track_doc_state(state)  # 文档变了立刻清缓存（_STATE_CACHE["t"]=0），下一轮重新采集
     return state, err

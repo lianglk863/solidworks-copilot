@@ -29,7 +29,7 @@ def test_doc_identity_switch():
     # 首次观察不算切换
     assert srv.track_doc_state(a) is False
     assert srv.doc_identity_payload()["session"] == 0
-    # 同一文档：不切换、5 秒缓存保留
+    # 同一文档：不切换、状态缓存保留
     srv._STATE_CACHE["t"] = 12345.0
     assert srv.track_doc_state(_state(r"d:/work/GEAR.SLDPRT", "gear.SLDPRT")) is False
     assert srv._STATE_CACHE["t"] == 12345.0
@@ -56,7 +56,7 @@ def test_doc_identity_switch():
         assert "doc_identity" in j and "session" in j["doc_identity"]
     finally:
         srv.MOCK = False
-    print("本地化1 文档身份变更：OK（切换清 5 秒缓存 + 会话号 +1 + 日志 + snapshot 字段）")
+    print("本地化1 文档身份变更：OK（切换清状态缓存 + 会话号 +1 + 日志 + snapshot 字段）")
 
 
 def test_shadow_and_verify():
@@ -175,8 +175,100 @@ def test_wrong_to_rule_weak_profile():
     print("本地化3 错题→规则号薄弱项：OK（规则名/失分映射 + 真实历史聚合 + 优先级 + 推荐练习）")
 
 
+def test_sw_connection_self_heal():
+    """SolidWorks 重启后缓存的 COM 连接失效：get_sw 丢弃重连、_state_safe 自动重采，不再卡在「没有打开文档」。"""
+    class Dead:
+        def RevisionNumber(self):
+            raise RuntimeError("RPC server unavailable")
+
+    class Fresh:
+        def __init__(self, tag):
+            self.tag = tag
+
+        def RevisionNumber(self):
+            return "33.1.0"
+
+        def GetDocuments(self):
+            return ()
+
+    class Dying:
+        """探活那一下还活着（通过 get_sw 复用），采集回来时已断：走 _collect_with_retry 内部重连分支。"""
+        def __init__(self):
+            self.calls = 0
+
+        def RevisionNumber(self):
+            self.calls += 1
+            if self.calls > 1:
+                raise RuntimeError("RPC server unavailable")
+            return "33.1.0"
+
+        def GetDocuments(self):
+            return ()
+
+    LIVE = {"doc": {"name": "零件6", "path": "", "type": "part", "modified": True},
+            "active_sketch": {"status_raw": 2, "status": "under", "name": "草图1"},
+            "features": [{"name": "草图1", "type": "ProfileFeature"}],
+            "selection": {"count": 4, "raw_types": [10, 10, 10, 10]}, "mass": None}
+    EMPTY = {"doc": None, "active_sketch": None, "features": [],
+             "selection": {"count": 0, "raw_types": []}, "mass": None}
+
+    old = (srv.MOCK, srv._sw, srv._sw_error, srv._sw_last_try, srv.connect,
+           srv.collect_state, srv.LOG_DIR, srv._STATE_CACHE["t"])
+    made = []
+
+    def fake_connect(mock=False):
+        made.append(Fresh("sw%d" % (len(made) + 1)))
+        return made[-1]
+
+    def fake_collect(sw, mock=False):
+        if isinstance(sw, Dead) or isinstance(sw, Dying):
+            raise RuntimeError("RPC server unavailable")
+        return json.loads(json.dumps(LIVE))
+
+    try:
+        srv.LOG_DIR = tempfile.mkdtemp(prefix="sw_heal_")
+        srv.MOCK = False
+        srv.connect = fake_connect
+        srv.collect_state = fake_collect
+        srv._reset_doc_track()
+
+        # 1) 缓存的连接已死（SW 重启过）→ get_sw 丢弃并重连
+        srv._sw = Dead()
+        srv._STATE_CACHE.update({"t": 0.0, "state": None, "err": None})
+        sw = srv.get_sw()
+        assert sw is made[0] and len(made) == 1
+        # 2) 活连接复用，不重复连
+        assert srv.get_sw() is sw and len(made) == 1
+        # 3) 写入凭据路径：采集抛错的连接被丢弃，下一次请求自动重连拿到真实状态
+        srv._sw = Dead()
+        srv._STATE_CACHE.update({"t": 0.0, "state": None, "err": None})
+        st, err = srv._state_safe()
+        assert err is None and st["doc"]["name"] == "零件6" and len(made) == 2
+        # 4) 探活通过但采集时已断（doc 为空且连接死）→ _collect_with_retry 内部重连重采一次
+        srv.collect_state = lambda sw, mock=False: (
+            json.loads(json.dumps(EMPTY)) if isinstance(sw, Dying) else json.loads(json.dumps(LIVE)))
+        srv._sw = Dying()
+        srv._STATE_CACHE.update({"t": 0.0, "state": None, "err": None})
+        st, err = srv._state_safe()
+        assert err is None and st["doc"]["name"] == "零件6" and st["active_sketch"]["status"] == "under"
+        assert len(made) == 3
+        # 5) 真的没打开文档：不误判断线、不重连
+        srv.collect_state = lambda sw, mock=False: json.loads(json.dumps(EMPTY))
+        srv._STATE_CACHE.update({"t": 0.0, "state": None, "err": None})
+        n_before = len(made)
+        st, err = srv._state_safe()
+        assert st["doc"] is None and err is None and len(made) == n_before and srv._sw is made[-1]
+    finally:
+        (srv.MOCK, srv._sw, srv._sw_error, srv._sw_last_try, srv.connect,
+         srv.collect_state, srv.LOG_DIR, _t) = old
+        srv._STATE_CACHE["t"] = _t
+        srv._reset_doc_track()
+    print("本地化4 COM 连接自愈：OK（SW 重启后 get_sw 丢弃重连 + 空文档不误判 + 采集中途断线重采）")
+
+
 if __name__ == "__main__":
     test_doc_identity_switch()
     test_shadow_and_verify()
     test_wrong_to_rule_weak_profile()
+    test_sw_connection_self_heal()
     print("ALL PASS (二类三项本地化)")

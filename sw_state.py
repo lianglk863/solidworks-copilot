@@ -65,23 +65,6 @@ def _active_sketch(doc):
         return None
 
 
-def _sketch_name(doc, sk):
-    """ISketch 没有 Name 属性：遍历特征树，找 GetSpecificFeature2 指向当前草图的 ProfileFeature。"""
-    try:
-        f = doc.FirstFeature()
-        while f is not None:
-            ft = typed("IFeature", f)
-            if _safe(lambda: _v(ft, "GetTypeName2")) == "ProfileFeature":
-                spec = _safe(lambda: _v(ft, "GetSpecificFeature2"))
-                spec_sk = typed("ISketch", spec)
-                if spec_sk is not None and getattr(spec_sk, "_oleobj_", None) == getattr(sk, "_oleobj_", None):
-                    return _safe(lambda: _v(ft, "Name"), "") or ""
-            f = _v(ft, "GetNextFeature")
-    except Exception:
-        pass
-    return ""
-
-
 def _sketch_info(sk):
     raw = _safe(lambda: int(_v(sk, "GetConstrainedStatus")))
     return {
@@ -90,20 +73,36 @@ def _sketch_info(sk):
     }
 
 
-def _features(doc, limit=80):
-    out = []
+def _scan_features(doc, limit=80, want_sketch=None):
+    """一次遍历特征树同时做两件事：收集非占位特征；找与 want_sketch 同一草图的 ProfileFeature 名。
+    合并只为一趟 COM 往返（实测一趟约 1.4 s，两趟占采集总耗时 85%）。"""
+    out, sk_name = [], ""
     try:
         f = doc.FirstFeature()
-        while f is not None and len(out) < limit:
+        while f is not None:
             ft = typed("IFeature", f)
             name = _safe(lambda: _v(ft, "Name"), "")
             ftype = _safe(lambda: _v(ft, "GetTypeName2"), "")
-            if ftype not in _PSEUDO_FOLDERS:
+            if ftype not in _PSEUDO_FOLDERS and len(out) < limit:
                 out.append({"name": name, "type": ftype})
+            if want_sketch is not None and not sk_name and ftype == "ProfileFeature":
+                spec = _safe(lambda: _v(ft, "GetSpecificFeature2"))
+                spec_sk = typed("ISketch", spec) if spec is not None else None
+                if spec_sk is not None and getattr(spec_sk, "_oleobj_", None) == getattr(want_sketch, "_oleobj_", None):
+                    sk_name = name
             f = _v(ft, "GetNextFeature")
     except Exception:
         pass
-    return out
+    return out, sk_name
+
+
+def _sketch_name(doc, sk):
+    """ISketch 没有 Name 属性：遍历特征树，找 GetSpecificFeature2 指向当前草图的 ProfileFeature。"""
+    return _scan_features(doc, limit=0, want_sketch=sk)[1]
+
+
+def _features(doc, limit=80):
+    return _scan_features(doc, limit=limit)[0]
 
 
 def _selection(doc):
@@ -145,6 +144,8 @@ def collect_state(sw, mock=False, sample=None):
     doc = typed("IModelDoc2", doc_raw)
 
     dtype = DOC_TYPES.get(_safe(lambda: int(_v(doc, "GetType")), 0), "unknown")
+    sk = _active_sketch(doc)
+    feats, sk_name = _scan_features(doc, limit=80, want_sketch=sk)  # 一趟遍历同时取特征和草图名
     state = {
         "doc": {
             "name": _safe(lambda: _v(doc, "GetTitle"), ""),
@@ -153,15 +154,14 @@ def collect_state(sw, mock=False, sample=None):
             "modified": bool(_safe(lambda: _v(doc, "GetSaveFlag"), False)),
         },
         "active_sketch": None,
-        "features": _features(doc),
+        "features": feats,
         "selection": _selection(doc),
         "mass": None,
     }
 
-    sk = _active_sketch(doc)
     if sk is not None:
         info = _sketch_info(sk)
-        info["name"] = _sketch_name(doc, sk) or "当前草图"
+        info["name"] = sk_name or "当前草图"
         state["active_sketch"] = info
 
     if dtype in ("part", "assembly"):
