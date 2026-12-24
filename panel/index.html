@@ -181,7 +181,23 @@ const VERIFY_LABEL = {verified:"已回读确认", uncertain:"证据不足（不�
 
 const DOC_LABEL = {part:"零件", assembly:"装配体", drawing:"工程图", unknown:"未知"};
 const ST_LABEL = {under:"欠定义", fully:"完全定义", over:"过定义", unknown:"未知"};
-const KIND_LABEL = {line:"直线", arc:"圆弧", sketch_segment:"草图线段", sketch_point:"草图点", origin:"原点", sketch:"草图"};
+const KIND_LABEL = {line:"直线", arc:"圆弧", sketch_segment:"草图线段", sketch_point:"草图点", origin:"原点", sketch:"草图",
+  edge:"边线", face:"面", vertex:"顶点", body:"实体", feature:"特征", plane:"基准面", dimension:"尺寸", note:"注释", curve:"曲线"};
+function moduleSummary(state){
+  const m = state.module, mi = state.module_info || {};
+  const num = (v, d) => (v == null ? "未读到" : String(Number(Number(v).toFixed(d == null ? 2 : d))));
+  if (m === "sheet_metal"){
+    const parts = ["板厚 " + num(mi.thickness_mm) + " mm", "折弯半径 R" + num(mi.bend_radius_mm)];
+    if (mi.k_factor != null) parts.push("K=" + num(mi.k_factor, 3));
+    parts.push("法兰 " + (mi.flanges || 0) + " 条", "折弯 " + (mi.bends || 0) + " 个", "平板型式 " + (mi.has_flat_pattern ? "已建" : "未建"));
+    return "钣金件 · " + parts.join(" · ");
+  }
+  if (m === "weldment"){
+    return "焊件 · 构件 " + (mi.members || 0) + " · 剪裁 " + (mi.trims || 0) + " · 角撑板 " + (mi.gussets || 0)
+      + " · 端盖 " + (mi.end_caps || 0) + " · 焊缝 " + (mi.weld_beads || 0) + " · 切割清单 " + (mi.cut_list ? "有" : "无");
+  }
+  return "";
+}
 function kindSummary(kinds){
   if(!kinds || !kinds.length) return "";
   const m = {};
@@ -209,6 +225,8 @@ function renderState(){
   const mass = state.mass;
   const rows = [];
   rows.push(["文档", `${doc.name || "—"} · ${DOC_LABEL[doc.type] || doc.type || "?"}${doc.modified ? " · 已修改" : ""}`]);
+  const msum = moduleSummary(state);
+  if (msum) rows.push(["模块", msum]);
   rows.push(["草图", sk ? `${sk.name || "当前草图"} · ${ST_LABEL[sk.status] || sk.status}（raw=${sk.status_raw}）` : "未在草图编辑"]);
   const ksum = kindSummary(sel.kinds);
   rows.push(["选中", `${sel.count || 0} 个对象${ksum ? "（" + ksum + "）" : ""}`]);

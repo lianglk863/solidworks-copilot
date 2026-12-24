@@ -1,5 +1,20 @@
 # 变更记录
 
+## V2.2.0 — 2026-12-24
+
+钣金 / 焊件两个选项卡接入系统（识别 + 建议卡 + 面板 + 智能体 + DFM），真机验证通过：
+
+- `sw_state.py`：`_scan_features` 增加模块信号（`SM_*/WELD_*` 特征类型集合、3D 草图、`CutListFolder`、`WeldmentFeature` 焊件文件夹），从 `ISheetMetalFeatureData` 只读板厚 / 折弯半径 / K 因子；新增纯函数 `summarize_module()` 输出 `state.module` + `state.module_info`；`_sel_kind` 补 边线/面/顶点/实体/特征/曲线 等类型。
+- `rule_engine.py`：新增钣金卡 SM-01 基体法兰 / SM-02 半径<板厚 / SM-03 边线法兰 / SM-04 平板型式 / SM-05 孔边到折弯线 ≥ 2.5T+R；焊件卡 W-01 3D 草图/结构构件 / W-03 剪裁延伸 / W-04 角撑板·端盖·焊缝 / W-05 切割清单；钣金/焊件属性页进行中给模块核对卡且 `actions=[]`；普通零件草图卡补钣金/焊件去向提示。
+- `sw_actions.py`：`summarize_state` 带 `module`。
+- `rules/sop_rules.json`：新增 SM-01~05、W-01~05（共 43 条）与 `process_rules`（R≥T、孔 2.5T+R、槽 4T+R、焊脚 0.7T，经验值）。
+- `dfm.py`：`check_params` 仅在传入钣金/焊件参数时追加 `process_rules` 评估（旧参数集结果不变）。
+- `pipeline/agent.py`：`manual_guide` 新增钣金、焊件 2 个主题（共 17 个）与 SM-/W- 规则提示；`sw_status` 输出模块信息；离线路由补关键词。
+- `panel/index.html`、`panel/ie.html`：新增「模块」行（钣金件：板厚/R/K/法兰/平板型式；焊件：构件/剪裁/角撑板/端盖/焊缝/切割清单）与 边线/面/顶点/实体 等选中类型标签。
+- 真机实测：临时新建钣金件（基体法兰）→ `module=sheet_metal`，读到板厚 2 / R2 / K0.5，特征 `SheetMetal`、`SMBaseFlange`、`FlatPattern`；临时新建焊件（焊件 + 结构构件）→ `module=weldment`，`members=1`，特征 `WeldmentFeature`、`WeldMemberFeat`；临时文档均关闭不保存，原「零件6」未动。
+- 单测：新增 `tests/test_sheetmetal_weldment_20261224.py`（7 组）；既有 11 组单测全部回归通过。
+- 发布：`release/solidworks-copilot-v2.2.0.zip`；服务重启后 PID 31364。
+
 ## V2.1.2 — 2026-12-24
 
 修复：手动作图（草图圆角）时面板**给错建议并出错误的「采纳」按钮**——草图1 画了 100×50 矩形，在「绘制圆角」属性页里选了 4 个角点（圆角<1>~<4>，R10 预览，未确认），面板显示「选中 4 个对象」并出 S-03「先补几何关系」，给出 加「水平」/「竖直」/「等长」/「对称」4 个采纳按钮。

@@ -67,6 +67,7 @@ def summarize_state(state):
         "active_command": state.get("active_command") or None,
         "feature_count": len(names),
         "feature_names": names,
+        "module": state.get("module") or "",
     }
 
 

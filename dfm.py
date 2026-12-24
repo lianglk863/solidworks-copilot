@@ -30,11 +30,42 @@ def _compare(a, op, b):
     return {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b, "==": a == b}.get(op, False)
 
 
+def _process_items(params, data):
+    """钣金/焊件工艺规则：只当调用方传了相关参数才评估（不影响原有 DFM 参数集）。"""
+    items = []
+    for group in ("sheet_metal", "weldment"):
+        for r in ((data.get("process_rules") or {}).get(group) or []):
+            keys = r.get("params") or []
+            if not any(k in params for k in keys):
+                continue
+            vals = {k: _num(params.get(k)) for k in keys}
+            missing = [k for k in keys if vals[k] is None or vals[k] <= 0]
+            if missing:
+                items.append({"id": r["id"], "name": r["name"], "status": "skip",
+                              "msg": "缺参数 %s" % "/".join(missing), "rule": r.get("rule")})
+                continue
+            if r.get("check") == "ratio":
+                a, b = vals[keys[0]], vals[keys[1]]
+                need = float(r.get("ratio", 1.0)) * b
+                ok = a >= need - 1e-9
+                msg = ("合格（%.3g ≥ %.3g）" % (a, need)) if ok else ("%s（当前 %.3g < 需 %.3g）" % (r.get("msg", ""), a, need))
+            else:
+                t, rr = vals.get("thickness_mm"), vals.get("bend_r_mm")
+                target = [k for k in keys if k not in ("thickness_mm", "bend_r_mm")][0]
+                mult = 4.0 if target.startswith("slot") else 2.5
+                need = mult * t + rr
+                ok = vals[target] >= need - 1e-9
+                msg = ("合格（%.3g ≥ %.3g）" % (vals[target], need)) if ok else ("%s（当前 %.3g < 需 %.3g）" % (r.get("msg", ""), vals[target], need))
+            items.append({"id": r["id"], "name": r["name"], "status": "pass" if ok else "ng", "msg": msg, "rule": r.get("rule")})
+    return items
+
+
 def check_params(params):
     """输入参数字典，逐条按 dfm_rules 判定；返回 items + 汇总。缺项标 skip，不臆断。"""
     if not isinstance(params, dict):
         return {"error": "params 必须是对象"}
-    data = (_doc().get("dfm_rules") or {})
+    full = _doc()
+    data = (full.get("dfm_rules") or {})
     items = []
     for r in data.get("rules", []):
         val = _num(params.get(r["param"]))
@@ -63,6 +94,8 @@ def check_params(params):
             "msg": "合格" if ok else "%s（%.3g vs ≥%.3g）" % (r["msg"], vals[0], r["ratio"] * vals[1]),
             "rule": r["rule"],
         })
+    # 钣金/焊件工艺规则（传了相关参数才评估，不影响旧参数集）
+    items += _process_items(params, full)
     cnt = {k: sum(1 for i in items if i["status"] == k) for k in ("pass", "ng", "skip")}
     overall = "ng" if cnt["ng"] else ("partial" if cnt["skip"] else "pass")
     return {"overall": overall, "count": cnt, "items": items,

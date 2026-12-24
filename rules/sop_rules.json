@@ -141,6 +141,46 @@
     "M-01": {
       "stage": "可制造性",
       "title": "防 NG：壁厚/孔距边距/圆角下限"
+    },
+    "SM-01": {
+      "stage": "钣金",
+      "title": "基体法兰先定板厚与折弯参数"
+    },
+    "SM-02": {
+      "stage": "钣金",
+      "title": "折弯半径不小于板厚"
+    },
+    "SM-03": {
+      "stage": "钣金",
+      "title": "边线法兰与边角处理"
+    },
+    "SM-04": {
+      "stage": "钣金",
+      "title": "平板型式（展开）核对后再下料"
+    },
+    "SM-05": {
+      "stage": "钣金",
+      "title": "孔边到折弯线 ≥ 2.5T + R"
+    },
+    "W-01": {
+      "stage": "焊件",
+      "title": "先画 3D 草图骨架，再用结构构件"
+    },
+    "W-02": {
+      "stage": "焊件",
+      "title": "结构构件按标准型材规格选"
+    },
+    "W-03": {
+      "stage": "焊件",
+      "title": "剪裁/延伸确定构件先后"
+    },
+    "W-04": {
+      "stage": "焊件",
+      "title": "焊缝/角撑板/端盖按节点补强"
+    },
+    "W-05": {
+      "stage": "焊件",
+      "title": "更新焊件切割清单再出图"
     }
   },
   "gb_hole_recommend": {
@@ -421,6 +461,61 @@
         "ratio": 1.5,
         "rule": "H-01",
         "msg": "孔间距应 ≥ 1.5×孔径（当前不满足）"
+      }
+    ]
+  },
+  "process_rules": {
+    "note": "钣金/焊件工艺参考阈值（行业经验值，非国标硬性规定；须按材料、模具、厂内工艺与标准原文复核）",
+    "sheet_metal": [
+      {
+        "id": "SM-DFM-01",
+        "name": "折弯半径不小于板厚",
+        "check": "ratio",
+        "params": [
+          "bend_r_mm",
+          "thickness_mm"
+        ],
+        "ratio": 1.0,
+        "rule": "SM-02",
+        "msg": "折弯半径小于板厚，冷弯易开裂；常规取 R ≥ T"
+      },
+      {
+        "id": "SM-DFM-02",
+        "name": "孔边到折弯线距离",
+        "check": "expr",
+        "params": [
+          "thickness_mm",
+          "bend_r_mm",
+          "hole_to_bend_mm"
+        ],
+        "rule": "SM-05",
+        "msg": "孔边到折弯线 < 2.5×板厚 + R，折弯会把孔拉变形"
+      },
+      {
+        "id": "SM-DFM-03",
+        "name": "长槽边到折弯线距离",
+        "check": "expr",
+        "params": [
+          "thickness_mm",
+          "bend_r_mm",
+          "slot_to_bend_mm"
+        ],
+        "rule": "SM-05",
+        "msg": "长槽边到折弯线 < 4×板厚 + R，槽易拉长变形"
+      }
+    ],
+    "weldment": [
+      {
+        "id": "W-DFM-01",
+        "name": "焊脚尺寸相对薄板厚",
+        "check": "ratio",
+        "params": [
+          "weld_leg_mm",
+          "thin_mm"
+        ],
+        "ratio": 0.7,
+        "rule": "W-04",
+        "msg": "焊脚小于 0.7×薄板厚，角焊缝强度偏低（经验下限）"
       }
     ]
   }

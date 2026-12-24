@@ -45,7 +45,10 @@ def _row(label, text):
 
 
 _KIND_CN = {"line": "直线", "arc": "圆弧", "sketch_segment": "草图线段",
-            "sketch_point": "草图点", "origin": "原点", "sketch": "草图"}
+            "sketch_point": "草图点", "origin": "原点", "sketch": "草图",
+            "edge": "边线", "face": "面", "vertex": "顶点", "body": "实体",
+            "surface_body": "曲面实体", "feature": "特征", "plane": "基准面",
+            "dimension": "尺寸", "note": "注释", "curve": "曲线"}
 
 
 def _kind_cn(kinds):
@@ -151,6 +154,210 @@ def error_card(query):
        subcase="error_quick")
 
 
+def _num_txt(v, nd=2):
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    s = ("%." + str(nd) + "f") % x
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
+    return s or "0"
+
+
+def _sm_summary(minfo):
+    """钣金状态一句话（只用读到的真实值，未读到就写未读到）。"""
+    m = minfo or {}
+    t, r, k = _num_txt(m.get("thickness_mm")), _num_txt(m.get("bend_radius_mm")), _num_txt(m.get("k_factor"), 3)
+    parts = ["板厚 %s mm" % t if t else "板厚 未读到",
+             "折弯半径 R%s" % r if r else "折弯半径 未读到"]
+    if k:
+        parts.append("K=%s" % k)
+    parts.append("法兰 %d 条" % int(m.get("flanges") or 0))
+    if int(m.get("bends") or 0):
+        parts.append("折弯特征 %d 个" % int(m.get("bends") or 0))
+    if int(m.get("other") or 0):
+        parts.append("其它钣金特征 %d 个" % int(m.get("other") or 0))
+    parts.append("平板型式 %s" % ("已建" if m.get("has_flat_pattern") else "未建"))
+    return "、".join(parts)
+
+
+def _wd_summary(minfo):
+    m = minfo or {}
+    parts = ["结构构件 %d 根" % int(m.get("members") or 0),
+             "剪裁/延伸 %d 处" % int(m.get("trims") or 0),
+             "角撑板 %d 个" % int(m.get("gussets") or 0),
+             "端盖 %d 个" % int(m.get("end_caps") or 0),
+             "焊缝 %d 条" % int(m.get("weld_beads") or 0),
+             "切割清单 %s" % ("有" if m.get("cut_list") else "无")]
+    if m.get("has_3d_sketch"):
+        parts.append("3D 草图已建")
+    return "、".join(parts)
+
+
+# ---------- V2.2 钣金 / 焊件模块卡（只读指导，不出采纳按钮） ----------
+
+def _sheet_metal_card(state, in_sketch=False):
+    doc = state.get("doc") or {}
+    name = doc.get("name") or "未命名"
+    m = state.get("module_info") or {}
+    t, r, k = m.get("thickness_mm"), m.get("bend_radius_mm"), m.get("k_factor")
+    t_txt, r_txt = _num_txt(t), _num_txt(r)
+    has_base = bool(m.get("base_flange"))
+    flanges = int(m.get("flanges") or 0)
+    other = int(m.get("other") or 0)
+    flat = bool(m.get("has_flat_pattern"))
+    facts = _sm_summary(m)
+
+    if in_sketch or not has_base:
+        return _card("钣金", "SM-01", [
+            _row("当前状态", "%s · 钣金件（%s）%s" % (name, facts, "；草图已完全定义" if in_sketch else "")),
+            _row("老手判断", "钣金第一步是「基体法兰/薄片」，不是「拉伸凸台」：拉伸出来的是普通实体，不能展开、没有折弯系数（SM-01）"),
+            _row("下一步", "「钣金」选项卡 →「基体法兰/薄片」→ 选当前草图/轮廓 → 填板厚（看预览箭头朝哪边，可点反向）→ 填折弯半径（默认取 R=T 更稳）→ K 因子（冷轧钢 0.4~0.5，按厂内折弯表）→ ✓"),
+            _row("一个坑", "别用「拉伸凸台/基体」做钣金件；板厚和折弯半径在基体法兰属性页里统一设，别在草图里画双线凑厚度"),
+            _row("验收", "特征树出现「钣金」文件夹和「基体法兰1」，图形区为薄板实体；面板随后给边线法兰/展开的下一张卡"),
+        ], actions=[], refs=[{"source": "SolidWorks 钣金模块", "id": "SM-01"}],
+           subcase="sm_first_base_flange",
+           ask="如果做的是普通支架不是钣金件，忽略本卡；若草图已经拉伸成实体了，要先删掉拉伸特征再做基体法兰")
+
+    # 1) 折弯半径小于板厚 → 开裂风险（真值判定）
+    if t is not None and r is not None and r + 1e-6 < t:
+        return _card("钣金", "SM-02", [
+            _row("当前状态", "%s · 钣金件：%s" % (name, facts)),
+            _row("老手判断", "折弯半径 R%s 小于板厚 %s mm：折弯外侧拉伸变形过大，Q235/Q345 冷弯容易开裂、起皱（SM-02）" % (r_txt, t_txt)),
+            _row("下一步", "右键特征树「基体法兰1」→「编辑特征」→ 把「折弯半径」改到 ≥ %s mm（常规取 R=T；厚板/高强钢/硬铝取 1.5~2T）→ ✓；或用「折弯系数表/K 因子」按厂内工艺统一设" % t_txt),
+            _row("一个坑", "半径改完平板型式和折弯系数会重算，展开尺寸跟着变；别只改模型不刷新平板型式就出 DXF"),
+            _row("验收", "基体法兰属性里折弯半径 ≥ 板厚；平板型式展开无报错、折弯区无撕裂线；再出 DXF/工程图"),
+        ], actions=[], refs=[{"source": "SM-02 折弯半径", "thickness_mm": t, "bend_radius_mm": r}],
+           subcase="sm_radius_lt_thickness",
+           ask="材料是 Q235/Q345 还是铝/不锈钢？不同材料的最小折弯半径建议不同")
+
+    # 2) 还没折边（真机实测：建基体法兰时 SW 会自动生成平板型式，所以先判有没有法兰）
+    if flanges == 0 and other == 0:
+        return _card("钣金", "SM-03", [
+            _row("当前状态", "%s · 钣金件：%s" % (name, facts)),
+            _row("老手判断", "基体法兰已建好，还没折边：要折边就用「边线法兰」或「绘制的折弯」；如果成品就是一块平板，跳过折边直接核对展开/出 DXF（SM-03）"),
+            _row("下一步", "「钣金」→「边线法兰」→ 点选要折的边线 → 填法兰长度、角度（常用 90°）、法兰位置（材料内/外/折弯在外）→ 边角处理选「撕裂/斜接/折弯」→ 释放槽选矩形 → ✓；要按草图线折就用「绘制的折弯」。平板件：直接看平板型式并另存 DXF（1:1）"),
+            _row("一个坑", "法兰长度太短会报错（直段至少留约 2×板厚 + 折弯半径）；相邻两边都折时先定边角处理，不然角部会打架；SW 建基体法兰时通常已自动生成平板型式（在特征树底部），改参数后会跟着刷新"),
+            _row("验收", "树里出现边线法兰特征、折边方向与预览一致；折完在平板型式里核对展开尺寸（≈ 各边外尺寸之和 − 折弯扣除）后出 DXF"),
+        ], actions=[], refs=[{"source": "SM-03 边线法兰", "flanges": flanges}],
+           subcase="sm_add_flange")
+
+    # 3) 有法兰但平板型式缺失/被压缩
+    if not flat:
+        return _card("钣金", "SM-04", [
+            _row("当前状态", "%s · 钣金件：%s" % (name, facts)),
+            _row("老手判断", "已有法兰/折弯，但平板型式没建或被压缩：固定面、K 因子/折弯扣除决定下料展开长度，不展开就出图容易漏标折弯（SM-04）"),
+            _row("下一步", "树里找特征树底部的「平板型式」→ 被压缩就右键「解除压缩」；没有就「钣金」→「平板型式」→ 选固定面（选不参与折弯的大底板面）→ 可勾「简化折弯」→ ✓；核对展开后「文件 → 另存为」选 DXF，导出选项选平板型式、1:1 下料"),
+            _row("一个坑", "固定面别选折弯圆角；改了板厚/折弯半径/K 因子后要右键平板型式「压缩/解除压缩」或重建，展开尺寸才会刷新"),
+            _row("验收", "树里「平板型式」为解除压缩状态；展开外形 ≈ 各边外尺寸之和 − 折弯扣除；DXF 为 1:1 外轮廓 + 折弯线"),
+        ], actions=[], refs=[{"source": "SM-04 平板型式", "thickness_mm": t, "bend_radius_mm": r, "k_factor": k}],
+           subcase="sm_flat_pattern")
+
+    # 3) 已有平板型式 → 展开后 DFM（孔到折弯线）
+    min_clear = None
+    if t is not None:
+        min_clear = round(2.5 * t + (r or 0.0), 2)
+    clear_txt = ("%s mm（2.5×%s%s）" % (_num_txt(min_clear), t_txt, (" + R" + r_txt) if r_txt else "")) \
+        if min_clear is not None else "2.5×板厚 + 折弯半径"
+    return _card("钣金", "SM-05", [
+        _row("当前状态", "%s · 钣金件：%s" % (name, facts)),
+        _row("老手判断", "平板型式已建（已展开）→ 出图/下料前查孔、槽到折弯线的距离：太近折弯时会被拉变形，圆孔变椭圆（SM-05）"),
+        _row("下一步", "① 平板型式里用「智能尺寸」量孔边到折弯线，应 ≥ %s；不够就把孔挪出折弯区，或在折弯前先激光切好。②「从零件制作工程图」：主视图 + 平板视图，标板厚/折弯半径/折弯方向与角度。③ 平板型式另存 DXF（1:1）下料。" % clear_txt),
+        _row("一个坑", "跨过折弯线的孔、长圆孔折弯后会拉歪（长槽建议 ≥ 4T + R）；可让智能体 dfm_check 传 thickness_mm / bend_r_mm / hole_to_bend_mm 直接算"),
+        _row("验收", "孔边到折弯线 ≥ %s；DXF 与平板型式一致；工程图有板厚、折弯半径、折弯方向标注" % clear_txt),
+    ], actions=[], refs=[{"source": "SM-05 孔到折弯线（经验值 2.5T+R）",
+                           "min_clearance_mm": min_clear, "thickness_mm": t, "bend_radius_mm": r}],
+       subcase="sm_flat_dfm")
+
+
+def _weldment_card(state, in_sketch=False):
+    doc = state.get("doc") or {}
+    name = doc.get("name") or "未命名"
+    m = state.get("module_info") or {}
+    members = int(m.get("members") or 0)
+    trims = int(m.get("trims") or 0)
+    gussets = int(m.get("gussets") or 0)
+    end_caps = int(m.get("end_caps") or 0)
+    beads = int(m.get("weld_beads") or 0)
+    has_3d = bool(m.get("has_3d_sketch"))
+    facts = _wd_summary(m)
+
+    if in_sketch or members == 0:
+        if has_3d or in_sketch:
+            return _card("焊件", "W-01", [
+                _row("当前状态", "%s · 焊件（%s）%s" % (name, facts, "；草图已完全定义" if in_sketch else "；3D 草图骨架已画好")),
+                _row("老手判断", "焊件骨架有了 → 下一步「结构构件」沿线段生成标准型材；不要用拉伸方管一个个拼（那样没有切割清单、也不能剪裁）（W-01）"),
+                _row("下一步", "「焊件」选项卡 →「结构构件」→ 左侧选 标准（GB/T 6728 等）/ 类型（方管、矩形管、角钢、槽钢、工字钢）/ 规格 → 「组」里选骨架线段（同组要连续、共面）→ 调「找出基准点 / 角部处理」→ ✓"),
+                _row("一个坑", "同组线段要连续，断开或不在同一平面会被分成多组；型材规格按标准库选，不要手改截面尺寸（W-02）"),
+                _row("验收", "树里出现「结构构件1」、实体变成标准型材；多根相交的下一步做「剪裁/延伸」"),
+            ], actions=[], refs=[{"source": "SolidWorks 焊件模块", "id": "W-01"}], subcase="weld_structural_member")
+        return _card("焊件", "W-01", [
+            _row("当前状态", "%s · 准备做焊件：%s" % (name, facts or "结构构件 0 根、尚无 3D 草图")),
+            _row("老手判断", "焊件不是先画实体：先画「3D 草图 / 2D 骨架草图」定每根型材的中心线，再用「结构构件」生成型材，才能剪裁和出切割清单（W-01）"),
+            _row("下一步", "「焊件」选项卡 →「3D 草图」→ 用直线按骨架把各根型材中心线画出来（同一平面内也可用普通草图）→ 标尺寸定位骨架 → 退出草图 →「结构构件」选标准与规格、点选线段 → ✓"),
+            _row("一个坑", "别用「拉伸凸台」画一根根方管再拼装：那是普通实体，没有焊件切割清单、剪裁/延伸也用不了；3D 草图线段要共端点相接"),
+            _row("验收", "树里出现「结构构件1」，切割清单文件夹随之生成；每根型材长短一致、位置对得上图纸"),
+        ], actions=[], refs=[{"source": "SolidWorks 焊件模块", "id": "W-01"}], subcase="weld_first_3d_sketch")
+
+    if trims == 0 and members >= 2:
+        return _card("焊件", "W-03", [
+            _row("当前状态", "%s · 焊件（%s）" % (name, facts)),
+            _row("老手判断", "多根型材相交：先用「剪裁/延伸」定谁剪谁（主管留长不剪，次管剪到主管表面），否则端头穿插、下料长度也不对（W-03）"),
+            _row("下一步", "「焊件」→「剪裁/延伸」→ 选「要剪裁的实体」（次管端头）与「剪裁边界」（主管表面/基准面）→ 按需勾「允许延伸」→ ✓；一个交点一个交点处理，或边角处理在结构构件属性里改斜接/斜切"),
+            _row("一个坑", "剪裁顺序先定主管再剪次管；同一处别反复剪，剪错了删掉该剪裁特征重做，别硬拖实体"),
+            _row("验收", "每个相交节点端头平齐贴合、无穿插；切割清单里每根长度与下料单一致"),
+        ], actions=[], refs=[{"source": "W-03 剪裁/延伸", "members": members}], subcase="weld_trim")
+    if members == 1:
+        return _card("焊件", "W-03", [
+            _row("当前状态", "%s · 焊件（%s）" % (name, facts)),
+            _row("老手判断", "目前只有一根结构构件：如果是单根型材件，焊件流程已够；要做框架就继续加「结构构件」或 3D 草图，再做剪裁（W-03）"),
+            _row("下一步", "「焊件」→「3D 草图」补骨架线段 →「结构构件」再加型材 → 相交处用「剪裁/延伸」；成型后加角撑板/端盖/焊缝"),
+            _row("一个坑", "单根型材不需要剪裁；多根型材连接时先定主管，主管不剪"),
+            _row("验收", "骨架闭合、节点贴合；清单长度正确，无多余实体"),
+        ], actions=[], refs=[{"source": "W-03 剪裁/延伸", "members": members}], subcase="weld_single_member")
+
+    if (gussets + end_caps + beads) == 0:
+        return _card("焊件", "W-04", [
+            _row("当前状态", "%s · 焊件（%s）" % (name, facts)),
+            _row("老手判断", "框架已剪好，节点还没补强和标焊缝：受力节点加「角撑板/端盖」，焊缝用「焊缝」特征标注（不要拉伸画实体焊缝）（W-04）"),
+            _row("下一步", "「焊件」→「角撑板」→ 选两根相交型材的面 → 填等距/厚度/宽度 → ✓；型材端口用「端盖」封板；「焊缝」→ 点两构件交接边 → 选焊缝类型与焊脚尺寸 → ✓（焊缝可带到工程图与焊缝清单）"),
+            _row("一个坑", "角撑板别画成实体块（切割清单会重复统计）；焊脚按母材薄板厚取经验值 ≥ 0.7×薄板厚（具体按 GB 50661 与设计复核）"),
+            _row("验收", "节点有角撑板/端盖、焊缝特征成组；干涉检查无重叠；切割清单含全部实体"),
+        ], actions=[], refs=[{"source": "W-04 角撑板/端盖/焊缝"}], subcase="weld_gusset_bead")
+    return _card("焊件", "W-05", [
+        _row("当前状态", "%s · 焊件（%s）" % (name, facts)),
+        _row("老手判断", "焊件收尾看「切割清单」：按型材规格/长度汇总数量才能下料；工程图要带焊件切割清单表和焊缝符号（W-05）"),
+        _row("下一步", "① 特征树「切割清单」右键 →「更新」→ 核对每项规格/长度/数量（长圆管名称改成可读的规格如「方管 40×40×3」）；②「从零件制作工程图」→ 主视图/剖视图 → 插入 → 表格 →「焊件切割清单表」+ 标焊缝符号；③ 需要单件下料就右键清单项「孤立」后另存"),
+        _row("一个坑", "切割清单不更新会漏件；同规格要合并；清单里的总重应与「质量属性」吻合，不吻合说明有实体没纳入清单"),
+        _row("验收", "清单总重 ≈ 质量属性质量；每根长度/数量与下料单一致；图纸有焊缝符号和切割清单表"),
+    ], actions=[], refs=[{"source": "W-05 焊件切割清单"}], subcase="weld_cut_list")
+
+
+def _module_command_card(state, ac, module):
+    """钣金/焊件选项卡里的属性页命令进行中：只给核对清单，不出采纳按钮。"""
+    label = _active_cmd_text(ac)
+    low = label.lower()
+    nsel = int((state.get("selection") or {}).get("count") or 0)
+    sel_txt = ("；属性页列表里已选 %d 项" % nsel) if nsel else ""
+    if module == "sheet_metal":
+        sm_m = state.get("module_info") or {}
+        return _card("钣金", "SM-01" if any(k in low for k in ("基体法兰", "薄片", "base", "flange")) else "SM-03", [
+            _row("当前状态", "钣金属性页「%s」进行中%s：面板只读，不干预你正在设的参数" % (label, sel_txt)),
+            _row("老手判断", "钣金属性页里的参数直接决定折弯与展开：先核对再点 ✓；命令没结束前不出「采纳」按钮，免得误改（SM-01 / SM-02）"),
+            _row("下一步", "核对：板厚 / 折弯半径（≥ 板厚）/ K 因子（0.4~0.5 冷轧钢）或 法兰长度/角度/边角处理/释放槽 → 看预览 → 点 ✓ 确认"),
+            _row("一个坑", "边线法兰长度太短、释放槽没开、折弯半径小于板厚都会报错或折裂；预览方向不对先点反向再 ✓"),
+            _row("验收", "属性页关闭，特征树出现对应钣金特征；面板随即给下一张卡（边线法兰/平板型式/孔到折弯线）"),
+        ], actions=[], refs=[{"source": "SolidWorks 钣金属性页"}], subcase="sm_command_active")
+    return _card("焊件", "W-01" if any(k in low for k in ("结构构件", "3d", "草图", "member")) else "W-03", [
+        _row("当前状态", "焊件属性页「%s」进行中%s：面板只读，不干预你正在设的参数" % (label, sel_txt)),
+        _row("老手判断", "焊件命令的参数（标准/规格/组/剪裁边界/焊脚）决定构件生成与清单统计，先确认再点 ✓；命令进行中不出采纳按钮"),
+        _row("下一步", "核对：结构构件选 标准+类型+规格 与线段组（连续共面）→ 看预览 → ✓；剪裁/延伸选清 要剪裁的实体 与 剪裁边界 → ✓"),
+        _row("一个坑", "同组线段不连续会被拆组；剪裁选反了会把主管剪掉；焊脚/角撑板别超过薄板厚允许范围"),
+        _row("验收", "属性页关闭，树里出现对应焊件特征；面板给下一张卡（剪裁/角撑板/切割清单）"),
+    ], actions=[], refs=[{"source": "SolidWorks 焊件属性页"}], subcase="weld_command_active")
+
+
 def make_card(state, error=None):
     # 报错速查优先：传 error 时直接出对应建议卡，复用同一卡片结构
     if error:
@@ -172,6 +379,8 @@ def make_card(state, error=None):
     dtype = doc.get("type")
     sk = state.get("active_sketch")
     nsel = int((state.get("selection") or {}).get("count") or 0)
+    module = state.get("module") or "part"
+    minfo = state.get("module_info") or {}
 
     # ---------- 属性页/命令进行中优先（只读，不出采纳按钮） ----------
     # V2.1.2：绘制圆角等属性页打开时，SelectionManager 里的 4 个对象是命令收集的角点/预览，
@@ -192,6 +401,9 @@ def make_card(state, error=None):
             ], actions=[],
                ask="只是预览、还没确认：点属性页左上角 ✕（或按 Esc）取消，面板会回到圆角前的建议",
                subcase="fillet_command_active")
+        # V2.2：钣金/焊件选项卡里的属性页命令（基体法兰/边线法兰/结构构件/剪裁/焊缝…）→ 模块专属核对卡
+        if module in ("sheet_metal", "weldment"):
+            return _module_command_card(state, ac, module)
         return _card("草图" if sk else "特征", "S-07", [
             _row("当前状态", "SolidWorks 正有属性页/命令进行中：%s（面板只读，不改你正在进行的操作）" % label),
             _row("老手判断", "命令没结束前，当前选中对象属于这个命令，不能当草图实体来加几何关系（S-07）"),
@@ -317,6 +529,10 @@ def make_card(state, error=None):
             ])
 
         if st == "fully":
+            if module == "sheet_metal":  # V2.2：钣金件草图完全定义 → 基体法兰，而不是拉伸凸台
+                return _sheet_metal_card(state, in_sketch=True)
+            if module == "weldment" or (module == "part" and minfo.get("has_3d_sketch")):
+                return _weldment_card(state, in_sketch=True)
             return _card("草图", "F-02", [
                 _row("当前状态", "草图「%s」线条全黑 = 完全定义" % sk.get("name", "当前草图")),
                 _row("老手判断", "草图合格，可退出草图做特征（F-02）"),
@@ -335,15 +551,23 @@ def make_card(state, error=None):
 
     # ---------- 零件 ----------
     if dtype == "part":
+        if module == "sheet_metal":  # V2.2：钣金件走钣金规则卡
+            return _sheet_metal_card(state)
+        if module == "weldment":     # V2.2：焊件走焊件规则卡
+            return _weldment_card(state)
         ftypes = " | ".join((f.get("type") or "").lower() for f in state.get("features", []))
         has_solid = any(k in ftypes for k in ("extrusion", "revolution", "boss"))
         has_hole = any(k in ftypes for k in ("holewizard", "hole wizard", "hole"))
+
+        if not has_solid and minfo.get("has_3d_sketch"):
+            # 普通零件里画了 3D 草图：多半是要做焊件，给 W-01 骨架 → 结构构件
+            return _weldment_card(state)
 
         if not has_solid:
             return _card("特征", "F-02", [
                 _row("当前状态", "%s · 零件，无激活草图；%d 个特征（目前只有基准面/草图）" % (name, len(state.get("features", [])))),
                 _row("老手判断", "草图已画好 → 下一步做第一个实体特征"),
-                _row("下一步", "在特征树选第一个草图 →「拉伸凸台/基体」→ 给定深度 → 确定"),
+                _row("下一步", "在特征树选第一个草图 →「拉伸凸台/基体」→ 给定深度 → 确定（要做钣金件：改用「钣金 → 基体法兰/薄片」SM-01；要做焊件：先「焊件 → 3D 草图」再「结构构件」W-01）"),
                 _row("一个坑", "第一个特征用「拉伸凸台/基体」，别用切除；切除需要先有实体"),
                 _row("验收", "树里多出「凸台-拉伸1」，图形区出现实体"),
             ])

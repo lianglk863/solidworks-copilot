@@ -25,6 +25,25 @@ _PSEUDO_FOLDERS = {
     "MaterialFolder", "ConfigTableFolder",
 }
 
+# V2.2 钣金 / 焊件特征类型名（IFeature.GetTypeName2 的返回值，官方特征类型表）
+SM_BASE_TYPES = {"SheetMetal", "SMBaseFlange"}
+SM_FLANGE_TYPES = {"EdgeFlange", "MiterFlange", "SweptFlange", "LoftedFlange"}
+SM_BEND_TYPES = {"OneBend", "SketchBend", "SM3dBend", "FlattenBends", "ProcessBends", "Jog"}
+SM_OTHER_TYPES = {"Hem", "BreakCorner", "CornerTrim", "CrossBreak", "FormToolInstance"}
+SM_ALL_TYPES = SM_BASE_TYPES | SM_FLANGE_TYPES | SM_BEND_TYPES | SM_OTHER_TYPES | {"FlatPattern"}
+
+WELD_MEMBER_TYPES = {"WeldMemberFeat", "StructuralMember"}
+WELD_TRIM_TYPES = {"WeldmentTrimFeature", "TrimExtend", "WeldmentTrim"}
+WELD_GUSSET_TYPES = {"Gusset", "WeldGusset", "WeldmentGusset", "GussetFeature"}
+WELD_ENDCAP_TYPES = {"EndCap", "EndCapFeature"}
+WELD_BEAD_TYPES = {"WeldCornerFeat", "WeldBead", "WeldBeadFeat", "CosmeticWeldBead", "WeldBeadFeature"}
+# 真机实测：点焊件命令时 SW 会先建「焊件」文件夹特征，类型名 WeldmentFeature
+WELD_SIGNAL_TYPES = {"WeldmentFeature"}
+WELD_ALL_TYPES = WELD_MEMBER_TYPES | WELD_TRIM_TYPES | WELD_GUSSET_TYPES | WELD_ENDCAP_TYPES | WELD_BEAD_TYPES | WELD_SIGNAL_TYPES
+
+# 3D 草图特征类型（焊件骨架第一步）
+_SKETCH3D_TYPES = {"3DProfileFeature", "3DSketch", "3DSketchFeature"}
+
 
 def _v(obj, name, *args):
     """兼容类型化接口与动态分发：无参方法在动态分发里可能表现为属性。"""
@@ -73,16 +92,49 @@ def _sketch_info(sk):
     }
 
 
+def _sheet_metal_params(ft):
+    """从钣金特征只读读取板厚/折弯半径/K 因子（GetDefinition 拿 ISheetMetalFeatureData）。"""
+    out = {}
+    for getter in ("GetDefinition", "GetSpecificFeature2"):
+        d = _safe(lambda: _v(ft, getter))
+        if d is None:
+            continue
+        sm = typed("ISheetMetalFeatureData", d)
+        if sm is None:
+            continue
+        th = _safe(lambda: _v(sm, "Thickness"))
+        br = _safe(lambda: _v(sm, "BendRadius"))
+        kf = _safe(lambda: _v(sm, "KFactor"))
+        if th is not None:
+            out["thickness_mm"] = round(float(th) * 1000.0, 4)
+        if br is not None:
+            out["bend_radius_mm"] = round(float(br) * 1000.0, 4)
+        if kf is not None:
+            out["k_factor"] = round(float(kf), 4)
+        if out:
+            break
+    return out
+
+
 def _scan_features(doc, limit=80, want_sketch=None):
-    """一次遍历特征树同时做两件事：收集非占位特征；找与 want_sketch 同一草图的 ProfileFeature 名。
-    合并只为一趟 COM 往返（实测一趟约 1.4 s，两趟占采集总耗时 85%）。"""
+    """一趟遍历特征树：收集非占位特征 + 找当前草图的 ProfileFeature 名 + 钣金/焊件模块信号。
+    合并只为减少 COM 往返（一趟约 1.4 s，占采集总耗时 85%）。"""
     out, sk_name = [], ""
+    meta = {"sm": {}, "cut_list": False, "has_3d_sketch": False}
     try:
         f = doc.FirstFeature()
         while f is not None:
             ft = typed("IFeature", f)
             name = _safe(lambda: _v(ft, "Name"), "")
             ftype = _safe(lambda: _v(ft, "GetTypeName2"), "")
+            if ftype in ("CutListFolder", "SubWeldFolder"):
+                meta["cut_list"] = True
+            if ftype in _SKETCH3D_TYPES or (str(name).replace(" ", "").lower().startswith("3d")):
+                meta["has_3d_sketch"] = True
+            if not meta["sm"] and (ftype in SM_BASE_TYPES or ftype == "SheetMetalFolder"):
+                got = _safe(lambda: _sheet_metal_params(ft), {})
+                if got:
+                    meta["sm"] = got
             if ftype not in _PSEUDO_FOLDERS and len(out) < limit:
                 out.append({"name": name, "type": ftype})
             if want_sketch is not None and not sk_name and ftype == "ProfileFeature":
@@ -93,7 +145,45 @@ def _scan_features(doc, limit=80, want_sketch=None):
             f = _v(ft, "GetNextFeature")
     except Exception:
         pass
-    return out, sk_name
+    return out, sk_name, meta
+
+
+def summarize_module(feats, meta=None):
+    """纯函数：由特征类型列表判定所属模块（part / sheet_metal / weldment）并汇总关键参数。
+    不用连 SolidWorks，便于单测；未知字段留空，不臆造数值。"""
+    meta = meta or {}
+    types = [str((f or {}).get("type") or "") for f in (feats or []) if isinstance(f, dict)]
+    tset = set(types)
+    sm_base = bool(tset & SM_BASE_TYPES)
+    sm_any = bool(tset & SM_ALL_TYPES)
+    wm_any = bool(tset & WELD_ALL_TYPES)
+    has_3d = bool(meta.get("has_3d_sketch") or (tset & _SKETCH3D_TYPES))
+    cut_list = bool(meta.get("cut_list") or ("CutListFolder" in tset) or ("SubWeldFolder" in tset))
+    if wm_any:
+        return "weldment", {
+            "kind": "weldment",
+            "members": sum(1 for t in types if t in WELD_MEMBER_TYPES),
+            "trims": sum(1 for t in types if t in WELD_TRIM_TYPES),
+            "gussets": sum(1 for t in types if t in WELD_GUSSET_TYPES),
+            "end_caps": sum(1 for t in types if t in WELD_ENDCAP_TYPES),
+            "weld_beads": sum(1 for t in types if t in WELD_BEAD_TYPES),
+            "cut_list": cut_list,
+            "has_3d_sketch": has_3d,
+        }
+    if sm_any:
+        smp = dict(meta.get("sm") or {})
+        return "sheet_metal", {
+            "kind": "sheet_metal",
+            "base_flange": sm_base,
+            "flanges": sum(1 for t in types if t in SM_FLANGE_TYPES),
+            "bends": sum(1 for t in types if t in SM_BEND_TYPES),
+            "other": sum(1 for t in types if t in SM_OTHER_TYPES),
+            "has_flat_pattern": "FlatPattern" in tset,
+            "thickness_mm": smp.get("thickness_mm"),
+            "bend_radius_mm": smp.get("bend_radius_mm"),
+            "k_factor": smp.get("k_factor"),
+        }
+    return "part", {"kind": "part", "has_3d_sketch": has_3d, "cut_list": cut_list}
 
 
 def _sketch_name(doc, sk):
@@ -105,8 +195,13 @@ def _features(doc, limit=80):
     return _scan_features(doc, limit=limit)[0]
 
 
+_SEL_KIND_MAP = {1: "edge", 2: "face", 3: "vertex", 4: "plane", 9: "sketch",
+                 14: "dimension", 15: "note", 22: "feature", 23: "curve",
+                 61: "coordsys", 71: "origin", 75: "surface_body", 76: "body"}
+
+
 def _sel_kind(sm, idx, t):
-    """把选中对象类型细化成可判别类：直线/圆弧/草图点/原点等；细分失败退回粗类。"""
+    """把选中对象类型细化成可判别类：直线/圆弧/草图点/面/边线/实体等；细分失败退回粗类。"""
     if t == 10:  # swSelSKETCHSEGS
         obj = _safe(lambda: _v(sm, "GetSelectedObject6", idx, -1))
         if obj is not None:
@@ -118,10 +213,8 @@ def _sel_kind(sm, idx, t):
         return "sketch_segment"
     if t == 11:
         return "sketch_point"
-    if t == 71:
-        return "origin"
-    if t == 9:
-        return "sketch"
+    if t in _SEL_KIND_MAP:
+        return _SEL_KIND_MAP[t]
     return "type_%s" % t
 
 
@@ -222,12 +315,12 @@ def collect_state(sw, mock=False, sample=None):
     if doc_raw is None:
         return {"doc": None, "active_sketch": None, "features": [],
                 "selection": {"count": 0, "raw_types": [], "kinds": []},
-                "active_command": None, "mass": None}
+                "active_command": None, "mass": None, "module": None, "module_info": None}
     doc = typed("IModelDoc2", doc_raw)
 
     dtype = DOC_TYPES.get(_safe(lambda: int(_v(doc, "GetType")), 0), "unknown")
     sk = _active_sketch(doc)
-    feats, sk_name = _scan_features(doc, limit=80, want_sketch=sk)  # 一趟遍历同时取特征和草图名
+    feats, sk_name, meta = _scan_features(doc, limit=80, want_sketch=sk)  # 一趟遍历同时取特征、草图名与模块信号
     state = {
         "doc": {
             "name": _safe(lambda: _v(doc, "GetTitle"), ""),
@@ -240,7 +333,13 @@ def collect_state(sw, mock=False, sample=None):
         "selection": _selection(doc),
         "active_command": _active_command(sw, doc),
         "mass": None,
+        "module": None,
+        "module_info": None,
     }
+    if dtype == "part":
+        mod, minfo = summarize_module(feats, meta)
+        state["module"] = mod
+        state["module_info"] = minfo
 
     if sk is not None:
         info = _sketch_info(sk)
