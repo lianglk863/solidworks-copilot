@@ -136,6 +136,7 @@ button.primary{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:bo
 
   var DOC = { part: "零件", assembly: "装配体", drawing: "工程图", unknown: "未知" };
   var ST = { under: "欠定义", fully: "完全定义", over: "过定义", unknown: "未知" };
+  var KIND = { line: "直线", arc: "圆弧", sketch_segment: "草图线段", sketch_point: "草图点", origin: "原点", sketch: "草图" };
   var CHK = { pass: "通过", warn: "警示", fail: "不通过", manual: "需人工" };
   var state = null, card = null, mock = false, lastErr = "", toastTimer = null;
   var lastCheckReport = null;
@@ -193,7 +194,19 @@ button.primary{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:bo
     } else {
       rows.push(["草图", "未在草图编辑"]);
     }
-    rows.push(["选中", (sel.count || 0) + " 个对象"]);
+    var kc = {};
+    var kinds = sel.kinds || [];
+    for (var ki = 0; ki < kinds.length; ki++) {
+      var kk = KIND[kinds[ki]] || kinds[ki];
+      kc[kk] = (kc[kk] || 0) + 1;
+    }
+    var ksum = [];
+    for (var kn in kc) { if (kc.hasOwnProperty(kn)) ksum.push(kn + "×" + kc[kn]); }
+    rows.push(["选中", (sel.count || 0) + " 个对象" + (ksum.length ? "（" + ksum.join("、") + "）" : "")]);
+    if (state.active_command) {
+      var ac = state.active_command;
+      rows.push(["命令", (ac.pmp || ac.title || ("ID " + ac.cmd_id)) + " · 属性页进行中"]);
+    }
     var lastFeat = feats.length ? feats[feats.length - 1].name || "" : "";
     rows.push(["特征数", feats.length + " 个" + (lastFeat ? " · 最后：" + lastFeat : "")]);
     if (mass && mass.mass_kg != null) {
@@ -243,8 +256,14 @@ button.primary{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:bo
 
   function renderAll() { renderHeader(); renderState(); renderCard(); }
 
+  var _refreshing = false;
   function refresh() {
+    // 防重入：上一轮快照未返回就跳过本轮，避免固定 2s 轮询在服务端排队雪崩
+    if (_refreshing) { return; }
+    _refreshing = true;
+    setTimeout(function () { _refreshing = false; }, 20000); // 兜底解锁
     ajax("GET", "/api/snapshot", null, function (sc, s) {
+      _refreshing = false;
       if (!s) {
         lastErr = "本地服务未启动（先运行 python server.py）";
         state = null; card = null; renderAll(); return;

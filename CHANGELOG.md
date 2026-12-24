@@ -1,5 +1,39 @@
 # 变更记录
 
+## V2.1.2 — 2026-12-24
+
+修复：手动作图（草图圆角）时面板**给错建议并出错误的「采纳」按钮**——草图1 画了 100×50 矩形，在「绘制圆角」属性页里选了 4 个角点（圆角<1>~<4>，R10 预览，未确认），面板显示「选中 4 个对象」并出 S-03「先补几何关系」，给出 加「水平」/「竖直」/「等长」/「对称」4 个采纳按钮。
+
+### 根因
+
+1. `sw_state._selection()` 只数选中数量、不看类型，也没区分「窗口选区」和「属性页命令的临时选区」：圆角属性页里的 4 个圆角项被当成 4 个草图实体。
+2. `rule_engine` 欠定义分支 `nsel >= 2` 就无条件给 水平/竖直/等长/对称：对草图点、对圆弧（圆角）都无效；该矩形 4 条边本来就已水平/竖直，真正欠定义的是相对原点的定位。
+3. `sw_actions._precheck()` 只检查「在草图中 + 有选中」，没拦属性页进行中、也没拦关系与选中类型不匹配。
+4. 属性页确认后（4 直线 + 4 圆弧仍欠定义）面板仍会说「角点与原点重合」——圆角后角点已被圆弧替代，且应先补 R 半径。
+
+### 修复
+
+- `sw_state.py`：新增 `_active_command()`（`IModelDocExtension.GetActivePropertyManagerPage` + `ISldWorks.GetRunningCommandInfo`，空闲返回 None）；`_selection()` 增加 `kinds`（直线/圆弧/草图线段/草图点/原点）；新增 `_sketch_geometry()` 汇总当前草图（直线数/圆弧数/是否轴对齐/包围盒 mm）；`collect_state()` 输出 `active_command` 与 `active_sketch.geometry`，原有字段不变（真机单次采集 2.28 s）。
+- `rule_engine.py`：新增 S-07「属性页/圆角：先确认命令并标半径，再补定位」。① `active_command` 进行中优先出卡且 `actions=[]`：圆角/倒角→提示核对半径、勾「标注每个圆角的尺寸」、✓ 确认；其它命令→通用「先确认或取消」卡；② 欠定义分支按几何与选区类型说话：轴对齐矩形→只缺定位（重合/定位尺寸），带圆弧→先标 R 再定位，选中点不给水平/竖直（角点+原点只给「重合」），直线+圆弧不给水平/竖直；③ 无 `kinds` 的旧数据保持原行为。
+- `sw_actions.py`：`summarize_state()` 带 `active_command` / `selection_kinds`；`_precheck()` 拦截「属性页/命令进行中」以及「水平/竖直非直线、等长/垂直/平行/相切不足 2 段、对称缺中心线」；`_execute()` 加属性页进行中二次防线。
+- `panel/index.html`、`panel/ie.html`：「选中」行显示类型构成（如 `草图点×4`），有命令时新增「命令」行（`圆角 · 属性页进行中`）。
+- `rules/sop_rules.json`：新增 S-07；`tests/test_panel_advice_20261224.py` 7 组单测（属性页卡/几何欠定义/选区类型/预检/假对象几何、选区、命令探测）。
+
+### 附带修复：面板轮询防雪崩 + 缓存自适应（真机实测暴露）
+
+- 现象：改完上面后连测 `/api/snapshot` 延迟达到 28 s，静态页也要排队 29 s。原因：几何摘要让单次采集从 ~1.0 s 涨到 ~1.7 s，面板 `setInterval(refresh, 2000)` 固定 2 s 且无防重入——上一请求没回来下一请求照发，单线程 Flask（COM 需 STA）里排成雪崩；缓存 TTL 固定 2 s 又让每个 tick 都触发新采集。
+- `panel/index.html`：`refresh()` 加 `_refreshing` 防重入闸（上一轮未返回就跳过本轮，try/finally 解锁）；`panel/ie.html`：同样加 `_refreshing` + 20 s 兜底解锁。
+- `server.py`：缓存时间戳 `t` 改记「采集完成时刻」，`_state_ttl()` 按实测耗时自适应 `dur*1.4+0.1`（夹在 2~5 s）；采集完成后的下一次轮询直接命中缓存（4 ms 级），只在过期时真采一次。
+- `sw_state.py`：`geometry` 只在草图 `status=="under"` 时采集（完全定义的草图省约 0.3 s）。
+- 实测（重启 PID 41140 后）：连续 12 次快照耗时 `0.003 s ×9 / 1.30 s / 2.74 s（与面板轮询撞车排队）`，静态页 0.14 s；`/` 与 `/ie` 均已带 `_refreshing`。原 `server.py` 基线见 git `b4cf54b` 与 `backup/server.py.bak_20261224_1210`。
+
+### 实测
+
+- 真机（SolidWorks 2023 SP1.0，零件6 · 草图1 · 4 条直线 100×50 欠定义 raw=2，无选中、无命令进行中）：`/api/snapshot` 返回 `selection {count:0, kinds:[]}`、`active_command: null`、`geometry {segments:4, lines:4, arcs:0, axis_aligned:true, bbox_mm:[-19.81,-3.15,80.19,46.85]}`；建议卡 S-01 改为「轮廓方向已定（4 条直线已水平/竖直），欠定义多半是缺相对原点的定位」+ 重合/定位尺寸。
+- 属性页进行中分支已用假对象单测覆盖（圆角/倒角/通用命令，`actions=[]`）；待用户复现「绘制圆角」属性页 4 项时做一次真机确认。
+- 回归：`test_panel_advice_20261224` 7 项、`test_rule_engine_t2` 5 项、`test_three_localized` 4 项、`test_selftest`、`test_five_ports`、`test_t3_t4` 全过。面板服务已由自启守护（PID 20584）重启载入新代码。
+
+
 ## V2.1.1 — 2026-12-24
 
 修复：手动作图时右侧 SolidWorks Copilot 面板「不随动」——状态一直停在「未在编辑模型 / 还没有打开任何文档」，建议卡停在 S-00「还没有打开任何文档」。

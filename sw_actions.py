@@ -63,6 +63,8 @@ def summarize_state(state):
             "name": sk.get("name"), "status": sk.get("status"), "status_raw": sk.get("status_raw"),
         } if isinstance(sk, dict) else None),
         "selection_count": int((state.get("selection") or {}).get("count") or 0),
+        "selection_kinds": list((state.get("selection") or {}).get("kinds") or []),
+        "active_command": state.get("active_command") or None,
         "feature_count": len(names),
         "feature_names": names,
     }
@@ -174,10 +176,25 @@ def rollback_guide(typ, action, shadow_id=""):
 def _precheck(typ, action, before):
     """写前只读预检：不满足条件直接拒绝，避免空写/冲突写。"""
     if typ == "sketch_relation":
+        ac = before.get("active_command") or {}
+        if ac:
+            nm = ac.get("pmp") or ac.get("title") or ("命令ID %s" % ac.get("cmd_id"))
+            return ("当前有属性页/命令正在进行（%s）：先点 ✓ 确认或 ✕ 取消命令，再采纳几何关系"
+                    "（命令里的临时选区不能当草图实体加关系）" % nm)
         if before.get("active_sketch") is None:
             return "当前不在草图中，先进入草图并选中要约束的实体"
         if int(before.get("selection_count") or 0) <= 0:
             return "当前没有选中对象：先在草图里选中要加关系的点/线，再采纳"
+        kinds = before.get("selection_kinds") or []
+        code = action.get("code")
+        if kinds:
+            segs = [k for k in kinds if k in ("line", "arc", "sketch_segment")]
+            if code in ("sgHORIZONTAL2D", "sgVERTICAL2D") and "line" not in kinds:
+                return "选中的不是直线（%s）：水平/竖直关系只能加在直线上，先重选线段再采纳" % "、".join(kinds)
+            if code in ("sgEQUAL", "sgPERPENDICULAR", "sgPARALLEL", "sgTANGENT") and len(segs) < 2:
+                return "这个关系至少要选中 2 条线段/圆弧（当前选中：%s）" % "、".join(kinds)
+            if code == "sgSYMMETRIC" and not ("line" in kinds and len(kinds) >= 3):
+                return "对称关系需要 2 个对称对象 + 1 条中心线（当前选中：%s）" % "、".join(kinds)
     if typ == "rename_feature":
         old = action.get("name")
         new = (action.get("new_name") or "").strip()
@@ -205,6 +222,13 @@ def _execute(sw, typ, action):
             code = action.get("code")
             if doc.GetActiveSketch2() is None:
                 return False, "当前不在草图中，先进入草图并选中要约束的实体"
+            try:
+                ext = typed("IModelDocExtension", doc.Extension)
+                pmp = ext.GetActivePropertyManagerPage() or ""
+            except Exception:
+                pmp = ""
+            if pmp:
+                return False, "当前属性页「%s」进行中：先点 ✓ 确认或 ✕ 取消命令，再加几何关系" % pmp
             doc.SketchAddConstraints(code)
             return True, "已添加几何关系 %s（可点撤销）" % code
 

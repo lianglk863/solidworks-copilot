@@ -44,6 +44,36 @@ def _row(label, text):
     return {"label": label, "text": text}
 
 
+_KIND_CN = {"line": "直线", "arc": "圆弧", "sketch_segment": "草图线段",
+            "sketch_point": "草图点", "origin": "原点", "sketch": "草图"}
+
+
+def _kind_cn(kinds):
+    cnt = {}
+    for k in kinds or []:
+        name = _KIND_CN.get(k, k)
+        cnt[name] = cnt.get(name, 0) + 1
+    return "、".join("%s×%d" % (k, v) for k, v in cnt.items()) or "未知类型"
+
+
+def _active_cmd_text(ac):
+    ac = ac or {}
+    parts = []
+    for k in ("pmp", "title"):
+        v = ac.get(k)
+        v = v.strip() if isinstance(v, str) else v
+        if v:
+            parts.append(str(v))
+    if not parts:
+        cid = ac.get("cmd_id")
+        parts.append("命令 ID %s" % cid if cid not in (None, -3, 0) else "进行中")
+    out = []
+    for p in parts:
+        if p not in out:
+            out.append(p)
+    return " / ".join(out)
+
+
 # ---------- T2 公共数据接口 ----------
 
 def gb_hole_recommend(spec=None):
@@ -143,6 +173,35 @@ def make_card(state, error=None):
     sk = state.get("active_sketch")
     nsel = int((state.get("selection") or {}).get("count") or 0)
 
+    # ---------- 属性页/命令进行中优先（只读，不出采纳按钮） ----------
+    # V2.1.2：绘制圆角等属性页打开时，SelectionManager 里的 4 个对象是命令收集的角点/预览，
+    # 不是草图里选来加关系的线段；此时给「加水平/竖直」建议是错的。
+    ac = state.get("active_command")
+    if ac:
+        label = _active_cmd_text(ac)
+        low = label.lower()
+        if any(k in low for k in ("圆角", "fillet", "倒角", "chamfer")):
+            word = "圆角" if ("圆角" in low or "fillet" in low) else "倒角"
+            cnt_txt = ("属性页列表里 %d 项" % nsel) if nsel else "属性页已打开"
+            return _card("草图" if sk else "特征", "S-07", [
+                _row("当前状态", "SolidWorks 属性页「%s」进行中（%s）：这些是待确认的%s对象，不是草图上选来加关系的线段" % (label, cnt_txt, word)),
+                _row("老手判断", "命令还没确认：此刻采纳「水平/竖直/等长/对称」关系，作用的是命令里的%s角点/预览，不是直线——要么无效、要么把草图弄乱（S-07）" % word),
+                _row("下一步", "① 核对半径 → ② 勾选「标注每个%s的尺寸」→ ③ 点属性页左上角 ✓ 确认 → ④ 再看面板按草图状态给的下一步" % word),
+                _row("一个坑", "不勾「标注每个%s的尺寸」：%s圆弧没有半径尺寸约束，确认后草图仍欠定义；「保持拐角处约束条件」保持勾选，圆弧与两边自动相切" % (word, word)),
+                _row("验收", "属性页关闭；草图里出现%s圆弧并带 R 尺寸；还蓝就按下一张卡补定位/半径" % word),
+            ], actions=[],
+               ask="只是预览、还没确认：点属性页左上角 ✕（或按 Esc）取消，面板会回到圆角前的建议",
+               subcase="fillet_command_active")
+        return _card("草图" if sk else "特征", "S-07", [
+            _row("当前状态", "SolidWorks 正有属性页/命令进行中：%s（面板只读，不改你正在进行的操作）" % label),
+            _row("老手判断", "命令没结束前，当前选中对象属于这个命令，不能当草图实体来加几何关系（S-07）"),
+            _row("下一步", "先把当前属性页点 ✓ 确认或 ✕ 取消；回到普通草图/零件状态后再看面板的新建议"),
+            _row("一个坑", "命令进行中采纳按钮已收起：面板读到的是命令的临时选区，照旧建议加关系会加错对象"),
+            _row("验收", "属性页关闭，图形区回到普通编辑状态，面板重新出现对应阶段的建议卡"),
+        ], actions=[],
+           ask="不确定当前在哪个命令里：看图形区左上角属性页标题，或截一张左侧属性页发我",
+           subcase="command_active")
+
     # ---------- 草图优先 ----------
     if sk:
         st = sk.get("status")
@@ -155,14 +214,31 @@ def make_card(state, error=None):
             ftypes = " ".join((f.get("type") or "").lower() for f in feats)
             has_solid = any(k in ftypes for k in ("extrusion", "revolution", "boss"))
             sk_name = sk.get("name", "") or ""
+            geo = sk.get("geometry") or {}
+            g_lines = int(geo.get("lines") or 0)
+            g_arcs = int(geo.get("arcs") or 0)
+            axis_ok = bool(geo.get("axis_aligned")) and g_lines > 0
+            kinds = [str(k) for k in ((state.get("selection") or {}).get("kinds") or [])]
 
             # T2 欠定义细分：首特征贴原点 → 对称/中心线 → 补几何关系 → 先选实体
-            if not has_solid and nsel == 0:
+            # V2.1.2：带圆弧（圆角后）不再建议水平/竖直；有几何摘要时按事实写判断
+            if not has_solid and nsel == 0 and g_arcs > 0:
+                sub, rule = "under_has_arcs", "S-07"
+                judgement = "有圆弧的欠定义草图：先补圆弧半径 R，再补相对原点的定位；圆弧靠相切 + 半径定形，不靠水平/竖直（S-07）"
+                nxt = "①「智能尺寸」点圆弧标 R（刚做过圆角：回退到圆角属性页勾「标注每个圆角的尺寸」）→ ② 选圆弧圆心/端点 + 原点 加「重合」，或标定位尺寸 → ③ 还蓝的线再补关系"
+                pit = "别对圆弧加水平/竖直/等长；也别给每段圆弧各标一堆位置尺寸，先保证半径一致"
+                acc = "直线 + 圆弧全黑、状态栏「完全定义」"
+            elif not has_solid and nsel == 0:
                 sub, rule = "first_sketch_origin", "S-01"
                 judgement = "第一张草图还没贴原点：先定唯一基准，别先堆尺寸（S-01 / S-03）"
                 nxt = "把轮廓的一个角点或中心点与「原点」加重合；选中顶点 + 原点 → 点「重合」"
                 pit = "原点不定位，草图会随拖动整体浮动，后面加尺寸也容易过定义"
                 acc = "轮廓锚定在原点、不能再整体平移；再按 S-03 补其余几何关系"
+                if axis_ok:
+                    judgement = "轮廓方向已定（%d 条直线已水平/竖直），欠定义多半是缺相对原点的定位（S-01 / S-03）" % g_lines
+                    nxt = "选中一个角点 + 原点 → 点左侧「重合」；或点「智能尺寸」标角点到原点的水平/竖直定位尺寸 → 变黑即完全定义"
+                    pit = "别对已经水平/竖直的边再加水平/竖直关系（重复定义会过定义）；也别左右都堆尺寸"
+                    acc = "线条全黑、状态栏「完全定义」"
             elif ("对称" in sk_name or "中心" in sk_name) and nsel >= 2:
                 sub, rule = "symmetry", "S-02"
                 judgement = "对称件草图：用中心线 + 对称关系，别左右各标一个尺寸（S-02）"
@@ -173,23 +249,53 @@ def make_card(state, error=None):
                 pit = "中心线必须是构造线，实线会变成轮廓多出一段；左右尺寸分开标改一边另一边不动"
                 acc = "左右对称联动，线条全黑、状态栏「完全定义」"
             elif nsel >= 2:
-                sub, rule = "add_relations", "S-03"
-                judgement = "大形可能对，缺定位。先补几何关系，不要先堆尺寸（S-03 / S-04）"
-                nxt = "看蓝色线段：与已有线 / 中心线 / 原点补 水平·竖直·对称·等长；选中 2 个实体后点左侧「添加几何关系」"
-                actions = [
-                    {"label": "加「水平」关系", "type": "sketch_relation", "code": "sgHORIZONTAL2D"},
-                    {"label": "加「竖直」关系", "type": "sketch_relation", "code": "sgVERTICAL2D"},
-                    {"label": "加「等长」关系", "type": "sketch_relation", "code": "sgEQUAL"},
-                ]
-                if nsel >= 3:
-                    actions.append({"label": "加「对称」关系", "type": "sketch_relation", "code": "sgSYMMETRIC"})
-                pit = "先标尺寸会把两侧锁成独立尺寸，改一个另一边不跟着变"
-                acc = "线条全黑、状态栏显示「完全定义」；还蓝就继续补"
+                seg_kinds = [k for k in kinds if k in ("line", "arc", "sketch_segment")]
+                if kinds and not seg_kinds:
+                    # 选中的是点/原点等，不是线段或圆弧：水平/竖直/等长加不上
+                    sub, rule = "select_entities", "S-03"
+                    judgement = "选中的是 %s，不是线段/圆弧：水平·竖直·等长关系加不上（S-03）" % _kind_cn(kinds)
+                    if nsel == 2 and all(k in ("sketch_point", "origin") for k in kinds):
+                        actions = [{"label": "加「重合」关系", "type": "sketch_relation", "code": "sgCOINCIDENT"}]
+                        nxt = "选的是 2 个点：若其中一个是原点/基准点，可直接采纳「重合」；想用水平/竖直/等长，先改选线段或圆弧"
+                    else:
+                        nxt = "想加水平/竖直/等长：先点选直线或圆弧（按住 Ctrl 多选）；想定位角点：选 角点 + 原点 加重合"
+                    pit = "对点硬加水平/等长要么没反应、要么报错；一次只做一组关系"
+                    acc = "状态往完全定义走（线条由蓝变黑），或状态栏明确提示还缺什么"
+                else:
+                    sub, rule = "add_relations", "S-03"
+                    judgement = "大形可能对，缺定位。先补几何关系，不要先堆尺寸（S-03 / S-04）"
+                    nxt = "看蓝色线段：与已有线 / 中心线 / 原点补 水平·竖直·对称·等长；选中 2 个实体后点左侧「添加几何关系」"
+                    has_line = (not kinds) or ("line" in kinds) or ("sketch_segment" in kinds)
+                    n_seg = len(seg_kinds) if kinds else nsel
+                    if has_line and "arc" not in kinds:
+                        actions.append({"label": "加「水平」关系", "type": "sketch_relation", "code": "sgHORIZONTAL2D"})
+                        actions.append({"label": "加「竖直」关系", "type": "sketch_relation", "code": "sgVERTICAL2D"})
+                    if n_seg >= 2:
+                        actions.append({"label": "加「等长」关系", "type": "sketch_relation", "code": "sgEQUAL"})
+                    if nsel >= 3 and (not kinds or (("line" in kinds) and "arc" not in kinds)):
+                        actions.append({"label": "加「对称」关系", "type": "sketch_relation", "code": "sgSYMMETRIC"})
+                    if kinds and "arc" in kinds:
+                        if "line" not in kinds:
+                            judgement = "选的是圆弧：圆弧靠相切 + 半径定形，别先堆水平/竖直；先标 R 或补相切（S-03 / S-07）"
+                            nxt = "选 2 段圆弧 → 可加「等长」；要定半径用「智能尺寸」点圆弧标 R；要定位选圆心 + 原点 加重合"
+                            pit = "别给每段圆弧各标一堆位置尺寸，先保证半径一致；圆弧不加水平/竖直"
+                        else:
+                            judgement = "选的是直线 + 圆弧：水平/竖直只对直线加，圆弧靠相切 + 半径定形（S-03 / S-07）"
+                            nxt = "只点选要约束的直线再加水平/竖直；圆弧单独标 R，或与相邻直线补相切"
+                            pit = "别把直线和圆弧混在一起加水平/竖直/等长；圆弧靠半径和相切定位"
+                    else:
+                        pit = "先标尺寸会把两侧锁成独立尺寸，改一个另一边不跟着变"
+                    acc = "线条全黑、状态栏显示「完全定义」；还蓝就继续补"
             else:
                 sub, rule = "select_entities", "S-03"
-                judgement = "还没选中要约束的实体：先选出蓝色线段/端点，再决定补关系还是尺寸（S-03）"
-                nxt = "点选一条蓝色线段（按住 Ctrl 可多选）→ 再看本卡给出的「采纳」按钮"
-                pit = "不选实体就加关系会报错或无从下手；一次只处理一组关系"
+                if nsel == 1:
+                    judgement = "只选中 1 个对象：加水平/竖直/等长还差 1 个（对称还要中心线）（S-03）"
+                    nxt = "按住 Ctrl 再点选 1 条线段/圆弧；要定位角点就再选「原点」，看面板是否给出「重合」建议"
+                    pit = "只选 1 个对象加关系会报错或无从下手；一次只处理一组关系"
+                else:
+                    judgement = "还没选中要约束的实体：先选出蓝色线段/端点，再决定补关系还是尺寸（S-03）"
+                    nxt = "点选一条蓝色线段（按住 Ctrl 可多选）→ 再看本卡给出的「采纳」按钮"
+                    pit = "不选实体就加关系会报错或无从下手；一次只处理一组关系"
                 acc = "已选中 2 个及以上实体，面板出现可采纳的几何关系按钮"
 
             return _card("草图", rule, [

@@ -105,17 +105,98 @@ def _features(doc, limit=80):
     return _scan_features(doc, limit=limit)[0]
 
 
+def _sel_kind(sm, idx, t):
+    """把选中对象类型细化成可判别类：直线/圆弧/草图点/原点等；细分失败退回粗类。"""
+    if t == 10:  # swSelSKETCHSEGS
+        obj = _safe(lambda: _v(sm, "GetSelectedObject6", idx, -1))
+        if obj is not None:
+            st = _safe(lambda: int(typed("ISketchSegment", obj).GetType()), -1)
+            if st == 0:
+                return "line"
+            if st == 1:
+                return "arc"
+        return "sketch_segment"
+    if t == 11:
+        return "sketch_point"
+    if t == 71:
+        return "origin"
+    if t == 9:
+        return "sketch"
+    return "type_%s" % t
+
+
 def _selection(doc):
     sm = typed("ISelectionMgr", _safe(lambda: doc.SelectionManager))
     if sm is None:
-        return {"count": 0, "raw_types": []}
+        return {"count": 0, "raw_types": [], "kinds": []}
     n = _safe(lambda: _v(sm, "GetSelectedObjectCount2", -1), 0) or 0
-    types = []
+    types, kinds = [], []
     for i in range(1, int(n) + 1):
         t = _safe(lambda k=i: _v(sm, "GetSelectedObjectType3", k, -1))
         if t is not None:
-            types.append(int(t))
-    return {"count": int(n), "raw_types": types}
+            t = int(t)
+            types.append(t)
+            kinds.append(_sel_kind(sm, i, t))
+    return {"count": int(n), "raw_types": types, "kinds": kinds}
+
+
+def _active_command(sw, doc):
+    """当前是否有属性页/命令进行中（只读）：绘制圆角等命令打开时，选区属于该命令而非普通草图选择。"""
+    ext = typed("IModelDocExtension", _safe(lambda: doc.Extension))
+    pmp = _safe(lambda: ext.GetActivePropertyManagerPage(), "") if ext is not None else ""
+    pmp = (pmp if isinstance(pmp, str) else str(pmp or "")).strip()
+    rci = _safe(lambda: sw.GetRunningCommandInfo(), None)
+    cmd_id, title, ui_active = None, "", False
+    if isinstance(rci, (tuple, list)) and len(rci) >= 3:
+        cmd_id, title, ui_active = rci[0], (rci[1] or ""), bool(rci[2])
+    elif rci is not None:
+        cmd_id = _safe(lambda: int(rci))
+    title = (title if isinstance(title, str) else str(title or "")).strip()
+    active = bool(pmp or title or ui_active or (isinstance(cmd_id, int) and cmd_id > 0))
+    if not active:
+        return None
+    return {"pmp": pmp, "cmd_id": cmd_id, "title": title, "ui_active": ui_active}
+
+
+def _sketch_geometry(sk, limit=40):
+    """只读汇总当前草图几何：直线/圆弧段数、直线是否已轴对齐、包围盒(mm)。给建议卡提供事实依据。"""
+    out = {"segments": 0, "lines": 0, "arcs": 0, "construction": 0,
+           "axis_aligned": True, "bbox_mm": None}
+    segs = _safe(lambda: sk.GetSketchSegments(), None)
+    if not segs:
+        return out
+    xs, ys = [], []
+    for s in list(segs)[:limit]:
+        seg = typed("ISketchSegment", s)
+        t = _safe(lambda: int(seg.GetType()), -1)
+        cg = bool(_safe(lambda: seg.ConstructionGeometry, False))
+        out["segments"] += 1
+        if cg:
+            out["construction"] += 1
+        if t == 0:
+            ln = typed("ISketchLine", s)
+            p1 = _safe(lambda: ln.GetStartPoint2())
+            p2 = _safe(lambda: ln.GetEndPoint2())
+            if p1 is not None and p2 is not None:
+                x1, y1, x2, y2 = p1.X * 1000.0, p1.Y * 1000.0, p2.X * 1000.0, p2.Y * 1000.0
+                xs += [x1, x2]
+                ys += [y1, y2]
+                if not cg:
+                    out["lines"] += 1
+                    if abs(x1 - x2) > 0.01 and abs(y1 - y2) > 0.01:
+                        out["axis_aligned"] = False
+        elif t == 1:
+            arc = typed("ISketchArc", s)
+            c = _safe(lambda: arc.GetCenterPoint2())
+            r = _safe(lambda: arc.GetRadius())
+            if c is not None and r is not None:
+                xs += [(c.X - r) * 1000.0, (c.X + r) * 1000.0]
+                ys += [(c.Y - r) * 1000.0, (c.Y + r) * 1000.0]
+            if not cg:
+                out["arcs"] += 1
+    if xs and ys:
+        out["bbox_mm"] = [round(min(xs), 2), round(min(ys), 2), round(max(xs), 2), round(max(ys), 2)]
+    return out
 
 
 def _mass(doc):
@@ -140,7 +221,8 @@ def collect_state(sw, mock=False, sample=None):
     doc_raw = _safe(lambda: sw.ActiveDoc)
     if doc_raw is None:
         return {"doc": None, "active_sketch": None, "features": [],
-                "selection": {"count": 0, "raw_types": []}, "mass": None}
+                "selection": {"count": 0, "raw_types": [], "kinds": []},
+                "active_command": None, "mass": None}
     doc = typed("IModelDoc2", doc_raw)
 
     dtype = DOC_TYPES.get(_safe(lambda: int(_v(doc, "GetType")), 0), "unknown")
@@ -156,12 +238,16 @@ def collect_state(sw, mock=False, sample=None):
         "active_sketch": None,
         "features": feats,
         "selection": _selection(doc),
+        "active_command": _active_command(sw, doc),
         "mass": None,
     }
 
     if sk is not None:
         info = _sketch_info(sk)
         info["name"] = sk_name or "当前草图"
+        # 几何摘要只给「欠定义」建议卡用：已完全定义时省掉 GetSketchSegments/端点读数（省约 0.3 s）
+        if info.get("status") == "under":
+            info["geometry"] = _sketch_geometry(sk)
         state["active_sketch"] = info
 
     if dtype in ("part", "assembly"):

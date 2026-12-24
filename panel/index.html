@@ -181,6 +181,13 @@ const VERIFY_LABEL = {verified:"已回读确认", uncertain:"证据不足（不�
 
 const DOC_LABEL = {part:"零件", assembly:"装配体", drawing:"工程图", unknown:"未知"};
 const ST_LABEL = {under:"欠定义", fully:"完全定义", over:"过定义", unknown:"未知"};
+const KIND_LABEL = {line:"直线", arc:"圆弧", sketch_segment:"草图线段", sketch_point:"草图点", origin:"原点", sketch:"草图"};
+function kindSummary(kinds){
+  if(!kinds || !kinds.length) return "";
+  const m = {};
+  kinds.forEach(k => { const kk = KIND_LABEL[k] || k; m[kk] = (m[kk] || 0) + 1; });
+  return Object.keys(m).map(k => k + "×" + m[k]).join("、");
+}
 const CHK_LABEL = {pass:"通过", warn:"警示", fail:"不通过", manual:"需人工"};
 
 function toast(msg){
@@ -203,7 +210,10 @@ function renderState(){
   const rows = [];
   rows.push(["文档", `${doc.name || "—"} · ${DOC_LABEL[doc.type] || doc.type || "?"}${doc.modified ? " · 已修改" : ""}`]);
   rows.push(["草图", sk ? `${sk.name || "当前草图"} · ${ST_LABEL[sk.status] || sk.status}（raw=${sk.status_raw}）` : "未在草图编辑"]);
-  rows.push(["选中", `${sel.count || 0} 个对象`]);
+  const ksum = kindSummary(sel.kinds);
+  rows.push(["选中", `${sel.count || 0} 个对象${ksum ? "（" + ksum + "）" : ""}`]);
+  const ac = state.active_command;
+  if (ac) rows.push(["命令", `${ac.pmp || ac.title || ("ID " + ac.cmd_id)} · 属性页进行中`]);
   rows.push(["特征数", `${feats.length} 个${feats.length ? " · 最后：" + (feats[feats.length-1].name || "") : ""}`]);
   if (mass && mass.mass_kg != null) rows.push(["质量", `${Number(mass.mass_kg).toFixed(4)} kg（体积 ${mass.volume_m3 != null ? Number(mass.volume_m3).toExponential(3) + " m³" : "—"}）`]);
   box.innerHTML = rows.map(([k,v]) => `<div class="kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("");
@@ -239,29 +249,38 @@ function renderHeader(){
   $("#mockbar").hidden = !mock;
 }
 
+let _refreshing = false;
 async function refresh(){
-  let s = null;
+  // 防重入：上一次快照还没返回就跳过本轮。setInterval 固定 2s，服务端 COM 采集若变慢，
+  // 不设闸会在服务端排成雪崩（实测请求延迟从 2s 涨到 28s+）。
+  if (_refreshing) return;
+  _refreshing = true;
   try{
-    s = await fetch("/api/snapshot").then(r => r.json());
-    mock = !!s.mock;
-    lastErr = s.error || "";
-    state = s.state || null;
-    card = s.card || null;
-  }catch(e){
-    lastErr = "本地服务未启动（先运行 python server.py）";
-    state = null; card = null;
+    let s = null;
+    try{
+      s = await fetch("/api/snapshot").then(r => r.json());
+      mock = !!s.mock;
+      lastErr = s.error || "";
+      state = s.state || null;
+      card = s.card || null;
+    }catch(e){
+      lastErr = "本地服务未启动（先运行 python server.py）";
+      state = null; card = null;
+    }
+    // 活动文档身份变更 → 重置建议卡与旧文档的体检/速查结果，避免沿用上一个零件的状态
+    const di = (s && s.doc_identity) || {};
+    if (lastDocKey !== null && di.key !== undefined && di.key !== lastDocKey){
+      const newName = (state && state.doc && state.doc.name) || "无文档";
+      card = null; lastCheckReport = null;
+      if ($("#chkResult")) { $("#chkResult").innerHTML = ""; $("#chkSummary").textContent = "—"; }
+      if ($("#errResult")) { $("#errResult").innerHTML = ""; $("#errRule").textContent = "—"; }
+      toast("活动文档已切换（" + (lastDocName || "上一个文档") + " → " + newName + "），已重置建议卡");
+    }
+    if (di.key !== undefined){ lastDocKey = di.key; lastDocName = (state && state.doc && state.doc.name) || ""; }
+    renderHeader(); renderState(); renderCard();
+  } finally {
+    _refreshing = false;
   }
-  // 活动文档身份变更 → 重置建议卡与旧文档的体检/速查结果，避免沿用上一个零件的状态
-  const di = (s && s.doc_identity) || {};
-  if (lastDocKey !== null && di.key !== undefined && di.key !== lastDocKey){
-    const newName = (state && state.doc && state.doc.name) || "无文档";
-    card = null; lastCheckReport = null;
-    if ($("#chkResult")) { $("#chkResult").innerHTML = ""; $("#chkSummary").textContent = "—"; }
-    if ($("#errResult")) { $("#errResult").innerHTML = ""; $("#errRule").textContent = "—"; }
-    toast("活动文档已切换（" + (lastDocName || "上一个文档") + " → " + newName + "），已重置建议卡");
-  }
-  if (di.key !== undefined){ lastDocKey = di.key; lastDocName = (state && state.doc && state.doc.name) || ""; }
-  renderHeader(); renderState(); renderCard();
 }
 
 function showApplyResult(j){

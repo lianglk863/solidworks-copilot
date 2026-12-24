@@ -59,8 +59,22 @@ _RETRY_INTERVAL = 2.0  # 连接失败后 2 秒内不重复尝试，之后自动�
 
 # 多个面板实例（TaskPane IE + 浏览器）每 2 秒轮询同一状态，短时缓存合并重复 COM 采集，
 # 避免单线程模式下 COM 采集成为瓶颈、连接队列被打满导致新请求超时。
-_STATE_CACHE = {"t": 0.0, "state": None, "err": None}
-_STATE_TTL = 2.0  # 秒：单次采集约 1.9 s，配合面板 2 s 轮询接近随动；动作后立即失效
+_STATE_CACHE = {"t": 0.0, "state": None, "err": None, "dur": 0.0}
+_STATE_TTL = 2.0  # 秒：单次采集约 1.5~1.9 s，配合面板 2 s 轮询接近随动；动作后立即失效
+_STATE_TTL_MIN = 2.0
+_STATE_TTL_MAX = 5.0
+
+
+def _state_ttl():
+    """缓存有效期随单次采集耗时自适应（dur*1.4+0.1，夹在 2~5 s）。
+
+    背景（V2.1.2 实测）：COM 采集 1.7 s + 面板固定 2 s 轮询时，TTL 固定 2 s 会让
+    每个 tick 都落在过期边界上触发采集，服务端长期 85% 占用；多一个客户端（浏览器 +
+    TaskPane 或外部请求）就在单线程里排队，实测快照延迟飙到 28 s。
+    采集完成时刻记 t，按实际耗时给足缓存窗口：常规节奏变为「采一次 → 下一次轮询命中缓存」。
+    """
+    dur = float(_STATE_CACHE.get("dur") or 0.0)
+    return max(_STATE_TTL_MIN, min(_STATE_TTL_MAX, dur * 1.4 + 0.1))
 
 # 活动文档身份跟踪（借鉴 ashuein/solidworks-agent：切换文档即重置会话）：
 # 每次真采集后比对文档身份（类型|路径|名称），变了立刻清状态缓存、
@@ -207,14 +221,17 @@ def _state_safe(use_cache=True):
         track_doc_state(state)
         return state, None
     now = time.time()
-    if use_cache and (now - _STATE_CACHE["t"]) < _STATE_TTL:
+    if use_cache and (now - _STATE_CACHE["t"]) < _state_ttl():
         return _STATE_CACHE["state"], _STATE_CACHE["err"]
+    t0 = now
     sw = get_sw()
     if sw is None:
         state, err = None, _sw_error or "未连接 SolidWorks"
     else:
         state, err = _collect_with_retry(sw)
-    _STATE_CACHE.update({"t": now, "state": state, "err": err})
+    done = time.time()
+    # t 记「采集完成时刻」：下一轮按距本次返回过了多久判断能否复用缓存
+    _STATE_CACHE.update({"t": done, "state": state, "err": err, "dur": done - t0})
     track_doc_state(state)  # 文档变了立刻清缓存（_STATE_CACHE["t"]=0），下一轮重新采集
     return state, err
 
