@@ -174,6 +174,10 @@ def run(spec_path, out_dir=None, do_drawings=True):
         _log("  cutlist items=%d total_kg=%.4f sheets=%d ok=%s" % (
             len(cl["items"]), cl["total_kg"], cl["sheets_by_area"],
             all(i["dxf_ok"] for i in cl["items"])))
+        nst = cl.get("nesting") or {}
+        _log("  nesting ok=%s sheets=%s placed=%s/%s util=%s%%" % (
+            nst.get("ok"), nst.get("total_sheets"), nst.get("placed_parts"),
+            nst.get("requested_parts"), nst.get("total_utilization_pct")))
     except Exception as e:
         report["errors"].append("下料失败：%s" % e)
         _log("  FAIL cutlist: %r" % e)

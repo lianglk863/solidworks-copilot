@@ -1,10 +1,18 @@
-# SolidWorks Copilot V2.2.0
+# SolidWorks Copilot V2.3.0
 
-给 SolidWorks 2023 配的本地「带教 + 交图把关」工具（V1 面板）+「设计单到工程图/下料」的参数化生成流水线（V2 `pipeline/`）+「会答、会带、确认后替你干」的自建智能体（V2.1 `pipeline/agent.py`、`agent_mcp.py`）+ 钣金/焊件模块识别与带教（V2.2）。定位：**AI 设计辅助人工作图**。
+给 SolidWorks 2023 配的本地「带教 + 交图把关」工具（V1 面板）+「设计单到工程图/下料」的参数化生成流水线（V2 `pipeline/`）+「会答、会带、确认后替你干」的自建智能体（V2.1 `pipeline/agent.py`、`agent_mcp.py`）+ 钣金/焊件模块识别与带教（V2.2）+ 四项 MIT 开源能力搬运（V2.3：Nestbolt 套料、ezdxf 几何体检、早绑定与中英文基准面、STA COM Worker）。定位：**AI 设计辅助人工作图**。
 
 V1 面板只在本机 `127.0.0.1:8765` 运行，不联网、不上传模型；V2 流水线可选接本机/云端 OpenAI 兼容 LLM 端点（不配也能用手填设计单）。
 
-版本：`2.2.0`（见 `VERSION`、`CHANGELOG.md`）
+版本：`2.3.0`（见 `VERSION`、`CHANGELOG.md`）
+
+
+**四项 MIT 开源能力搬运（V2.3）怎么接进系统**：
+
+1. **Nestbolt 补下料套料** `pipeline/nesting.py` + 随附 `tools/nestbolt/bin/nestbolt.exe`（官方 v0.5.0 Windows x64，SHA256 校验通过，MIT；`THIRD_PARTY_NOTICES` 一并保留）。`cutlist.build()` 默认按板厚分组调用 Nestbolt 真实排样，把板件外轮廓 + 孔导出为 mm 组合 DXF（`--layers OUTLINE,HOLES` 保证孔被识别），回读 `report.json`/`layout.json`/`library.json`，输出每组 1:1 套料 DXF（`NEST_*mm_sheet-N.dxf`）、张数、用料利用率、重叠校验与逐件放置表，写入 `nesting.json`/`nesting.md` 并并入切割清单报告。找不到二进制时如实标注未套料，不编造成功。
+2. **ezdxf 补 DXF 几何层检查** `drawing_check.dxf_geometry_check()`：在原有文本层尺寸比对之外，检查 `$INSUNITS` 单位（4=mm）、轮廓封闭性、重复/零长线段、圆/弧、折弯线层（BEND/折弯/SCORE）与几何包围盒对模型真值的 1:1 比例；结果写入报告的 `dxf_geometry` 段与 Markdown。顺带修正下料 DXF 的单位缺陷：`ezdxf.new()` 默认 `$INSUNITS=6`（英寸），现显式设 4（mm）。
+3. **早绑定缓存 + 中英文基准面定位** `sw_conn.py`、`pipeline/planes.py`（借鉴 luckboy0214-tech/solidworks-mcp）：makepy 类型库版本记忆 + `_IFACE_CACHE` 接口类缓存 + `warmup()` 预热；基准面按「中文/英文候选名直选 → 特征树 RefPlane 索引 #1 前视/#2 上视/#3 右视兜底」定位，装配配合面名也走中英文候选，不再硬编码中文面名。
+4. **STA COM Worker 线程** `com_worker.py`（借鉴 haunchen/solidworks-mcp）：全部 COM 调用收敛到单一 `sw-com-worker` STA 线程（`CoInitialize` + Future 队列 + 探活重连），HTTP 线程只投递可调用对象；`server.py` 默认启用并改为 `threaded=True`，静态页/缓存命中即时返回，COM 串行排队，缓存加 `_CACHE_LOCK` 防并发重复采集。`SW_NO_WORKER=1` 可退回旧单线程直连模式。
 
 ---
 
@@ -15,7 +23,7 @@ V1 面板只在本机 `127.0.0.1:8765` 运行，不联网、不上传模型；V2
 | 当前状态（只读） | 顶部卡片 | 活动文档、模块（钣金/焊件：板厚/R/K/法兰/平板型式 或 构件/剪裁/焊缝/切割清单）、草图状态、选中数（带类型：直线/圆弧/草图点/边线/面/实体等）、属性页命令（进行中时显示）、特征列表、质量属性 |
 | 建议卡 | 顶部卡片 | 本地规则引擎按状态出建议；有动作时出蓝色「采纳」按钮；绘制圆角等属性页进行中时不出采纳，改给「先确认命令/标半径」卡（S-07）；钣金/焊件按模块给 SM-01~05 / W-01~05 带教卡，属性页进行中同样不出采纳 |
 | 白名单采纳 | 建议卡按钮 / 底部「撤销上一步」 | 只放行 3 类：加几何关系、重命名特征、撤销；必须人工确认 |
-| 交图体检 | 上传 PDF / DXF →「开始体检」 | 读文本层尺寸与模型真值比对，查漏标 / 错标；只读不改图 |
+| 交图体检 | 上传 PDF / DXF →「开始体检」 | 读文本层尺寸与模型真值比对查漏标/错标；DXF 另做 ezdxf 几何体检（单位 $INSUNITS、轮廓封闭性、重复/零长线、折弯线层、1:1 比例）；只读不改图 |
 | 报错速查 | 下拉症状 →「出建议卡」 | 症状映射到规则号与处理建议 |
 | 一键诊断 | 「运行诊断」 | 逐项检查 COM 只读调用与依赖可用性 |
 | 陪练模式（T3） | 选证书 / 类型 →「出题」 | CSWA / CSWP × 轴 / 板 / 支架 / 箱体 共 8 题；按评分点批改 |
@@ -117,13 +125,15 @@ python autostart.py --uninstall   REM 移除自启项并停止守护
 
 ```
 solidworks-copilot/
-├─ server.py              Flask 本地服务（127.0.0.1:8765，单线程，HTTP/1.0 短连接）
+├─ server.py              Flask 本地服务（127.0.0.1:8765，STA Worker + threaded，HTTP/1.0 短连接）
+├─ tools/nestbolt/        随附 Nestbolt v0.5.0 套料二进制（MIT，含 LICENSE/THIRD_PARTY_NOTICES）
 ├─ sw_conn.py             SolidWorks COM 连接（makepy 类型化包装）
 ├─ sw_state.py            只读状态采集
 ├─ sw_measure.py          质量 / 尺寸测量
 ├─ sw_actions.py          白名单动作：影子备份、预检、执行、回读、回滚指引
 ├─ rule_engine.py         本地规则引擎（建议卡、报错速查）
-├─ drawing_check.py       交图体检（PDF / DXF 自动分派）
+├─ com_worker.py          STA COM 专用线程 + Future 队列（haunchen 借鉴）
+├─ drawing_check.py       交图体检（PDF/DXF 文本层 + ezdxf 几何层）
 ├─ selftest.py            一键诊断
 ├─ review.py              T4 复盘周表与命中率
 ├─ drills/                T3 题库 bank.json + drill_engine.py 批改与薄弱项
@@ -230,7 +240,7 @@ python tests\test_agent.py
         python pipeline\ai_bridge.py --text "要一个 120x80 的 L 型支架：底板 10 厚，4 个 φ11 孔离边 15，立板 120x70x10，一片 40x50x8 筋板，Q345B 热镀锌"
 
   流程：口语需求 → LLM 草拟设计单（必须过校验）→ 打印摘要 → **人工确认 y/N**（`--yes` 仅演示用）→ 跑流水线 → 摘要回传 LLM → 中文汇报。本机实测 `qwen3:8b` 闭环 111.9 s；云端点只需换 base_url / model / key。
-- 已知边界：尺寸位置自动摆放、倒角/圆角/形位公差/粗糙度/公差配合未自动标注；自动缩比例时标题栏「比例」不自动改写；装配体图不带零件尺寸（需人工补总体尺寸）；干涉只查静态重叠；下料未套料；LLM 只做「草拟设计单 + 读报告写人话」，设计单必须人确认，不直接碰 SolidWorks。
+- 已知边界：尺寸位置自动摆放、倒角/圆角/形位公差/粗糙度/公差配合未自动标注；自动缩比例时标题栏「比例」不自动改写；装配体图不带零件尺寸（需人工补总体尺寸）；干涉只查静态重叠；下料已接 Nestbolt 按板厚分组套料（1:1 套料 DXF + 利用率 + 重叠校验；不含共线切割/报价/余料优化）；LLM 只做「草拟设计单 + 读报告写人话」，设计单必须人确认，不直接碰 SolidWorks。
 
 ## 自建智能体（V2.1.0，2026-12-24）——AI 设计辅助人工作图
 

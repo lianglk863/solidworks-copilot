@@ -1,5 +1,17 @@
 # 变更记录
 
+## V2.3.0 — 2026-12-24
+
+按顺序把 4 项 MIT 开源能力搬进系统，均为真机/测试目录空跑验证：
+
+- **1. Nestbolt 补下料套料**：随附官方 `tools/nestbolt/bin/nestbolt.exe` v0.5.0（Windows x64，MIT，SHA256 `93cb0aed…50c`，连同 LICENSE/THIRD_PARTY_NOTICES）。新增 `pipeline/nesting.py`：按板厚分组、组合 DXF（`$INSUNITS=4`、`--layers OUTLINE,HOLES` 识别孔）、调 `nestbolt nest` 排样、回读 `report.json`/`layout.json`/`library.json` 建立 part_id→件号映射、输出每组 1:1 套料 DXF + 张数/利用率/重叠校验/逐件放置表（`nesting.json`/`nesting.md`）。`cutlist.build()` 默认接入并同步 `nesting_note`，`runner.py` 记录套料日志；缺二进制如实降级。
+- **2. ezdxf 补 DXF 检查**：`drawing_check.dxf_geometry_check()` 增加单位 `$INSUNITS`、轮廓封闭性、重复/零长线段、圆/弧、折弯线层、几何包围盒 1:1 比例核对，写入报告 `dxf_geometry` 段与 Markdown；修正 `cutlist._write_dxf` 未设 `$INSUNITS`（ezdxf 默认 6 英寸）导致 CAM 误判的真实缺陷，显式设 4(mm)。
+- **3. 早绑定/基准面定位（luckboy0214-tech/solidworks-mcp 借鉴）**：`sw_conn.py` 记忆命中的类型库主版本、新增 `_IFACE_CACHE` 接口构造器缓存 + `warmup()`/`binding_info()`/`is_early_bound()`；新增 `pipeline/planes.py`：中文/英文候选名直选 + RefPlane 索引 #1 front/#2 top/#3 right 兜底，覆盖零件基准面、装配配合面名与原点；`modeler.py` 改经 planes 选面，不再硬编码中文面名。
+- **4. STA COM Worker 线程（haunchen/solidworks-mcp 借鉴）**：新增 `com_worker.STAComWorker`（单例 `sw-com-worker` STA 线程 + `CoInitialize`/`CoUninitialize` + Future 队列 + 探活重连 + `submit`/`submit_async`/`call_with_sw`/`call_with_sw_async`）；`server.py` 默认启用并改 `threaded=True`，COM 收敛到 worker，缓存加 `_CACHE_LOCK` 防并发重复采集，`SW_NO_WORKER=1` 可退回直连。
+- 单测：新增 `test_nesting.py` 5 组（含真调用 Nestbolt）、`test_dxf_geometry.py` 4 组、`test_planes_binding.py` 5 组、`test_com_worker.py` 4 组；既有 11 组单测全部回归通过。
+- 真机：Nestbolt 按 6mm/8mm 分组 4/4 件全放、valid=true、overlap=0；`binding_info` typelib=31/早绑定/17 接口缓存，`resolve_planes` 正确；面板 `COM STA Worker: 启用（sw-com-worker）`，快照 /api/snapshot 3 ms 级、/api/selftest 10 项全过。
+- 备份：`D://deliverables//接收项目//2026-12-23//backup//20261224_开源四项接入前//`；探针见 `backup/probe_nest_20261224/`、`backup/probe_planes_20261224/`。
+
 ## V2.2.0 — 2026-12-24
 
 钣金 / 焊件两个选项卡接入系统（识别 + 建议卡 + 面板 + 智能体 + DFM），真机验证通过：

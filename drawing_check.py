@@ -10,6 +10,7 @@
 import argparse
 import io
 import json
+import math
 import os
 import re
 
@@ -161,6 +162,159 @@ def extract_dxf(dxf):
         return {"pages": ["\n".join(lines)], "error": None}
     except Exception as e:
         return {"pages": [], "error": "DXF 读取失败：%s" % e}
+
+
+def _dxf_entity_geometry(ents):
+    """统计 DXF 几何实体：闭合轮廓、开放线、重复段、零长段、圆/弧、专业层。"""
+    layers, types = {}, {}
+    contours = {"total": 0, "closed": 0, "open": 0, "open_refs": []}
+    circles = arcs = zero_len = dup_seg = 0
+    bend_layers, cut_layers = [], []
+    line_pts = []  # 归一化线段端点，用于查重与端点度数
+    geom_ents = []
+
+    def _note_layer(name):
+        layers[name] = layers.get(name, 0) + 1
+
+    for e in ents:
+        t = e.dxftype()
+        lay = e.dxf.get("layer", "0")
+        types[t] = types.get(t, 0) + 1
+        _note_layer(lay)
+        low = (lay or "").lower()
+        if any(k in low for k in ("bend", "折弯", "score")) and lay not in bend_layers:
+            bend_layers.append(lay)
+        if any(k in low for k in ("outline", "cut", "profile", "轮廓", "外轮廓", "holes", "孔")) and lay not in cut_layers:
+            cut_layers.append(lay)
+        if t in ("TEXT", "MTEXT", "ATTRIB", "INSERT", "DIMENSION", "LEADER", "MLEADER", "TOLERANCE"):
+            continue
+        geom_ents.append(e)
+        if t == "LWPOLYLINE":
+            contours["total"] += 1
+            if e.closed:
+                contours["closed"] += 1
+            else:
+                contours["open"] += 1
+                contours["open_refs"].append("%s:LWPOLYLINE" % lay)
+            pts = [(float(p[0]), float(p[1])) for p in e.get_points("xy")]
+            for a, b in zip(pts, pts[1:] + ([pts[0]] if e.closed else [])):
+                line_pts.append((a, b))
+        elif t == "POLYLINE":
+            contours["total"] += 1
+            if e.is_closed:
+                contours["closed"] += 1
+            else:
+                contours["open"] += 1
+                contours["open_refs"].append("%s:POLYLINE" % lay)
+            pts = [(float(v.dxf.location.x), float(v.dxf.location.y)) for v in e.vertices]
+            for a, b in zip(pts, pts[1:] + ([pts[0]] if e.is_closed else [])):
+                line_pts.append((a, b))
+        elif t == "LINE":
+            a = (float(e.dxf.start.x), float(e.dxf.start.y))
+            b = (float(e.dxf.end.x), float(e.dxf.end.y))
+            line_pts.append((a, b))
+            if math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-6:
+                zero_len += 1
+        elif t == "CIRCLE":
+            circles += 1
+            contours["total"] += 1
+            contours["closed"] += 1
+        elif t == "ARC":
+            arcs += 1
+        elif t in ("SPLINE", "ELLIPSE", "HATCH"):
+            contours["total"] += 1
+
+    # 线段查重（忽略方向，0.01 mm 容差）
+    seen = set()
+    for a, b in line_pts:
+        if math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-6:
+            continue
+        ka = (round(a[0], 2), round(a[1], 2))
+        kb = (round(b[0], 2), round(b[1], 2))
+        key = (ka, kb) if ka <= kb else (kb, ka)
+        if key in seen:
+            dup_seg += 1
+        seen.add(key)
+
+    return {
+        "layers": layers, "entity_types": types,
+        "contours": contours, "circles": circles, "arcs": arcs,
+        "zero_length": zero_len, "duplicate_segments": dup_seg,
+        "bend_layers": bend_layers, "cut_layers": cut_layers,
+        "geometry_entity_count": len(geom_ents),
+    }
+
+
+def dxf_geometry_check(src, truth=None):
+    """用 ezdxf 做 DXF 几何层只读体检：单位、封闭性、重复/零长线、折弯线层、1:1 比例。
+
+    与文本层尺寸比对（extract_dxf/check）互补；纯文字 DXF 无几何实体时判 manual，
+    不改变既有文本层体检结论。
+    """
+    if ezdxf is None:
+        return {"status": "manual", "error": "缺少 ezdxf"}
+    try:
+        doc = _dxf_doc(src)
+    except Exception as e:
+        return {"status": "manual", "error": "DXF 读取失败：%s" % e}
+    ents = list(doc.modelspace())
+    g = _dxf_entity_geometry(ents)
+    units_code = doc.header.get("$INSUNITS")
+    measurement = doc.header.get("$MEASUREMENT")
+    units = "mm" if units_code == 4 else ("unitless" if units_code in (None, 0) else "other")
+    issues = []
+
+    def add(level, code, msg):
+        issues.append({"level": level, "code": code, "msg": msg})
+
+    has_geom = g["geometry_entity_count"] > 0
+    if not has_geom:
+        add("info", "DXF-NOGEOM", "模型空间未检出几何轮廓（仅文本/标注），跳过几何检查")
+    else:
+        if units == "unitless":
+            add("warn", "DXF-UNIT", "$INSUNITS 未设为 4(mm)：部分 CAM 会误判单位，建议显式设毫米")
+        elif units == "other":
+            add("warn", "DXF-UNIT", "$INSUNITS=%s 非毫米：下料 DXF 应设为 4(mm)，否则 CAM 会误判尺寸" % units_code)
+        if g["contours"]["open"]:
+            add("fail", "DXF-OPEN", "存在 %d 条未闭合轮廓（%s），切割会断线" % (
+                g["contours"]["open"], "、".join(g["contours"]["open_refs"][:5])))
+        if g["zero_length"]:
+            add("warn", "DXF-ZERO", "存在 %d 条零长度线段，建议清理" % g["zero_length"])
+        if g["duplicate_segments"]:
+            add("warn", "DXF-DUP", "存在 %d 段重复/重叠线，激光切割可能二次过烧" % g["duplicate_segments"])
+        # 1:1 比例核对：仅对几何实体（排除文本/标注/图框注释）求包围盒 ↔ 模型真值 X/Y
+        try:
+            from ezdxf import bbox as _bbox
+            skip_types = {"TEXT", "MTEXT", "ATTRIB", "INSERT", "DIMENSION",
+                          "LEADER", "MLEADER", "TOLERANCE", "ATTDEF"}
+            geom_only = [e for e in ents if e.dxftype() not in skip_types
+                         and (e.dxf.get("layer") or "").upper() not in ("NOTE", "TITLE", "TITLEBLOCK", "FRAME", "图框", "标题栏")]
+            ext = _bbox.extents(geom_only) if geom_only else None
+            if ext is not None and ext.has_data:
+                w = round(float(ext.extmax.x - ext.extmin.x), 3)
+                h = round(float(ext.extmax.y - ext.extmin.y), 3)
+                g["bbox_mm"] = [round(float(ext.extmin.x), 3), round(float(ext.extmin.y), 3),
+                                round(float(ext.extmax.x), 3), round(float(ext.extmax.y), 3)]
+                g["size_mm"] = [w, h]
+                tbox = ((truth or {}).get("bbox") or {}).get("size_mm") or {}
+                tx, ty = tbox.get("x"), tbox.get("y")
+                if tx or ty:
+                    pairs = [(w, tx), (h, ty)] if (tx and ty) else ([(w, tx)] if tx else [(h, ty)])
+                    ratios = [abs(a / float(b) - 1.0) for a, b in pairs if b]
+                    if ratios:
+                        g["scale_max_dev"] = round(max(ratios), 4)
+                        if max(ratios) > 0.02:
+                            add("fail", "DXF-SCALE", "DXF 外形 %.3g×%.3g mm 与模型真值 %.3g×%.3g mm 不符（非 1:1 或单位错）" % (
+                                w, h, float(tx or 0), float(ty or 0)))
+        except Exception:
+            pass
+
+    has_fail = any(i["level"] == "fail" for i in issues)
+    has_warn = any(i["level"] == "warn" for i in issues)
+    status = "fail" if has_fail else ("warn" if has_warn else ("manual" if not has_geom else "pass"))
+    g.update({"status": status, "units_code": units_code, "units": units,
+              "measurement": measurement, "issues": issues})
+    return g
 
 
 def is_cn_titleblock(pages):
@@ -456,6 +610,26 @@ def render_md(report):
     ]
     if report.get("error"):
         lines += ["> 错误：%s" % report["error"], ""]
+    dg = report.get("dxf_geometry")
+    if dg:
+        st_cn2 = {"pass": "通过", "warn": "警示", "fail": "不通过", "manual": "需人工"}
+        lines += ["## DXF 几何体检（ezdxf）", "",
+                  "- 单位：$INSUNITS=%s（%s）；图层 %d 个；几何实体 %d 个；闭合轮廓 %d / 未闭合 %d；圆 %d、弧 %d" % (
+                      dg.get("units_code"), dg.get("units"), len(dg.get("layers") or {}),
+                      dg.get("geometry_entity_count", 0),
+                      (dg.get("contours") or {}).get("closed", 0),
+                      (dg.get("contours") or {}).get("open", 0),
+                      dg.get("circles", 0), dg.get("arcs", 0))]
+        if dg.get("size_mm"):
+            lines.append("- 几何包围盒：%.3g × %.3g mm%s" % (
+                dg["size_mm"][0], dg["size_mm"][1],
+                ("；与真值最大偏差 %.2f%%" % (100 * dg["scale_max_dev"])) if dg.get("scale_max_dev") is not None else ""))
+        if dg.get("bend_layers"):
+            lines.append("- 折弯线层：%s" % "、".join(dg["bend_layers"]))
+        if dg.get("issues"):
+            for iss in dg["issues"]:
+                lines.append("- [%s] %s：%s" % (st_cn2.get(iss["level"], iss["level"]), iss["code"], iss["msg"]))
+        lines.append("")
     if report["missing"] or report["mismatch"]:
         lines += ["## 标注问题（需先修）", ""]
         for m in report["missing"]:
@@ -480,10 +654,14 @@ def check(pdf, truth=None, tol=0.05):
         with open(truth, "r", encoding="utf-8") as f:
             truth = json.load(f)
     fmt = detect_format(pdf)
+    dxf_geom = None
     if fmt == "dxf":
         extracted = extract_dxf(pdf)
         pages = extracted["pages"]
         positions = None
+        dxf_geom = dxf_geometry_check(pdf, truth=truth)
+        if dxf_geom.get("error"):
+            extracted["error"] = (extracted.get("error") or "") + ("；" if extracted.get("error") else "") + dxf_geom["error"]
     elif fmt == "pdf" or fmt == "unknown":
         extracted = extract_pdf(pdf)
         pages = extracted["pages"]
@@ -498,6 +676,7 @@ def check(pdf, truth=None, tol=0.05):
             if not dxf_try["error"]:
                 extracted, fmt, positions = dxf_try, "dxf", None
                 pages = dxf_try["pages"]
+                dxf_geom = dxf_geometry_check(pdf, truth=truth)
     else:
         extracted = {"pages": [], "error": "无法识别图纸格式（仅支持 PDF / DXF）"}
         pages = []
@@ -511,9 +690,11 @@ def check(pdf, truth=None, tol=0.05):
     for r in checklist:
         cnt[r["status"]] += 1
     # 总体结论：有不通过→不通过；有警示或标注问题→警示；仅人工项且标注全对→通过
-    if cnt["fail"] or missing or mismatch:
-        overall = "fail" if cnt["fail"] else "warn"
-    elif cnt["warn"]:
+    geom_fail = bool(dxf_geom and dxf_geom.get("status") == "fail")
+    geom_warn = bool(dxf_geom and dxf_geom.get("status") == "warn")
+    if cnt["fail"] or missing or mismatch or geom_fail:
+        overall = "fail" if (cnt["fail"] or geom_fail) else "warn"
+    elif cnt["warn"] or geom_warn:
         overall = "warn"
     else:
         overall = "pass"
@@ -526,6 +707,7 @@ def check(pdf, truth=None, tol=0.05):
         "missing": missing,
         "mismatch": mismatch,
         "checklist": checklist,
+        "dxf_geometry": dxf_geom,
         "tolerance_mm": tol,
         "error": extracted["error"],
     }

@@ -15,15 +15,16 @@ import sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
 from sw_conn import typed
 import materials as materials_mod
+import planes
 
 TPL_DIR = r"C:\ProgramData\SOLIDWORKS\SOLIDWORKS 2023\templates"
 PART_TPL = os.path.join(TPL_DIR, "gb_part.prtdot")
 ASM_TPL = os.path.join(TPL_DIR, "gb_assembly.asmdot")
 
-# 平面名取自本机中文版 SW2023 的基准面名
-PLANE_TOP = "上视基准面"    # 草图 (x,y) -> 世界 (X, Z=-y)；拉伸沿 +Y
-PLANE_FRONT = "前视基准面"  # 草图 (x,y) -> 世界 (X, Y)；拉伸沿 +Z
-PLANE_RIGHT = "右视基准面"  # 草图 (x,y) -> 世界 (Z=-x, Y)；拉伸沿 +X
+# 默认逻辑键/中文名；实际选择经 planes 模块做中英文候选 + RefPlane 索引兜底
+PLANE_TOP = "top"      # 上视基准面 / Top Plane：草图 (x,y) -> 世界 (X, Z=-y)；拉伸沿 +Y
+PLANE_FRONT = "front"  # 前视基准面 / Front Plane：草图 (x,y) -> 世界 (X, Y)；拉伸沿 +Z
+PLANE_RIGHT = "right"  # 右视基准面 / Right Plane：草图 (x,y) -> 世界 (Z=-x, Y)；拉伸沿 +X
 
 
 def _ext(d):
@@ -188,7 +189,7 @@ class Modeler:
         raise RuntimeError("新建零件文档失败（NewDocument 连续返回 None）：%s" % PART_TPL)
 
     def _select_plane(self, d, name):
-        ok = _ext(d).SelectByID2(name, "PLANE", 0, 0, 0, False, 0, None, 0)
+        ok, real = planes.select_plane(_ext(d), d, name)
         if not ok:
             raise RuntimeError("选不中基准面：%s" % name)
         return ok
@@ -465,8 +466,8 @@ class Modeler:
 
         # ---------- 配合 ----------
         def select_plane(plane, comp, append):
-            nm = "%s@%s@%s" % (plane, comp, title)
-            return bool(ext.SelectByID2(nm, "PLANE", 0, 0, 0, append, 0, None, 0))
+            ok, _real = planes.select_component_plane(ext, plane, comp, title, append)
+            return ok
 
         def origin_mm(tag):
             return [round(v * 1000.0, 2) for v in _origin(comps[tag])]

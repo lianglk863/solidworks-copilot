@@ -10,6 +10,8 @@ import os
 
 import ezdxf
 
+import nesting
+
 
 def _plate_items(spec):
     """从设计单拆出全部下料件（含数量、轮廓、孔、厚度、材质）。"""
@@ -54,6 +56,7 @@ def _plate_items(spec):
 
 def _write_dxf(item, spec, path):
     doc = ezdxf.new("R2010")
+    doc.header["$INSUNITS"] = 4  # 毫米：ezdxf 默认 6(英寸)，下料 DXF 必须显式设 mm
     doc.layers.add("OUTLINE", color=7)
     doc.layers.add("HOLES", color=1)
     doc.layers.add("NOTE", color=3)
@@ -69,8 +72,8 @@ def _write_dxf(item, spec, path):
     return path
 
 
-def build(spec, out_dir, board_mm=(1000, 2000)):
-    """生成下料 DXF + 切割清单；返回清单 dict（含校验）。"""
+def build(spec, out_dir, board_mm=(1000, 2000), do_nest=True, nest_seconds=6):
+    """生成下料 DXF + 切割清单；可选调用 Nestbolt 做真实 2D 套料；返回清单 dict（含校验）。"""
     items = _plate_items(spec)
     dens = spec["density_kg_m3"] / 1e9  # kg per mm3
     total_kg = 0.0
@@ -100,13 +103,22 @@ def build(spec, out_dir, board_mm=(1000, 2000)):
     board_area = board_mm[0] * board_mm[1]
     sheets_area = int(math.ceil(total_area / board_area)) if total_area else 0
     util = round(100.0 * total_area / (sheets_area * board_area), 1) if sheets_area else 0.0
-    return {
+    cl = {
         "material": spec["material"], "density_kg_m3": spec["density_kg_m3"],
         "items": items, "total_kg": round(total_kg, 4),
         "total_area_mm2": round(total_area, 1),
         "board_mm": list(board_mm), "sheets_by_area": sheets_area, "area_utilization_pct": util,
         "nesting_note": "未做自动套料；张数按展开面积/单张板面积估算，实际需套料软件排样。",
     }
+    if do_nest:
+        try:
+            nest = nesting.nest_cutlist(cl, out_dir, board_mm=board_mm, seconds=nest_seconds)
+            cl["nesting"] = nest
+            cl["nesting_note"] = nest["nesting_note"]
+        except Exception as e:
+            cl["nesting"] = {"ok": False, "error": "套料执行异常：%s" % e}
+            cl["nesting_note"] = "套料执行异常：%s" % e
+    return cl
 
 
 def render_md(cl):
@@ -122,6 +134,9 @@ def render_md(cl):
     lines.append("- 展开面积合计：%.1f mm²；按 %d×%d 板估算 %d 张，面积利用率约 %.1f%%" % (
         cl["total_area_mm2"], cl["board_mm"][0], cl["board_mm"][1], cl["sheets_by_area"], cl["area_utilization_pct"]))
     lines.append("- %s" % cl["nesting_note"])
+    if cl.get("nesting"):
+        lines.append("")
+        lines.append(nesting.render_md(cl["nesting"]).rstrip())
     return "\n".join(lines)
 
 

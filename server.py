@@ -10,6 +10,7 @@ import datetime
 import json
 import os
 import sys
+import threading
 import time
 
 from flask import Flask, jsonify, request, send_from_directory
@@ -20,6 +21,7 @@ class _CloseConnHandler(WSGIRequestHandler):
     """强制 HTTP/1.0：每个响应后关闭连接，避免单线程模式下 keep-alive 连接堆积饿死新请求。"""
     protocol_version = "HTTP/1.0"
 
+import com_worker
 import delivery_gates
 import dfm
 import drawing_check
@@ -57,9 +59,33 @@ _sw_error = None
 _sw_last_try = 0.0
 _RETRY_INTERVAL = 2.0  # 连接失败后 2 秒内不重复尝试，之后自动重连
 
+# V2.3：haunchen/solidworks-mcp 的 STA COM Worker 线程。
+# 真机默认开启：所有 COM 调用收敛到单一 STA 线程，HTTP 线程只投递可调用对象并等 Future；
+# SW_NO_WORKER=1 可退回旧的单线程直连模式（便于对照排障）。
+USE_WORKER = (not MOCK) and (os.name == "nt") and os.environ.get("SW_NO_WORKER") != "1"
+_worker = com_worker.STAComWorker.get_instance()
+
+
+def _ensure_worker():
+    """懒启动 STA Worker（导入本模块做单测时不拉线程）。"""
+    if USE_WORKER and not _worker.status()["running"]:
+        _worker.start(connect_fn=lambda: connect(mock=False))
+    return _worker
+
+
+def _com_call(func, *args, timeout=com_worker.COM_TIMEOUT, **kwargs):
+    """统一 COM 调用入口：worker 模式投递 STA 线程，否则旧直连模式。"""
+    if USE_WORKER:
+        return _ensure_worker().call_with_sw(func, *args, timeout=timeout, **kwargs)
+    sw = get_sw()
+    if sw is None:
+        raise RuntimeError(_sw_error or "未连接 SolidWorks")
+    return func(sw, *args, **kwargs)
+
 # 多个面板实例（TaskPane IE + 浏览器）每 2 秒轮询同一状态，短时缓存合并重复 COM 采集，
 # 避免单线程模式下 COM 采集成为瓶颈、连接队列被打满导致新请求超时。
 _STATE_CACHE = {"t": 0.0, "state": None, "err": None, "dur": 0.0}
+_CACHE_LOCK = threading.Lock()  # threaded=True 下保护缓存读-采集-写，避免并发重复采集
 _STATE_TTL = 2.0  # 秒：单次采集约 1.5~1.9 s，配合面板 2 s 轮询接近随动；动作后立即失效
 _STATE_TTL_MIN = 2.0
 _STATE_TTL_MAX = 5.0
@@ -220,20 +246,30 @@ def _state_safe(use_cache=True):
         state = collect_state(None, mock=True)
         track_doc_state(state)
         return state, None
-    now = time.time()
-    if use_cache and (now - _STATE_CACHE["t"]) < _state_ttl():
-        return _STATE_CACHE["state"], _STATE_CACHE["err"]
-    t0 = now
-    sw = get_sw()
-    if sw is None:
-        state, err = None, _sw_error or "未连接 SolidWorks"
-    else:
-        state, err = _collect_with_retry(sw)
-    done = time.time()
-    # t 记「采集完成时刻」：下一轮按距本次返回过了多久判断能否复用缓存
-    _STATE_CACHE.update({"t": done, "state": state, "err": err, "dur": done - t0})
-    track_doc_state(state)  # 文档变了立刻清缓存（_STATE_CACHE["t"]=0），下一轮重新采集
-    return state, err
+    with _CACHE_LOCK:
+        now = time.time()
+        if use_cache and (now - _STATE_CACHE["t"]) < _state_ttl():
+            return _STATE_CACHE["state"], _STATE_CACHE["err"]
+        t0 = now
+        if USE_WORKER:
+            try:
+                state = _com_call(lambda sw: collect_state(sw, mock=False))
+                err = None
+            except Exception as e:
+                state, err = None, str(e)
+                if _worker.status().get("error"):
+                    err = "%s（%s）" % (err, _worker.status()["error"])
+        else:
+            sw = get_sw()
+            if sw is None:
+                state, err = None, _sw_error or "未连接 SolidWorks"
+            else:
+                state, err = _collect_with_retry(sw)
+        done = time.time()
+        # t 记「采集完成时刻」：下一轮按距本次返回过了多久判断能否复用缓存
+        _STATE_CACHE.update({"t": done, "state": state, "err": err, "dur": done - t0})
+        track_doc_state(state)  # 文档变了立刻清缓存（_STATE_CACHE["t"]=0），下一轮重新采集
+        return state, err
 
 
 @app.get("/")
@@ -289,8 +325,12 @@ def api_error_quick():
 @app.get("/api/selftest")
 def api_selftest():
     """一键诊断：逐项报告 COM 只读调用与本地依赖可用性，指出失败项。只读。"""
-    sw = None if MOCK else get_sw()
-    return jsonify(selftest.run_selftest(sw=sw, mock=MOCK, connect_fn=lambda: connect(mock=False)))
+    if MOCK:
+        return jsonify(selftest.run_selftest(sw=None, mock=True, connect_fn=None))
+    try:
+        return jsonify(_com_call(lambda sw: selftest.run_selftest(sw=sw, mock=False, connect_fn=None)))
+    except Exception as e:
+        return jsonify({"error": "自检执行失败：%s" % e, "worker": _worker.status()})
 
 
 @app.post("/api/apply")
@@ -309,13 +349,13 @@ def api_apply():
     if MOCK:
         res = apply_action(None, action, mock=True)
     else:
-        sw = get_sw()
-        if sw is None:
-            res = {"ok": False, "msg": _sw_error or "未连接 SolidWorks"}
-        else:
-            res = apply_action(sw, action, mock=False)
+        try:
+            res = _com_call(lambda sw: apply_action(sw, action, mock=False))
+        except Exception as e:
+            res = {"ok": False, "msg": str(e)}
 
-    _STATE_CACHE["t"] = 0.0  # 白名单动作后立刻失效状态缓存，保证面板下一次轮询拿到新状态
+    with _CACHE_LOCK:
+        _STATE_CACHE["t"] = 0.0  # 白名单动作后立刻失效状态缓存，保证面板下一次轮询拿到新状态
     audit({"action": action, "result": res})
     return jsonify(res)
 
@@ -367,13 +407,11 @@ def api_drawing_check():
     # 真值来源：请求显式提供 > 真机自动测量 > 无（只做格式检查）
     truth_source = "请求提供"
     if truth is None and not MOCK:
-        sw = get_sw()
-        if sw is not None:
-            try:
-                truth = measure(sw)
-                truth_source = "SolidWorks 当前活动文档"
-            except Exception as e:
-                truth_source = "测量失败：%s" % e
+        try:
+            truth = _com_call(lambda sw: measure(sw))
+            truth_source = "SolidWorks 当前活动文档"
+        except Exception as e:
+            truth_source = "测量失败：%s" % e
     if truth is None:
         truth_source = "无模型真值（仅格式检查）"
 
@@ -498,6 +536,11 @@ if __name__ == "__main__":
     print(" 面板地址: http://127.0.0.1:%d" % PORT)
     print(" 说明: 打开 SolidWorks 并新建/打开一个文档，再刷新面板")
     print("=" * 56)
-    # COM 是 STA：必须单线程串行处理请求（Flask 3 默认 threaded=True 会并发调 COM）
-    app.run(host="127.0.0.1", port=PORT, debug=False, threaded=False,
+    # STA Worker 模式下所有 COM 收敛到单一 STA 线程，HTTP 可并发：
+    # 静态页/缓存命中立即返回，COM 调用在 worker 串行排队，互不饿死。
+    # 旧直连模式（SW_NO_WORKER=1 / MOCK）仍单线程串行，保证 COM 只在主线程。
+    if USE_WORKER:
+        st = _ensure_worker().status()
+        print(" COM STA Worker: %s（线程 %s）" % ("启用" if st["running"] else "启动中", st["thread"]), flush=True)
+    app.run(host="127.0.0.1", port=PORT, debug=False, threaded=USE_WORKER,
             use_reloader=False, request_handler=_CloseConnHandler)
