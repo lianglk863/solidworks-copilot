@@ -197,16 +197,27 @@ def _close_created(sw, out_dir):
         docs = list(sw.GetDocuments() or [])
     except Exception:
         return 0
+    cand = []
     for x in docs:
         try:
             dd = win32com.client.Dispatch(x)
-            pn = os.path.abspath(dd.GetPathName or "").lower()
-            if pn and pn.startswith(base):
-                title = dd.GetTitle
-                sw.CloseDoc(title)
-                n += 1
+            pn = dd.GetPathName or ""
+            if not pn:
+                continue
+            if os.path.abspath(pn).lower().startswith(base):
+                cand.append((3 if dd.GetType == 3 else (2 if dd.GetType == 2 else 1),
+                             os.path.basename(pn), dd.GetTitle))
         except Exception:
             pass
+    # 先关工程图、再装配、最后零件（图纸引用零件，反了关不掉）
+    for tp, fname, title in sorted(cand, key=lambda c: -c[0]):
+        for nm in (fname, title):
+            try:
+                sw.CloseDoc(nm)
+            except Exception:
+                pass
+            time.sleep(0.2)
+        n += 1
     return n
 
 
