@@ -1,0 +1,1011 @@
+# -*- coding: utf-8 -*-
+"""SolidWorks Copilot 自建智能体（V2.1）：会答、会带、会干。
+
+定位：AI 设计辅助人工作图。
+- 你有问题直接问：当前状态、某个操作怎么点、报错怎么修、参数是否合理；
+- 需要指导：给出口语化、带具体数值的分步手动操作方案（在 SolidWorks 里自己画）；
+- 需要自动化：把需求解析成设计单 -> 列出清单等你确认 -> 确认后跑流水线出零件/装配/工程图/下料；
+- 未经确认绝不建模（硬门禁 confirmed=True 才执行）。
+
+两种大脑接入方式（工具集与对话内核都在本文件）：
+1) 自建智能体 MCP 服务 pipeline/agent_mcp.py：WorkBuddy/Claude 等直接调这里的工具，
+   用户在工作台里问，智能体用工具查状态、给指导、跑流水线；不需要额外 API key。
+2) 任意 OpenAI 兼容 /chat/completions 端点（带 function calling）：
+   设置 SW_AI_BASE_URL / SW_AI_MODEL / SW_AI_API_KEY 后本文件自带工具调用循环。
+3) 没有任何 LLM 时：--offline / 默认走规则路由（关键词 + 需求解析），
+   常见问答、手动指导、需求解析、确认后自动跑流水线都能用。
+
+用法：
+    python pipeline/agent.py --ask "我现在的草图什么状态"
+    python pipeline/agent.py --ask "拉伸凸台怎么手动做"
+    python pipeline/agent.py --ask "要一个120x80的L型支架：底板10厚，四个直径11的孔离边15，立板120x70x10，一片40x50x8筋板，材料Q345B，热镀锌"
+    python pipeline/agent.py -i            # 交互对话（回复「确认」即自动建模，回复「手动做」给手动步骤）
+"""
+import argparse
+import contextlib
+import datetime
+import io
+import json
+import os
+import re
+import sys
+import time
+import traceback
+import urllib.error
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+for _p in (ROOT, HERE):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import spec as spec_mod  # noqa: E402
+
+DEFAULT_OUT_ROOT = r"D:\deliverables\接收项目\2026-12-23\pipeline_out"
+AGENT_SPEC_PATH = os.path.join(HERE, "specs", "agent_last_spec.json")
+LOG_DIR = os.path.join(ROOT, "logs")
+MCP_LOG = os.path.join(LOG_DIR, "agent_mcp.log")
+
+
+# ======================================================================
+# 一、手动操作指导库（SolidWorks 2023 中文界面；步骤按实际界面写）
+# ======================================================================
+
+GUIDE_LIBRARY = [
+    {"id": "new_part", "title": "新建零件并确认单位",
+     "keywords": ["新建零件", "新建", "单位", "模板", "开始画", "第一个零件", "mmgs"],
+     "steps": ["文件 → 新建 → 选「gb_part」零件模板（没有就点「高级」选零件模板）→ 确定。",
+               "右下角状态栏看单位：MMGS（毫米-克-秒）。不是就点它改成 MMGS。",
+               "第一张草图尽量画在「上视基准面」并贴着坐标原点，主视图方向才和工程图一致。"]},
+    {"id": "sketch", "title": "画草图：矩形、圆、中心线、智能尺寸",
+     "keywords": ["草图", "画矩形", "矩形", "画圆", "圆", "中心线", "智能尺寸", "标注", "几何关系", "完全定义", "欠定义"],
+     "steps": ["左侧特征树点选基准面（如上视基准面）→ 点「草图绘制」。",
+               "画矩形：草图工具栏「中心矩形」或「边角矩形」，从原点拉出；对称件先画一条过原点的中心线，再用「镜像实体」。",
+               "加几何关系：按住 Ctrl 选两条线/圆心和原点 → 左侧「添加几何关系」里点 重合/对称/相等/垂直。",
+               "标尺寸：点「智能尺寸」，点直线或两点再点空白处放尺寸，改数回车；数字变黑才是完全定义。",
+               "退出草图：点右上角「退出草图」图标，或直接切「特征」选项卡建下一个特征。"]},
+    {"id": "extrude", "title": "拉伸凸台 / 基体（把草图变实体）",
+     "keywords": ["拉伸", "凸台", "基体", "实体", "高度", "厚度", "拉伸高度", "拉伸方向"],
+     "steps": ["点草图工具栏「特征」→「拉伸凸台/基体」。",
+               "方向：注意预览箭头朝哪边，点箭头可反向。",
+               "终止条件选「给定深度」，深度直接输数字（单位 mm），确认勾选「合并结果」。",
+               "点绿色对勾。特征树会多出「凸台-拉伸1」，右键可改名（如「底板-拉伸」）。"]},
+    {"id": "hole_wizard", "title": "打孔：异型孔向导（GB 通孔 / 螺纹孔）还是拉伸切除",
+     "keywords": ["孔", "打孔", "异型孔", "孔向导", "通孔", "螺纹孔", "沉头", "钻孔", "直径", "切除"],
+     "steps": ["推荐「特征」→「异型孔向导」：类型选「孔」或「直孔」，标准选 GB，规格选对应孔径，终止条件选「完全贯穿」。",
+               "「位置」标签页：在面上点孔心位置，用「智能尺寸」标孔心到两条基准边的距离（如离板边 15、孔距 90/50）。",
+               "非标安装孔也可用：在基准面画草图圆（直径 φ11），「拉伸切除」→ 终止条件「完全贯穿」。",
+               "孔距≥1.5d、边距≥1.2d；M6/M8/M10 底孔与通孔速查见 gb_hole_lookup 工具。"]},
+    {"id": "material", "title": "写材质、看质量和标题栏数值",
+     "keywords": ["材质", "材料", "质量", "密度", "kg", "重量", "标题栏", "gb_steel", "q235", "q345", "不锈钢", "45钢"],
+     "steps": ["左侧特征树右键「材质 <未指定>」→「编辑材料」。",
+               "本工具随附了 gb_steel 自定义材料库（Q235B/Q235/Q345B/45/304）；没有的话先让智能体 install_material_lib 或手动把 pipeline/materials/gb_steel.sldmat 复制到 C:\\ProgramData\\SOLIDWORKS\\SOLIDWORKS 2023\\自定义材料\\。",
+               "在「自定义材料 → gb_steel」里选牌号 → 点「应用」→「关闭」。",
+               "质量不用手填：树里右键「材质」→「质量属性」可看质量，工程图标题栏会自动带出材质和按密度算好的质量。",
+               "质量参考：Q235B 密度 7850 kg/m³，Q345B 同为 7850，304 为 7930。"]},
+    {"id": "assembly_insert", "title": "新建装配体并插入零件",
+     "keywords": ["装配", "装配体", "插入零件", "固定", "第一个零件", "导入零件"],
+     "steps": ["文件 → 新建 → 选「gb_assembly」装配体模板 → 确定。",
+               "「装配体」工具栏 →「插入零部件」→ 浏览选底板 → 在绘图区点一下放下；第一个零件默认固定（坐标前有 (f)）。",
+               "再插入立板、筋板，每个件放下时点空白处即可，位置不对后面用配合拖回去。",
+               "重要：被插入的零件文件要先存在（另存过盘），不要从没保存的窗口拖。"]},
+    {"id": "mates", "title": "加配合：重合、距离、同心",
+     "keywords": ["配合", "重合", "同心", "距离配合", "约束", "拖动", "自由度", "定位", "装不上"],
+     "steps": ["工具栏「配合」→ 点选两个面（或两条边）：",
+               "- 立板下表面 ↔ 底板上表面：选「距离」，输底板厚度（或选「重合」直接贴上）。",
+               "- 立板侧面 ↔ 底板侧面：选「重合」做左右居中。",
+               "- 立板端面 ↔ 底板端面：选「距离」，输位置尺寸。",
+               "顺序按 重合/同心 → 距离/角度 来，同一约束不要重复加；装完按住左键拖一下零件，能拖说明还有自由度，不能拖说明全约束。",
+               "筋板同理：底面贴底板上表面、侧面贴立板侧面，用两个距离配合定位置。"]},
+    {"id": "interference", "title": "装配干涉检查",
+     "keywords": ["干涉", "干涉检查", "碰撞", "干涉检测", "重叠"],
+     "steps": ["装配体里点「评估」选项卡 →「干涉检查」。",
+               "左侧可勾选「视重合为干涉」与否（贴合面一般不算干涉，取消勾选）、「忽略隐藏实体」。",
+               "点「计算」→ 列表里逐条看干涉体积与涉及零件；有则改配合距离或零件尺寸，再点「计算」复查。",
+               "本工具自动化建模时就是用与这个命令相同的干涉检测接口，实测 0 处。"]},
+    {"id": "drawing_new", "title": "从零件/装配体新建工程图（三视图）",
+     "keywords": ["工程图", "三视图", "出图", "图纸", "新建工程图", "投影", "视角", "a3", "图框"],
+     "steps": ["先把零件/装配体文件保存并保持打开；文件 →「从零件制作工程图」（装配体则「从装配体制作工程图」）。",
+               "选 A3 图框模板（gb_a3 等）→ 确定，右侧出现视图调色板。",
+               "把「前视」「上视」「右视」拖进图纸，或点「模型视图」一次选多个方向；国内默认第一角投影（模板已设好），投影要选第三角时在图纸属性里改。",
+               "视图不够用再加「投影视图」「剖视图」「局部视图」；拖动视图时按住虚线框对齐。",
+               "若视图太大放不下：选中视图 → 左侧「比例」改 1:2 或 1:5。"]},
+    {"id": "drawing_dims", "title": "工程图自动带尺寸（模型项目）与手工补标",
+     "keywords": ["模型项目", "带尺寸", "尺寸", "标尺寸", "自动标注", "驱动尺寸", "为工程图标注", "标注尺寸", "工程图尺寸"],
+     "steps": ["最省事：建模草图里标的驱动尺寸默认就能带出来；没带出来的，在草图编辑时右键那个尺寸 → 勾选「为工程图标注」。",
+               "工程图里点「注解」选项卡 →「模型项目」→ 点选要带尺寸的视图（或整张图纸）→ 勾选「全部」或按类型选 → 确定，尺寸自动落到视图上。",
+               "手工补标：注解 →「智能尺寸」，按与建模同一基准标（外形长宽、孔径 φ、孔心距），不要重复标、不要封闭尺寸链。",
+               "摆放：拖尺寸文字到视图外侧空白处，避免压住图线；尺寸数字不能手动改值。"]},
+    {"id": "title_block", "title": "标题栏：材质、质量、比例、名称",
+     "keywords": ["标题栏", "比例", "图名", "图号", "改名", "重量栏", "填标题栏"],
+     "steps": ["标题栏里材质/质量是「链接到模型属性」的：零件属性里填好材质和名称，标题栏自动更新（质量由 SolidWorks 按材质密度算）。",
+               "手动改：右键标题栏文字 →「在窗口中编辑文字」或双击文字修改；名称、图号、日期手填。",
+               "比例：右键视图 →「属性」里看比例；大改过比例的图纸，标题栏「比例」要手动改成一致。",
+               "材质写对了质量栏才有意义：树里材质未指定时 SW 默认按普通碳钢估算，不能用来下料。"]},
+    {"id": "export", "title": "导出 PDF / DXF",
+     "keywords": ["导出", "pdf", "dxf", "另存为", "存pdf", "发图", "打印"],
+     "steps": ["PDF：文件 →「另存为」→ 保存类型选 PDF (*.pdf) → 选项里可勾「黑白」「按图纸比例」→ 保存。",
+               "DXF：先选中要导出的视图/图纸，文件 →「另存为」→ 保存类型选 DXF (*.dxf) → 在「导出选项」里选导出图纸或所选实体 → 保存。",
+               "下料用的板件轮廓 DXF 一般导出单件视图、按 1:1 输出，不要带图框标题栏。"]},
+]
+
+RULE_GUIDE_HINTS = {
+    "S-00": "先确认模板和单位 MMGS，再开始画。",
+    "S-01": "第一张草图放上视基准面并贴原点。",
+    "S-02": "对称件先画中心线，用镜像，不要两边各画一遍。",
+    "S-03": "定位靠几何关系（重合/对称/垂直），别急着堆尺寸。",
+    "S-04": "退出草图前必须完全定义（数字变黑）。",
+    "S-05": "草图不许有交叉线、多余线段，否则拉伸失败。",
+    "S-06": "构造线只作定位，不参与轮廓。",
+    "F-01": "建模顺序：大形 → 孔槽 → 圆角 → 倒角 → 阵列。",
+    "F-02": "拉伸先看方向箭头，深度单位是 mm。",
+    "F-04": "圆角放最后做。",
+    "H-01": "标准孔用异型孔向导，别用拉伸切除代替。",
+    "H-03": "螺纹用装饰螺纹线表示，不画实体螺纹。",
+    "H-04": "孔距 ≥1.5d，边距 ≥1.2d，盲孔留底。",
+    "A-01": "装配第一个零件固定并与原点对齐。",
+    "A-02": "配合顺序：重合 → 同心 → 距离/角度。",
+    "A-04": "拖一拖看剩余自由度，再做干涉检查。",
+    "D-01": "主视图选反映形状最多、符合工作位置的方向。",
+    "D-03": "尺寸基准统一，封闭尺寸链留一个开口。",
+    "D-05": "粗糙度、材料牌号、标准写全。",
+}
+
+
+# ======================================================================
+# 二、口语需求 → 设计单（确定性解析，不依赖 LLM；缺什么就问什么，不编数）
+# ======================================================================
+
+_CN_NUM = {"零": 0, "一": 1, "两": 2, "二": 2, "三": 3, "四": 4, "单": 1, "双": 2}
+_MAT_ALIASES = [("Q235B", "Q235B"), ("Q345B", "Q345B"), ("Q235", "Q235"), ("Q345", "Q345"),
+                ("45钢", "45"), ("45#", "45"), ("45号钢", "45"), ("304不锈钢", "304"), ("304", "304"),
+                ("316L", "316L"), ("316", "316")]
+_NUM = r"(\d+(?:\.\d+)?)"
+
+
+def _cn_int(tok):
+    tok = (tok or "").strip()
+    if tok.isdigit():
+        return int(tok)
+    return _CN_NUM.get(tok)
+
+
+def _norm_txt(t):
+    return (t or "").replace("，", ",").replace("；", ";").replace("：", ":").replace("（", "(") \
+        .replace("）", ")").replace("×", "x").replace("X", "x").replace("＊", "x").replace("*", "x")
+
+
+def parse_requirement(text):
+    """把一句口语需求解析成设计单；缺关键尺寸就列问题，不瞎填。返回 dict。"""
+    t = _norm_txt(text)
+    tl = t.lower()
+    raw = {"name": "bracket", "title": "", "material": None, "surface": "",
+           "base": {"L": None, "W": None, "T": None, "holes": {"n": 0, "d": 0, "edge": 0}},
+           "upright": {"W": None, "H": None, "T": None},
+           "gusset": {"B": 0, "H": 0, "T": 0, "n": 0}, "notes": None}
+    missing, notes_added = [], []
+
+    # 材料
+    mat_raw = None
+    for pat, canon in _MAT_ALIASES:
+        m = re.search(pat, text, flags=re.I)
+        if m:
+            mat_raw, raw_mat = canon, m.group(0)
+            break
+    if mat_raw:
+        raw["material"] = mat_raw
+    else:
+        raw["material"] = "Q235B"
+        notes_added.append("材料没提，按 Q235B 算（要换直接说）")
+
+    # 表面处理
+    surf_pool = ["热镀锌", "镀锌", "喷塑", "喷漆", "发黑", "阳极氧化", "本色", "不处理", "不镀锌"]
+    for s in surf_pool:
+        if s in t:
+            if s in ("不处理", "本色", "不镀锌"):
+                raw["surface"] = ""
+            else:
+                raw["surface"] = s
+            break
+
+    # 底板 L x W
+    m = re.search(r"底板[^,;。]{0,14}?" + _NUM + r"\s*x\s*" + _NUM, t)
+    if not m:
+        m = re.search(_NUM + r"\s*x\s*" + _NUM + r"\s*(?:mm|毫米)?\s*(?:的)?\s*(?:L型|L形|T型|立式|卧式|安装|板式)*\s*(?:支架|支座|托架)", t, flags=re.I)
+    if m:
+        raw["base"]["L"], raw["base"]["W"] = float(m.group(1)), float(m.group(2))
+
+    # 底板厚度 T
+    m = re.search(r"底板[^,;。]{0,16}?(?:厚|厚度)\s*" + _NUM, t) or \
+        re.search(r"底板[^,;。]{0,16}?" + _NUM + r"\s*(?:mm|毫米)?\s*厚", t) or \
+        re.search(r"底板[^,;。]{0,16}?" + _NUM + r"\s*(?:mm|毫米)?\s*$", t)
+    if m:
+        raw["base"]["T"] = float(m.group(1))
+
+    # 孔
+    m = re.search(r"([一两二三四0-9])\s*个[^,;。]{0,14}?(?:孔)", t) or re.search(r"([一两二三四0-9])\s*个?\s*(?:安装孔|通孔|螺栓孔|孔)", t)
+    if m and ("孔" in t):
+        raw["base"]["holes"]["n"] = _cn_int(m.group(1)) or 0
+    if raw["base"]["holes"]["n"]:
+        m = re.search(r"(?:直径|孔径|φ|Φ|Ø|Ø|D\s*=?)\s*" + _NUM, t, flags=re.I)
+        if m:
+            raw["base"]["holes"]["d"] = float(m.group(1))
+        m = re.search(r"(?:离|距|距离)[^,;。]{0,6}?边[^,;。]{0,4}?" + _NUM, t) or re.search(r"边距\s*" + _NUM, t)
+        if m:
+            raw["base"]["holes"]["edge"] = float(m.group(1))
+
+    # 立板
+    m = re.search(r"立板[^,;。]{0,20}?" + _NUM + r"\s*x\s*" + _NUM + r"\s*x\s*" + _NUM, t)
+    if m:
+        raw["upright"]["W"], raw["upright"]["H"], raw["upright"]["T"] = map(float, m.groups())
+    else:
+        m = re.search(r"立板[^,;。]{0,10}?" + _NUM + r"\s*x\s*" + _NUM + r"[^,;。]{0,10}?(?:厚|厚度)\s*" + _NUM, t)
+        if not m:
+            m = re.search(r"立板[^,;。]{0,10}?" + _NUM + r"\s*x\s*" + _NUM + r"[^,;。]{0,10}?" + _NUM + r"\s*(?:mm|毫米)?\s*厚", t)
+        if m:
+            raw["upright"]["W"], raw["upright"]["H"], raw["upright"]["T"] = map(float, m.groups())
+
+    # 筋板
+    m = re.search(r"([一两二0-9])\s*片[^,;。]{0,8}?" + _NUM + r"\s*x\s*" + _NUM + r"\s*x\s*" + _NUM + r"[^,;。]{0,8}?筋板", t)
+    if m:
+        raw["gusset"]["n"] = _cn_int(m.group(1)) or 0
+        raw["gusset"]["B"], raw["gusset"]["H"], raw["gusset"]["T"] = map(float, m.groups()[1:])
+    else:
+        m = re.search(r"筋板[^,;。]{0,8}?" + _NUM + r"\s*x\s*" + _NUM + r"\s*x\s*" + _NUM, t)
+        if m:
+            mc = re.search(r"([一两二0-9])\s*片", t)
+            raw["gusset"]["n"] = _cn_int(mc.group(1)) if mc else 1
+            raw["gusset"]["B"], raw["gusset"]["H"], raw["gusset"]["T"] = map(float, m.groups())
+
+    # 技术要求
+    mn = re.search(r"技术要求[:：]?\s*(.+)$", t)
+    if mn:
+        parts = [x.strip(" 。.;；") for x in re.split(r"[;。]", mn.group(1)) if x.strip(" 。.;；")]
+        raw["notes"] = parts or None
+
+    # 缺项检查
+    if raw["base"]["L"] is None or raw["base"]["W"] is None:
+        missing.append("底板长×宽（例如 100x80）")
+    if raw["base"]["T"] is None:
+        missing.append("底板厚度（例如 8mm 厚）")
+    if raw["base"]["holes"]["n"] and (not raw["base"]["holes"]["d"] or not raw["base"]["holes"]["edge"]):
+        missing.append("孔的直径和离板边距离（例如 4 个直径 9 的孔离边 12）")
+    if raw["upright"]["W"] is None:
+        missing.append("立板 宽×高×厚（例如 100x60x8）")
+    if raw["gusset"]["n"] and not (raw["gusset"]["B"] and raw["gusset"]["H"] and raw["gusset"]["T"]):
+        missing.append("筋板 水平边×竖边×厚（例如 30x40x6）")
+
+    res = {"ok": False, "missing": missing, "notes": notes_added, "raw": raw, "spec": None,
+           "warnings": [], "summary": "", "name": ""}
+    if missing:
+        return res
+
+    if raw["base"]["L"] and raw["base"]["W"] and not raw["title"]:
+        raw["title"] = "L型安装支架 %gx%g" % (raw["base"]["L"], raw["base"]["W"])
+        raw["name"] = "bracket_%dx%d" % (round(raw["base"]["L"]), round(raw["base"]["W"]))
+    try:
+        sp, warns = spec_mod.validate(raw)
+    except spec_mod.SpecError as e:
+        res["errors"] = e.errors
+        return res
+    res.update({"ok": True, "spec": sp, "warnings": warns, "summary": spec_summary(sp),
+                "name": sp["name"]})
+    return res
+
+
+def spec_summary(spec):
+    b, u, g = spec["base"], spec["upright"], spec["gusset"]
+    h = b["holes"]
+    holes = ("%d×φ%g 孔，孔心距板边 %g（孔距 %g×%g）" % (
+        h["n"], h["d"], h["edge"], b["L"] - 2 * h["edge"], b["W"] - 2 * h["edge"])) if h["n"] else "无孔"
+    return "\n".join([
+        "设计单：%s（%s）" % (spec["title"], spec["name"]),
+        "- 材料：%s，表面：%s" % (spec["material"], spec["surface"] or "未指定"),
+        "- 底板：%g×%g×%g，%s" % (b["L"], b["W"], b["T"], holes),
+        "- 立板：%g×%g×%g；筋板：%g×%g×%g ×%d 片" % (u["W"], u["H"], u["T"], g["B"], g["H"], g["T"], g["n"]),
+        "- 技术要求：%s" % ("；".join(spec["notes"]) if spec["notes"] else "无"),
+    ])
+
+
+# ======================================================================
+# 三、工具实现（供离线路由、LLM 工具调用、MCP 三种入口共用）
+# ======================================================================
+
+_TOOL_CACHE = {}
+
+
+def tool_sw_status(args=None):
+    """只读采集当前 SolidWorks 状态。"""
+    try:
+        from sw_conn import connect
+        import sw_state
+    except Exception as e:
+        return {"ok": False, "text": "无法加载 SolidWorks 读取模块：%r" % (e,)}
+    try:
+        sw = connect()
+    except Exception as e:
+        return {"ok": False, "text": "连不上 SolidWorks（确认 SW 已启动并已登录）：%r" % (e,)}
+    if sw is None:
+        return {"ok": False, "text": "当前环境连不到 SolidWorks（非 Windows 或未启动）。"}
+    try:
+        st = sw_state.collect_state(sw)
+    except Exception as e:
+        return {"ok": False, "text": "读取状态失败：%r" % (e,)}
+    if not st.get("doc"):
+        return {"ok": True, "state": st,
+                "text": "当前 SolidWorks 里没有打开任何文档（空白状态）。要新建零件：文件 → 新建 → gb_part 模板。"}
+    doc = st["doc"]
+    lines = ["当前文档：%s（%s，%s）" % (doc.get("name"), doc.get("type"), "已修改未保存" if doc.get("modified") else "已保存"),
+             "- 路径：%s" % (doc.get("path") or "（未保存）")]
+    sk = st.get("active_sketch")
+    if sk:
+        label = {"fully": "完全定义", "under": "欠定义（缺尺寸或几何关系）", "over": "过定义（尺寸/关系重复）",
+                 "unknown": "未知"}.get(sk.get("status"), sk.get("status"))
+        lines.append("- 正在编辑草图：%s，状态：%s" % (sk.get("name"), label))
+    else:
+        lines.append("- 当前没有处于编辑状态的草图")
+    feats = st.get("features") or []
+    if feats:
+        lines.append("- 特征树（%d 项）：%s" % (len(feats), "、".join(f.get("name", "") for f in feats[:15])))
+    mass = st.get("mass")
+    if mass:
+        m = mass.get("mass_kg")
+        lines.append("- 质量属性：%s kg，体积 %s m³" % (
+            ("%.4f" % m) if m is not None else "?", ("%.6e" % mass.get("volume_m3")) if mass.get("volume_m3") is not None else "?"))
+    sel = (st.get("selection") or {}).get("count") or 0
+    lines.append("- 当前选中对象数：%d" % sel)
+    return {"ok": True, "state": st, "text": "\n".join(lines)}
+
+
+def _gb_rules():
+    try:
+        with open(os.path.join(ROOT, "rules", "sop_rules.json"), "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def manual_guide(topic):
+    """按问题匹配：手动操作步骤库 + 规则标题 + 错误速查 + 孔规格/形位公差。"""
+    t = _norm_txt(topic or "").lower()
+    doc = _gb_rules()
+    out, used = [], []
+
+    # 1) 操作步骤库打分
+    scored = []
+    for g in GUIDE_LIBRARY:
+        s = sum(3 for kw in g["keywords"] if kw.lower() in t)
+        if s:
+            scored.append((s, g))
+    scored.sort(key=lambda x: -x[0])
+    for s, g in scored[:2]:
+        out.append("### %s\n" % g["title"] + "\n".join("%d. %s" % (i + 1, x) for i, x in enumerate(g["steps"])))
+        used.append(g["id"])
+
+    # 2) 错误速查
+    for e in doc.get("error_quick") or []:
+        kw = str(e.get("keyword", ""))
+        if kw and kw.lower() in t:
+            out.append("### 报错/症状：%s（%s）\n- 现象：%s\n- 常见原因：%s\n- 处理：%s\n- 相关规则：%s" % (
+                e.get("id"), e.get("symptom"), e.get("symptom"), e.get("cause"), e.get("fix"), e.get("rule")))
+
+    # 3) 规则标题命中
+    for rid, r in (doc.get("rules") or {}).items():
+        title = str(r.get("title", ""))
+        toks = re.findall(r"[\u4e00-\u9fa5]{2,}", title)
+        hit = sum(1 for tk in toks if len(tk) >= 2 and tk in t)
+        if hit >= 2:
+            hint = RULE_GUIDE_HINTS.get(rid, "")
+            out.append("### 规则 %s｜%s\n- %s\n- 要点：%s" % (rid, title, r.get("stage", ""), hint or "按标题执行，详见规则库 rules/sop_rules.json"))
+
+    # 4) GB 孔推荐
+    mh = re.search(r"m\s*(\d+)", t)
+    if mh:
+        from rule_engine import gb_hole_recommend
+        rec = gb_hole_recommend("M" + mh.group(1))
+        if rec and rec.get("spec"):
+            out.append("### %s 孔规格速查\n- 螺纹底孔：%s mm；通孔：%s mm；沉头：%s\n- 出处：%s" % (
+                rec["spec"], rec.get("tap_drill_mm"), rec.get("clearance_mm"), rec.get("countersink_mm"), rec.get("source")))
+
+    # 5) 形位公差
+    if any(k in t for k in ("形位", "公差", "基准", "粗糙度", "gdt")):
+        import dfm as dfm_mod
+        cat = dfm_mod.gdt_catalog()
+        syms = ["%s %s" % (s.get("symbol", ""), s.get("name", "")) for s in (cat.get("symbols") or [])]
+        out.append("### GD&T 几何公差速查（%s）\n- 常用符号：%s\n- %s" % (
+            cat.get("standard", ""), "；".join(syms[:16]), cat.get("drawing_prompt", "")))
+
+    if not out:
+        topics = "、".join(g["title"] for g in GUIDE_LIBRARY)
+        return {"ok": False, "text": "没匹配到具体的操作步骤。可以这样问：「拉伸凸台怎么手动做」「工程图怎么带尺寸」「材质在哪写」「装配怎么加配合」「欠定义怎么办」。\n目前内置的手动指导主题：%s" % topics}
+
+    head = "关于「%s」，手动操作步骤如下（SolidWorks 2023 中文界面）：\n" % (topic or "").strip()
+    return {"ok": True, "text": head + "\n\n" + "\n\n".join(out), "matched": used}
+
+
+def manual_plan(spec=None, text=None):
+    """按设计单参数生成一份「手把手在人机界面里自己做」的分步方案（带具体数值）。"""
+    if spec is None and text:
+        p = parse_requirement(text)
+        if not p.get("ok"):
+            return {"ok": False, "text": "先把需求说全才能排手动步骤，还缺：%s" % "；".join(p.get("missing") or p.get("errors") or ["参数不合法"])}
+        spec = p["spec"]
+    if spec is None:
+        return {"ok": False, "text": "需要 design spec 或口语需求文本"}
+    b, u, g = spec["base"], spec["upright"], spec["gusset"]
+    h = b["holes"]
+    L, W, T = b["L"], b["W"], b["T"]
+    steps = []
+    steps.append("**准备**：文件 → 新建 → gb_part 模板，确认右下角单位 MMGS。")
+    steps.append("**底板**：选上视基准面 → 草图绘制 → 中心矩形从原点拉出，标长 %g、宽 %g，矩形中心与原点重合（完全定义）→ 特征 → 拉伸凸台/基体，给定深度 %g mm。" % (L, W, T))
+    if h["n"]:
+        px, py = L - 2 * h["edge"], W - 2 * h["edge"]
+        pos = ("孔心在 (±%g, ±%g)" % (px / 2, py / 2)) if h["n"] == 4 else ("孔心在 (±%g, 0)" % (px / 2))
+        steps.append("**孔（%d×φ%g 通孔）**：在上表面草图或异型孔向导位置页，标孔心离板边 %g；%s；拉伸切除/异型孔向导选「完全贯穿」。验算孔距 = %g×%g。" % (
+            h["n"], h["d"], h["edge"], pos, px, py))
+    steps.append("**底板材质**：树里右键「材质 <未指定>」→ 编辑材料 → 自定义材料 gb_steel → 选 %s → 应用。（gb_steel.sldmat 需已放进 SW 自定义材料目录，缺了跟智能体说一声装库）" % spec["material"])
+    steps.append("**立板（%g×%g×%g）**：新建零件，上视基准面草图画 %g×%g 矩形（宽×厚）→ 拉伸 %g mm；材质 %s。" % (
+        u["W"], u["H"], u["T"], u["W"], u["T"], u["H"], spec["material"]))
+    if g["n"]:
+        steps.append("**筋板（%g×%g×%g ×%d 片）**：新建零件，前视基准面画直角三角形：水平直角边 %g、竖直直角边 %g，原点放直角顶点 → 拉伸厚度 %g mm；材质 %s。要 %d 片就做 1 个零件在装配里放 %d 个实例（或用镜像）。" % (
+            g["B"], g["H"], g["T"], g["n"], g["B"], g["H"], g["T"], spec["material"], g["n"], g["n"]))
+    steps.append("**装配**：新建 gb_assembly → 插入底板（第一个零件固定，与原点对齐）→ 插入立板：立板下表面贴底板上表面（距离配合 = 底板厚 %g；或重合贴面），宽度方向与底板居中重合，端面到基准端面距离按你图纸定位 → 插入筋板：底面贴底板上表面、侧面贴立板侧面，再用距离配合定沿长度方向位置（对称布置）。" % T)
+    if g["n"]:
+        steps.append("**检查**：按住左键拖零件应拖不动（全约束）；评估 → 干涉检查 → 计算，应 0 处（贴合面不算干涉时取消勾选「视重合为干涉」）。")
+    steps.append("**工程图**：从零件制作工程图 → A3 模板 → 拖入前视/上视/右视 → 注解 → 模型项目 带出驱动尺寸（没带的回草图右键尺寸勾「为工程图标注」）→ 核对尺寸、填标题栏名称/比例 → 另存 PDF；板件轮廓另存 DXF 下料。")
+    steps.append("**自检数值**：底板质量约 %.3f kg、立板约 %.3f kg、筋板约 %.3f kg（按 %s 密度 %g kg/m³ 估算，最终以 SW 质量属性为准）。" % (
+        L * W * T * 1e-9 * spec["density_kg_m3"], u["W"] * u["H"] * u["T"] * 1e-9 * spec["density_kg_m3"],
+        g["B"] * g["H"] / 2.0 * g["T"] * 1e-9 * spec["density_kg_m3"], spec["material"], spec["density_kg_m3"]))
+    text_out = "手动制作步骤（%s，SolidWorks 2023 中文界面）：\n\n%s" % (spec["title"], "\n\n".join("%d. %s" % (i + 1, s) for i, s in enumerate(steps)))
+    return {"ok": True, "text": text_out, "steps": steps, "spec": spec}
+
+
+def dfm_check(params):
+    import dfm as dfm_mod
+    if isinstance(params, str):
+        try:
+            params = json.loads(params)
+        except Exception:
+            return {"ok": False, "text": "params 需要 JSON 对象，如 {\"wall_mm\": 3, \"hole_d_mm\": 9, \"edge_dist_mm\": 12, \"hole_pitch_mm\": 76}"}
+    if not isinstance(params, dict):
+        return {"ok": False, "text": "params 需要 dict"}
+    rep = dfm_mod.check_params(params)
+    return {"ok": "error" not in rep, "report": rep, "text": dfm_mod.render_md(rep)}
+
+
+def gdt_lookup(query=""):
+    import dfm as dfm_mod
+    cat = dfm_mod.gdt_catalog()
+    syms = cat.get("symbols") or []
+    q = (query or "").strip()
+    if q:
+        hit = [s for s in syms if q in json.dumps(s, ensure_ascii=False)]
+        syms = hit or syms
+    lines = ["# GD&T 几何公差速查（%s）" % cat.get("standard", ""), ""]
+    for s in syms[:24]:
+        lines.append("- %s　%s　%s" % (s.get("symbol", ""), s.get("name", ""), s.get("desc") or s.get("note") or s.get("usage") or ""))
+    if cat.get("drawing_prompt"):
+        lines += ["", "标注提示：" + str(cat["drawing_prompt"])]
+    if cat.get("note"):
+        lines += ["", "> " + str(cat["note"])]
+    return {"ok": True, "text": "\n".join(lines)}
+
+
+def check_drawing(file_path, truth=None):
+    if not file_path or not os.path.isfile(file_path):
+        return {"ok": False, "text": "文件不存在：%s（给 PDF 或 DXF 的完整路径）" % file_path}
+    import drawing_check
+    rep = drawing_check.check(file_path, truth)
+    md = drawing_check.render_md(rep)
+    cnt = rep.get("count") or {}
+    return {"ok": True, "overall": rep.get("overall"), "count": cnt, "text": md[:6000]}
+
+
+def install_material_lib():
+    """把随附 gb_steel.sldmat 装进 SW 自定义材料目录（覆盖前备份）。"""
+    import materials as mat_mod
+    r = mat_mod.install_library()
+    if not r.get("ok"):
+        return {"ok": False, "text": "安装失败：%s" % r.get("error")}
+    if not r.get("installed"):
+        return {"ok": True, "text": "gb_steel 材料库已在 SW 自定义材料目录（%s），不需要再装。" % mat_mod.SW_CUSTOM_DIR}
+    return {"ok": True, "text": "已安装 gb_steel.sldmat 到 %s%s" % (
+        mat_mod.SW_CUSTOM_DIR, ("；覆盖前已备份旧文件：%s" % r["backup"]) if r.get("backup") else "")}
+
+
+def read_report(out_dir):
+    if not out_dir:
+        return {"ok": False, "text": "需要输出目录路径"}
+    pj = os.path.join(out_dir, "report.json")
+    pm = os.path.join(out_dir, "report.md")
+    if not os.path.isfile(pj):
+        return {"ok": False, "text": "该目录没有 report.json：%s" % out_dir}
+    with open(pj, "r", encoding="utf-8") as f:
+        rep = json.load(f)
+    import ai_bridge
+    return {"ok": True, "digest": ai_bridge._digest(rep), "report_md": pm,
+            "text": result_summary(rep) + "\n\n完整报告：%s" % pm}
+
+
+def list_outputs(root=None):
+    root = root or DEFAULT_OUT_ROOT
+    if not os.path.isdir(root):
+        return {"ok": False, "text": "输出根目录不存在：%s" % root}
+    lines = ["已有输出（%s）：" % root]
+    for name in sorted(os.listdir(root)):
+        d = os.path.join(root, name)
+        if os.path.isdir(d):
+            md = os.path.join(d, "report.md")
+            ts = datetime.datetime.fromtimestamp(os.path.getmtime(d)).strftime("%m-%d %H:%M")
+            lines.append("- %s  [%s]%s" % (name, ts, "" if os.path.isfile(md) else "  (无 report.md)"))
+    return {"ok": True, "text": "\n".join(lines)}
+
+
+def result_summary(report):
+    """把 runner 报告压成一段确定性的中文汇报（不靠 LLM 也能读）。"""
+    s = report.get("spec") or {}
+    lines = []
+    ok = not (report.get("errors") or [])
+    lines.append("流水线结果：%s（耗时 %.1f s）" % ("全部通过，0 错误" if ok else "有 %d 个错误" % len(report["errors"]), report.get("elapsed_s") or 0))
+    lines.append("设计单：%s，材料 %s" % (s.get("title"), s.get("material")))
+    parts = report.get("parts") or {}
+    for k, label in (("base", "底板"), ("upright", "立板"), ("gusset", "筋板")):
+        p = parts.get(k)
+        if not p:
+            lines.append("- %s：缺失" % label)
+            continue
+        mat = p.get("material_applied") or {}
+        bb = p.get("bbox_mm") or []
+        if len(bb) == 6:
+            ext = sorted([abs(bb[3] - bb[0]), abs(bb[4] - bb[1]), abs(bb[5] - bb[2])], reverse=True)
+            dims_txt = "外形 %g×%g×%g mm" % (ext[0], ext[1], ext[2])
+        else:
+            dims_txt = "外形 %s" % bb
+        lines.append("- %s %s，材质 %s，质量 %s kg，包围盒/体积校验%s" % (
+            label, dims_txt,
+            mat.get("name") or "未写入",
+            ("%.4f" % mat["mass_kg"]) if mat.get("mass_kg") else "?",
+            "通过" if (p.get("bbox_ok") and p.get("volume_ok")) else "不通过"))
+    asm = report.get("assembly") or {}
+    if asm:
+        mates = asm.get("mates") or []
+        inter = asm.get("interference") or {}
+        lines.append("- 装配：%d 个部件，配合 %d 条（%s），实例原点%s，干涉检查 %s，体积校验%s" % (
+            len(asm.get("added") or []), len(mates),
+            "全部生效" if asm.get("mates_ok") else "有失败",
+            "一致" if asm.get("origins_ok") else "不一致",
+            ("%d 处" % inter.get("count")) if inter.get("checked") else "未执行",
+            "通过" if asm.get("volume_ok") else "不通过"))
+    drws = [d for d in (report.get("drawings") or []) if not d.get("error")]
+    if drws:
+        lines.append("- 工程图 %d 张：%s" % (len(drws), "；".join(
+            "%s（视图 %s，缩放 %s，自动尺寸 %s）" % (d.get("label"), (d.get("layout") or {}).get("views"),
+                                             (d.get("layout") or {}).get("scale"), d.get("dims_total")) for d in drws)))
+    cl = report.get("cutlist") or {}
+    if cl:
+        lines.append("- 下料：%d 件，合计 %.4f kg，DXF %s" % (
+            len(cl.get("items") or []), cl.get("total_kg") or 0,
+            "全部生成" if all(i.get("dxf_ok") for i in (cl.get("items") or [])) else "有失败"))
+    if report.get("warnings"):
+        lines.append("- 提醒：" + "；".join(report["warnings"]))
+    if report.get("errors"):
+        lines.append("- 错误：" + "；".join(report["errors"]))
+    out_dir = report.get("out_dir") or ""
+    lines.append("输出目录：%s" % out_dir)
+    lines.append("报告：%s" % os.path.join(out_dir, "report.md"))
+    return "\n".join(lines)
+
+
+def run_pipeline(spec=None, spec_path=None, out_dir=None, do_drawings=True, confirmed=False, runner_fn=None):
+    """自动化入口：未经确认（confirmed 不为 True）只回确认清单，绝不建模。"""
+    sp = None
+    if spec is not None:
+        try:
+            sp, warns = spec_mod.validate(spec)
+        except spec_mod.SpecError as e:
+            return {"ok": False, "stage": "validate", "text": "设计单校验不通过，未建模：" + "；".join(e.errors)}
+    elif spec_path:
+        if not os.path.isfile(spec_path):
+            return {"ok": False, "stage": "validate", "text": "设计单文件不存在：%s" % spec_path}
+        try:
+            sp, warns = spec_mod.load(spec_path)
+        except Exception as e:
+            return {"ok": False, "stage": "validate", "text": "设计单校验不通过，未建模：%s" % e}
+    else:
+        return {"ok": False, "stage": "validate", "text": "需要 design spec 或 spec_path"}
+    if not confirmed:
+        return {"ok": False, "stage": "confirm", "need_confirm": True, "spec": sp,
+                "text": "这一步会在 SolidWorks 里真实建模出图，需要你本人确认后才执行。\n" + spec_summary(sp) +
+                        "\n确认请明确回复「确认」（工具侧传 confirmed=true）；不确认就什么都不动。"}
+    if spec is not None:
+        os.makedirs(os.path.dirname(AGENT_SPEC_PATH), exist_ok=True)
+        with open(AGENT_SPEC_PATH, "w", encoding="utf-8") as f:
+            json.dump(sp, f, ensure_ascii=False, indent=1)
+        spec_path = os.path.abspath(AGENT_SPEC_PATH)
+    ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    out_dir = os.path.abspath(out_dir or os.path.join(DEFAULT_OUT_ROOT, "%s_%s" % (sp["name"], ts)))
+    if runner_fn is None:
+        import runner as runner_mod
+        runner_fn = runner_mod.run
+    t0 = time.time()
+    try:
+        report = runner_fn(spec_path, out_dir, do_drawings=do_drawings)
+    except Exception as e:
+        traceback.print_exc()
+        return {"ok": False, "stage": "run", "text": "流水线执行异常：%r" % (e,)}
+    import ai_bridge
+    try:
+        digest = ai_bridge._digest(report)
+    except Exception:
+        digest = {}
+    ok = not (report.get("errors") or [])
+    return {"ok": ok, "stage": "done", "out_dir": report.get("out_dir") or out_dir,
+            "report_md": os.path.join(report.get("out_dir") or out_dir, "report.md"),
+            "digest": digest, "errors": report.get("errors") or [], "warnings": report.get("warnings") or [],
+            "elapsed_s": round(time.time() - t0, 1), "text": result_summary(report)}
+
+
+def agent_help(args=None):
+    return {"ok": True, "text": "\n".join([
+        "我是 SolidWorks 设计助手（自建智能体），定位是 AI 设计辅助人工作图：",
+        "1) 问现状：「我现在草图什么状态」「模型质量多少」→ 只读查 SolidWorks 当前状态。",
+        "2) 问操作：「拉伸凸台怎么手动做」「工程图怎么带尺寸」「材质在哪写」「欠定义怎么办」「M8 孔多大」→ 给分步手动指导。",
+        "3) 要自动化：直接说「要一个 120x80 的 L 型支架：底板 10 厚，四个 φ11 孔离边 15，立板 120x70x10，一片 40x50x8 筋板，材料 Q345B，热镀锌」→ 解析成设计单 → 列清单等你确认 → 回复「确认」才建模出图。",
+        "4) 要手动做：同一句需求后面加「手动做」→ 按你的尺寸给一份手把手步骤，你在 SW 里自己画。",
+        "5) 要体检：把 PDF/DXF 路径发我「帮我检查这张图」，或给 DFM 参数（壁厚/孔径/边距/孔距）查防 NG。",
+        "6) 查产物：「有哪些输出」「读一下某某目录的报告」。",
+        "未确认前不会动 SolidWorks；自动建模范围目前是「底板+立板+1~2 片三角筋板」这一种板式支架。",
+    ])}
+
+
+# ======================================================================
+# 四、工具注册表（MCP / LLM function calling 用同一份 schema）
+# ======================================================================
+
+TOOL_SPECS = [
+    {"name": "agent_help", "fn": agent_help, "description": "列出智能体能做什么、怎么提问。",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "sw_status", "fn": tool_sw_status, "description": "只读查询 SolidWorks 当前状态：打开的文档、正在编辑的草图及完全/欠定义状态、特征树、质量、选中对象。",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "manual_guide", "fn": lambda topic="": manual_guide(topic),
+     "description": "SolidWorks 手动操作指导：按问题给分步步骤（新建零件/草图/拉伸/打孔/材质/装配配合/干涉检查/工程图/带尺寸/标题栏/导出），也含报错速查、GB 孔规格、GD&T 速查。",
+     "parameters": {"type": "object", "properties": {"topic": {"type": "string", "description": "用户的问题原文"}}, "required": ["topic"]}},
+    {"name": "manual_plan", "fn": lambda spec=None, text=None: manual_plan(spec, text),
+     "description": "按具体设计单或口语需求，生成带数值的手把手手动制作步骤（底板/孔/立板/筋板/装配/工程图）。",
+     "parameters": {"type": "object", "properties": {"text": {"type": "string", "description": "口语需求原文"}, "spec": {"type": "object", "description": "设计单对象（可选）"}}}},
+    {"name": "parse_requirement", "fn": lambda text="": (lambda r: dict(r, ok=r.get("ok"), text=(spec_summary(r["spec"]) + ("\n提醒：" + "；".join((r.get("warnings") or []) + (r.get("notes") or [])) if (r.get("warnings") or r.get("notes")) else "") if r.get("ok") else "需求还缺信息，请补充：" + "；".join(r.get("missing") or r.get("errors") or []))))(parse_requirement(text)),
+     "description": "把用户口语需求解析成板式支架设计单（确定性解析，不编数）：返回是否完整、缺什么、设计单摘要。只草拟，不建模。",
+     "parameters": {"type": "object", "properties": {"text": {"type": "string", "description": "用户的原始需求描述"}}, "required": ["text"]}},
+    {"name": "run_pipeline", "fn": run_pipeline,
+     "description": "自动化建模出图：SolidWorks 真实建模 → 写材质 → 装配配合 → 干涉检查 → 4 张工程图 → 下料 DXF → 报告。硬门禁：confirmed 不为 true 时只返回确认清单不执行；必须先让用户看过设计单并明确确认才传 confirmed=true。",
+     "parameters": {"type": "object", "properties": {
+         "spec": {"type": "object", "description": "设计单对象（parse_requirement 的结果里拿，或用户自己给的）"},
+         "spec_path": {"type": "string", "description": "设计单 JSON 文件路径（与 spec 二选一）"},
+         "out_dir": {"type": "string", "description": "输出目录（可选）"},
+         "do_drawings": {"type": "boolean", "description": "是否出工程图，默认 true"},
+         "confirmed": {"type": "boolean", "description": "用户已明确确认才传 true"}}, "required": ["confirmed"]}},
+    {"name": "check_drawing", "fn": lambda file_path="", truth=None: check_drawing(file_path, truth),
+     "description": "检查工程图 PDF/DXF：提取尺寸数字/标题栏做 12 项体检，返回报告。",
+     "parameters": {"type": "object", "properties": {"file_path": {"type": "string", "description": "PDF 或 DXF 的完整路径"},
+                                                              "truth": {"type": "object", "description": "期望尺寸（可选）"}}, "required": ["file_path"]}},
+    {"name": "dfm_check", "fn": dfm_check,
+     "description": "防 NG 设计参数体检（壁厚/孔径/边距/孔距/圆角），只提示不改模型。",
+     "parameters": {"type": "object", "properties": {"params": {"type": "object", "description": "如 {wall_mm, hole_d_mm, edge_dist_mm, hole_pitch_mm, fillet_r_mm}", "properties": {}}}, "required": ["params"]}},
+    {"name": "gdt_lookup", "fn": lambda query="": gdt_lookup(query),
+     "description": "GD&T 几何公差速查（符号、基准规则、标注提示）。",
+     "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "关键词（可选）"}}}},
+    {"name": "read_report", "fn": read_report,
+     "description": "读取某个输出目录的流水线报告摘要。",
+     "parameters": {"type": "object", "properties": {"out_dir": {"type": "string", "description": "流水线输出目录"}}, "required": ["out_dir"]}},
+    {"name": "list_outputs", "fn": list_outputs,
+     "description": "列出流水线已有的输出目录。",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "install_material_lib", "fn": lambda: install_material_lib(),
+     "description": "把随附 gb_steel.sldmat 材质库安装到 SolidWorks 自定义材料目录（覆盖前备份）。",
+     "parameters": {"type": "object", "properties": {}}},
+]
+
+_TOOLS = {t["name"]: t for t in TOOL_SPECS}
+
+
+def tool_schemas(names=None):
+    out = []
+    for t in TOOL_SPECS:
+        if names and t["name"] not in names:
+            continue
+        out.append({"type": "function", "function": {
+            "name": t["name"], "description": t["description"], "parameters": t["parameters"]}})
+    return out
+
+
+def dispatch(name, args=None):
+    """执行工具，返回 dict；工具内的 print 一律进 stderr，避免污染 MCP/CLI 输出。"""
+    t = _TOOLS.get(name)
+    if not t:
+        return {"ok": False, "text": "没有这个工具：%s（可用：%s）" % (name, "、".join(_TOOLS))}
+    args = args or {}
+    if not isinstance(args, dict):
+        return {"ok": False, "text": "参数必须是 JSON 对象"}
+    buf = io.StringIO()
+    t0 = time.time()
+    try:
+        with contextlib.redirect_stdout(buf):
+            r = t["fn"](**args)
+    except TypeError as e:
+        r = {"ok": False, "text": "参数不对：%s" % e}
+    except Exception as e:
+        r = {"ok": False, "text": "工具 %s 执行异常：%r" % (name, e), "trace": traceback.format_exc()[-800:]}
+    if not isinstance(r, dict):
+        r = {"ok": True, "text": str(r)}
+    r.setdefault("tool", name)
+    r["_elapsed_s"] = round(time.time() - t0, 1)
+    noise = buf.getvalue().strip()
+    if noise:
+        r["_log_tail"] = noise[-1200:]
+    _tool_log(name, args, r)
+    return r
+
+
+def _tool_log(name, args, r):
+    try:
+        os.makedirs(LOG_DIR, exist_ok=True)
+        with open(os.path.join(LOG_DIR, "agent_tools.log"), "a", encoding="utf-8") as f:
+            a = json.dumps(args, ensure_ascii=False, default=str)
+            f.write("%s %s ok=%s %.1fs args=%s\n" % (
+                datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), name, r.get("ok"),
+                r.get("_elapsed_s") or 0, a[:300]))
+    except Exception:
+        pass
+
+
+# ======================================================================
+# 五、对话内核
+# ======================================================================
+
+_OFFLINE_SYSTEM = "你是 SolidWorks 设计助手..."
+
+LLM_SYSTEM_PROMPT = """你是 SolidWorks Copilot 自建智能体，定位是「AI 设计辅助人工作图」：既能按用户要求调用工具自动化完成任务，也能一步步指导用户在 SolidWorks 2023 中文界面里手动完成。
+工具使用规则：
+1. 用户问状态/质量/草图是否完全定义：调 sw_status（只读）。
+2. 用户问某操作怎么做、报错怎么修、孔多大、公差怎么写：调 manual_guide；需要按具体尺寸手把手带做时调 manual_plan。
+3. 用户提出做支架/零件/出图需求：先调 parse_requirement 解析设计单。
+   - 若缺信息：把缺的项逐条列出来问用户，不要自己编数字。
+   - 若完整：把设计单摘要给用户看，并说明「回复确认就自动建模出图；想自己做就回手动做」。等用户明确确认后才调 run_pipeline(confirmed=true)；未确认前绝不调用带 confirmed=true 的 run_pipeline。
+   - 用户说手动做/自己画：调 manual_plan 把带数值的步骤给他。
+4. 用户给 PDF/DXF 路径要求检查图纸：调 check_drawing；问 DFM 参数调 dfm_check；问形位公差调 gdt_lookup。
+5. 回答用中文大白话，先结论后步骤，短句分点；只引用工具返回的数字，不编造；工具返回 ok=False 时如实说原因。
+6. 未经用户确认，不要做任何写操作（唯一写操作是 run_pipeline confirmed=true 与 install_material_lib）。"""
+
+
+class Agent:
+    """自建智能体：离线规则路由 + OpenAI 兼容端点工具调用两种对话后端。"""
+
+    def __init__(self, base_url=None, model=None, key=None, timeout=120):
+        self.pending = None      # 待确认的设计单（离线模式下存这里）
+        self.history = []        # LLM 多轮对话上下文（仅 user/assistant 文本）
+        self.base_url = (base_url or os.environ.get("SW_AI_BASE_URL", "") or "").rstrip("/")
+        self.model = model or os.environ.get("SW_AI_MODEL", "")
+        self.key = key or os.environ.get("SW_AI_API_KEY", "")
+        self.timeout = timeout
+
+    # ---------- 离线规则路由（无 LLM 时兜底） ----------
+    def _offline_confirm_intent(self, t):
+        s = re.sub(r"[\s。.!！~～,，]", "", t).lower()
+        return s in ("确认", "确定", "是", "好的", "好", "可以", "执行", "跑吧", "开始", "y", "yes", "ok", "okay", "确认执行", "确认建模")
+    def _offline_cancel_intent(self, t):
+        s = re.sub(r"[\s。.!！~～,，]", "", t).lower()
+        return s in ("取消", "不", "算了", "否", "不用了", "n", "no", "先不", "不要")
+
+    def chat_offline(self, text):
+        t = (text or "").strip()
+        if not t:
+            return {"intent": "empty", "reply": "请说需求或问题，例如「拉伸凸台怎么手动做」或「要一个 100x80 的支架…」。"}
+
+        # 0) 有待确认设计单
+        if self.pending is not None:
+            if self._offline_confirm_intent(t):
+                sp, self.pending = self.pending, None
+                r = run_pipeline(spec=sp, confirmed=True)
+                return {"intent": "run", "reply": r.get("text") or "", "result": r}
+            if self._offline_cancel_intent(t):
+                self.pending = None
+                return {"intent": "cancel", "reply": "好，已取消，没有动 SolidWorks。还想做的话把需求再说一声。"}
+            if any(k in t for k in ("手动做", "手动完成", "自己画", "自己做", "手把手", "带我", "教我", "手动方案")) \
+                    and not any(k in t for k in ("怎么", "如何", "怎样")):
+                sp, self.pending = self.pending, None
+                return {"intent": "manual_plan", "reply": manual_plan(spec=sp)["text"]}
+            # 其他内容：清掉待确认，按新问题处理（避免误确认）
+            self.pending = None
+
+        # 1) 帮助 / 问候
+        if any(k in t for k in ("你好", "您好", "你是谁", "能做什么", "会什么", "怎么用", "帮助", "help")) and len(t) <= 40:
+            return {"intent": "help", "reply": agent_help()["text"]}
+
+        # 2) 手动计划优先：需求 + 「手动做」
+        if any(k in t for k in ("手动做", "手动完成", "自己画", "自己建模", "手把手", "带我", "我自己做")) and re.search(_NUM + r"\s*x\s*" + _NUM, _norm_txt(t)):
+            r = manual_plan(text=t)
+            return {"intent": "manual_plan", "reply": r["text"]}
+
+        # 3) 自动化需求：带尺寸或明确做支架
+        norm = _norm_txt(t)
+        if re.search(_NUM + r"\s*x\s*" + _NUM, norm) and any(k in t for k in ("支架", "底板", "立板", "筋板", "做", "设计", "建模")) or \
+                (any(k in t for k in ("支架", "底板", "立板", "筋板")) and any(k in t for k in ("做", "设计", "建模", "要"))):
+            p = parse_requirement(t)
+            if p.get("ok"):
+                self.pending = p["spec"]
+                extra = []
+                if p.get("warnings"):
+                    extra.append("校验提醒：" + "；".join(p["warnings"]))
+                if p.get("notes"):
+                    extra.append("说明：" + "；".join(p["notes"]))
+                reply = "\n".join(["收到，先按需求出一份设计单：", p["summary"]] + extra + [
+                    "",
+                    "接下来你可以：",
+                    "- 回复「确认」：自动在 SolidWorks 里建模（3 个零件写材质）→ 装配配合 + 干涉检查 → 4 张工程图带尺寸 → 下料 DXF + 报告；",
+                    "- 回复「手动做」：我给一份带具体数值的手把手步骤，你在 SW 里自己画；",
+                    "- 回复「取消」：不动 SolidWorks；",
+                    "- 要改尺寸/材料直接把新要求再说一遍。"])
+                return {"intent": "plan", "reply": reply, "spec": p["spec"]}
+            miss = p.get("missing") or p.get("errors") or []
+            reply = "还差几项信息才能出设计单，麻烦补一下：\n" + "\n".join("- " + m for m in miss)
+            return {"intent": "need_info", "reply": reply, "missing": miss}
+
+        # 4) 图纸体检
+        mp = re.search(r"([A-Za-z]:[\\/][^\"'\"\s，,。]+?\.(?:pdf|dxf))", t, flags=re.I)
+        if mp and any(k in t.lower() for k in ("检查", "体检", "审", "看", "查")):
+            r = check_drawing(mp.group(1))
+            return {"intent": "check_drawing", "reply": r.get("text") or ""}
+        if mp:
+            return {"intent": "check_drawing", "reply": check_drawing(mp.group(1)).get("text") or ""}
+
+        # 5) 报告 / 产物
+        md = re.search(r"([A-Za-z]:[\\/][^\s，,。]+)", t)
+        if any(k in t for k in ("读报告", "报告里", "看一下报告", "报告说")) and md:
+            r = read_report(md.group(1))
+            return {"intent": "read_report", "reply": r.get("text") or ""}
+        if any(k in t for k in ("有哪些输出", "输出目录", "有哪些产物", "跑过哪些", "历史输出")):
+            return {"intent": "list_outputs", "reply": list_outputs()["text"]}
+        if "报告" in t and any(k in t for k in ("最新", "刚才", "上一次", "最近")):
+            root = DEFAULT_OUT_ROOT
+            cands = [d for d in (os.path.join(root, x) for x in os.listdir(root)) if os.path.isdir(d) and os.path.isfile(os.path.join(d, "report.json"))]
+            if cands:
+                latest = max(cands, key=os.path.getmtime)
+                return {"intent": "read_report", "reply": read_report(latest)["text"]}
+            return {"intent": "list_outputs", "reply": list_outputs()["text"]}
+
+        # 6) PDCA / DFM
+        if any(k in t for k in ("dfm", "DFM", "防ng", "防NG", "参数体检", "壁厚", "孔距", "边距")) and any(k in t for k in ("查", "体检", "检查", "多少", "合适", "规则")):
+            return {"intent": "guide", "reply": manual_guide(t + " DFM H-04 M-01")["text"]}
+
+        # 7) 状态查询
+        if any(k in t for k in ("状态", "现在", "当前", "卡住", "什么情况", "打开了什么", "哪个文档", "我的模型", "质量多少", "几克")):
+            r = tool_sw_status()
+            return {"intent": "status", "reply": r["text"]}
+
+        # 8) 指导 / 报错 / 孔规格
+        guide_keys = ("怎么", "如何", "怎样", "步骤", "教我", "在哪", "哪里", "为什么", "报错", "失败", "怎么办", "欠定义", "过定义", "红叉", "重建", "拉伸", "草图", "配合", "干涉", "工程图", "标注", "材质", "材料", "标题栏", "导出", "孔", "螺纹", "沉头", "形位", "公差", "基准", "粗糙度", "m6", "m8", "m10", "m12", "新建", "装配", "dxf", "pdf", "比例", "视图")
+        g = manual_guide(t)
+        if g.get("ok"):
+            return {"intent": "guide", "reply": g["text"]}
+        if any(k in t.lower() for k in guide_keys):
+            return {"intent": "guide", "reply": g["text"]}
+
+        # 9) 兜底：给能力清单
+        return {"intent": "fallback", "reply": "这个问题我离线规则模式答不准。你可以换个说法，或者：\n" + agent_help()["text"]}
+
+    # ---------- OpenAI 兼容端点（function calling 工具循环） ----------
+    def _llm(self, messages, tools=None):
+        body = {"model": self.model, "temperature": 0.1, "messages": messages}
+        if tools:
+            body["tools"] = tools
+            body["tool_choice"] = "auto"
+        req = urllib.request.Request(
+            self.base_url + "/chat/completions", data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + (self.key or "none")})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                data = json.loads(r.read().decode("utf-8", "replace"))
+        except urllib.error.HTTPError as e:
+            return {"ok": False, "reason": "LLM 端点 HTTP %s" % e.code, "detail": (e.read() or b"")[:300].decode("utf-8", "replace")}
+        except Exception as e:
+            return {"ok": False, "reason": "调 LLM 失败：%s" % e}
+        try:
+            return {"ok": True, "message": data["choices"][0]["message"]}
+        except Exception:
+            return {"ok": False, "reason": "LLM 响应结构不符", "detail": str(data)[:300]}
+
+    def chat_llm(self, text, max_rounds=8):
+        msgs = [{"role": "system", "content": LLM_SYSTEM_PROMPT}]
+        for h in self.history[-8:]:
+            msgs.append(h)
+        msgs.append({"role": "user", "content": text})
+        trace = []
+        for _ in range(max_rounds):
+            r = self._llm(msgs, tool_schemas())
+            if not r["ok"]:
+                return {"intent": "llm_error", "ok": False, "reason": r["reason"], "detail": r.get("detail"), "tool_trace": trace}
+            msg = r["message"]
+            tcs = msg.get("tool_calls") or []
+            if tcs:
+                msgs.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": tcs})
+                for tc in tcs:
+                    fn = tc.get("function") or {}
+                    name = fn.get("name")
+                    try:
+                        args = json.loads(fn.get("arguments") or "{}")
+                    except Exception:
+                        args = {}
+                    res = dispatch(name, args)
+                    trace.append({"tool": name, "args": args, "ok": res.get("ok")})
+                    payload = {k: v for k, v in res.items() if not k.startswith("_")}
+                    msgs.append({"role": "tool", "tool_call_id": tc.get("id"), "name": name,
+                                 "content": json.dumps(payload, ensure_ascii=False, default=str)[:6000]})
+                continue
+            reply = msg.get("content") or ""
+            self.history.append({"role": "user", "content": text})
+            self.history.append({"role": "assistant", "content": reply})
+            return {"intent": "llm", "ok": True, "reply": reply, "tool_trace": trace}
+        return {"intent": "llm_error", "ok": False, "reason": "工具调用轮数超过上限", "tool_trace": trace}
+
+    # ---------- 统一入口 ----------
+    def ask(self, text, backend="auto"):
+        use_llm = (backend == "llm") or (backend == "auto" and self.base_url and self.model)
+        if use_llm:
+            if not (self.base_url and self.model):
+                return {"intent": "llm_error", "ok": False, "reply": "未配置 LLM 端点（SW_AI_BASE_URL / SW_AI_MODEL / SW_AI_API_KEY）。"}
+            r = self.chat_llm(text)
+            if r.get("ok"):
+                return r
+            # LLM 不可用：如实说明并退回离线规则
+            off = self.chat_offline(text)
+            off["reply"] = "（LLM 端点不可用：%s，已改用离线规则回答）\n%s" % (r.get("reason"), off.get("reply") or "")
+            off["llm_error"] = r.get("reason")
+            return off
+        return self.chat_offline(text)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="SolidWorks Copilot 自建智能体：问答 / 手动指导 / 确认后自动建模")
+    ap.add_argument("--ask", default=None, help="单轮提问或需求")
+    ap.add_argument("-i", "--interactive", action="store_true", help="交互对话模式（回复「确认」执行建模）")
+    ap.add_argument("--yes", action="store_true", help="配合 --ask：需求类请求解析后直接确认执行（仅演示/自动化用）")
+    ap.add_argument("--backend", choices=["auto", "offline", "llm"], default="auto", help="auto=配了 SW_AI_* 就用 LLM，否则离线规则")
+    ap.add_argument("--base-url", default=None)
+    ap.add_argument("--model", default=None)
+    ap.add_argument("--api-key", default=None)
+    a = ap.parse_args()
+
+    ag = Agent(base_url=a.base_url, model=a.model, key=a.api_key)
+    if a.ask is not None:
+        r = ag.ask(a.ask, backend=a.backend)
+        print(r.get("reply") or "")
+        if a.yes and r.get("intent") == "plan":
+            print("-" * 50)
+            run = run_pipeline(spec=r.get("spec"), confirmed=True)
+            print(run.get("text") or "")
+            return 0 if run.get("ok") else 1
+        return 0 if r.get("intent") != "llm_error" else 1
+
+    if a.interactive or True:
+        print("SolidWorks 设计助手（自建智能体）已就绪。输入「退出」结束；遇到需求我会先出设计单，你回复「确认」才建模。")
+        while True:
+            try:
+                line = input("你> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+            if not line:
+                continue
+            if line.lower() in ("退出", "exit", "quit", "q", "bye"):
+                break
+            r = ag.ask(line, backend=a.backend)
+            print("助手> " + (r.get("reply") or ""))
+            if r.get("tool_trace"):
+                print("（工具调用：%s）" % " → ".join("%s(%s)" % (t["tool"], "ok" if t["ok"] else "失败") for t in r["tool_trace"]))
+            print()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

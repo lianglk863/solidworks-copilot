@@ -1,5 +1,25 @@
 # 变更记录
 
+## V2.1.0 — 2026-12-24
+
+定位明确为 **AI 设计辅助人工作图**：新增自建智能体（会答、会带、确认后替你干），去掉对本机 Ollama qwen3:8b 的依赖（模型已按用户要求删除）。
+
+### 新增
+
+- **`pipeline/agent.py` 自建智能体**：12 个工具（sw_status / manual_guide / manual_plan / parse_requirement / run_pipeline / check_drawing / dfm_check / gdt_lookup / read_report / list_outputs / install_material_lib / agent_help）；15 个 SW 2023 中文界面手动操作主题 + 报错速查 + GB 孔规格 + GD&T 速查；口语需求确定性解析（缺项只问不编）；按设计单生成带数值的手动步骤；`run_pipeline(confirmed=True)` 硬门禁，未确认只回确认清单。三种入口：离线路由（无任何 LLM/key 可用）、OpenAI 兼容 function calling 工具循环、交互 CLI（`-i` / `--ask`）。
+- **`pipeline/agent_mcp.py` MCP 服务（stdio，无第三方依赖）**：供 WorkBuddy 等 MCP 客户端当大脑调用同一套工具；已登记到 `~/.workbuddy/mcp.json`（键 `solidworks-copilot-agent`，备份 `backup/workbuddy_mcp.json.bak_20261224`）。
+- **`tests/test_agent.py` 12 项离线单测**：需求解析三例（完整/第二样例/缺项不编数）、手动指导、手动方案数值、确认门禁、离线路由计划-确认-取消-不误触、LLM function calling stub 循环与端点不可达降级、MCP stdio 往返（initialize/tools list/tools call/未知方法）。
+
+### 实测（SolidWorks 2023 SP1.0，离线规则模式）
+
+- 120×80×10、4×φ11 边距 15、立板 120×70×10、1 片 40×50×8、Q345B 热镀锌：状态查询 → 手动指导 → 需求解析一次正确 → 手动方案（孔心 (±45,±25)、孔距 90×50、质量估算 0.754/0.659/0.063 kg）→ 确认后 54.2 s、0 错误：材质 Q345B 0.7238/0.6594/0.0628 kg、配合 6/6、干涉 0、自动尺寸 [1,8,0]/[2,1,0]/[0,1,2]、下料 1.4460 kg。日志 `logs/agent_demo_20261224.log`，输出 `pipeline_out/bracket_120x80_20261224_111253`。
+- 环境处置：Ollama `qwen3:8b` 已删（释放 5.2 GB，`ollama list` 为空）；SolidWorks 长会话退化导致 `InsertModelAnnotations3` 静默失效，重启 SLDWORKS.exe 后恢复（已写入 README 边界）。
+
+### 说明
+
+- `pipeline/ai_bridge.py`（V2.0 两段式草稿+汇报）保留但退为备用；新流程请用 `agent.py` / `agent_mcp.py`。
+- 本机云端 key 现状：DeepSeek/QClaw 401、DashScope 账号欠费停用 → LLM 工具调用仅通过 stub 单测验证代码路径；日常直接问 WorkBuddy（MCP）或离线 CLI。
+
 ## V2.0.0 — 2026-12-24
 
 V2 设计流水线补全版：工程图自动带出尺寸、材质写入让标题栏质量现算、装配加配合并用真实干涉检查替代解析预判、接真实 LLM 端点跑通「口语需求 → 设计单 → 人确认 → 流水线 → 报告回传 AI」闭环。V1 面板功能不变。

@@ -1,10 +1,10 @@
-# SolidWorks Copilot V2.0.0
+# SolidWorks Copilot V2.1.0
 
-给 SolidWorks 2023 配的本地「带教 + 交图把关」工具（V1 面板）+「设计单到工程图/下料」的参数化生成流水线（V2 `pipeline/`）。
+给 SolidWorks 2023 配的本地「带教 + 交图把关」工具（V1 面板）+「设计单到工程图/下料」的参数化生成流水线（V2 `pipeline/`）+「会答、会带、确认后替你干」的自建智能体（V2.1 `pipeline/agent.py`、`agent_mcp.py`）。定位：**AI 设计辅助人工作图**。
 
 V1 面板只在本机 `127.0.0.1:8765` 运行，不联网、不上传模型；V2 流水线可选接本机/云端 OpenAI 兼容 LLM 端点（不配也能用手填设计单）。
 
-版本：`2.0.0`（见 `VERSION`、`CHANGELOG.md`）
+版本：`2.1.0`（见 `VERSION`、`CHANGELOG.md`）
 
 ---
 
@@ -123,6 +123,8 @@ solidworks-copilot/
 ├─ verification.py        V-01..V-06 真机验收
 ├─ dfm.py                 GD&T 速查 + 防 NG 参数体检
 ├─ pipeline/              V2 设计流水线（spec/modeler/drafting/cutlist/runner/ai_bridge + materials/gb_steel.sldmat）
+│  ├─ agent.py            自建智能体：工具集 + 离线路由 + OpenAI 兼容工具调用循环 + 交互 CLI
+│  └─ agent_mcp.py        自建智能体 MCP 服务（stdio），WorkBuddy 等客户端直接当大脑用
 ├─ rules/                 sop_rules.json、permission.example.json
 ├─ panel/                 index.html（现代浏览器）、ie.html（IE / TaskPane）
 ├─ addin_taskpane/        C# TaskPane 插件源码、编译与用户级挂载脚本
@@ -172,6 +174,7 @@ python tests\test_t3_t4.py
 python tests\test_five_ports.py
 python tests\test_three_localized.py
 python tests\test_pipeline.py
+python tests\test_agent.py
 ```
 
 - 测试在 `tests/_sample_pdf`、`tests/_sample_dxf` 重新生成样例；真实国标 PDF 校准仅在样例文件存在时执行，不存在自动跳过。
@@ -219,3 +222,26 @@ python tests\test_pipeline.py
 
   流程：口语需求 → LLM 草拟设计单（必须过校验）→ 打印摘要 → **人工确认 y/N**（`--yes` 仅演示用）→ 跑流水线 → 摘要回传 LLM → 中文汇报。本机实测 `qwen3:8b` 闭环 111.9 s；云端点只需换 base_url / model / key。
 - 已知边界：尺寸位置自动摆放、倒角/圆角/形位公差/粗糙度/公差配合未自动标注；自动缩比例时标题栏「比例」不自动改写；装配体图不带零件尺寸（需人工补总体尺寸）；干涉只查静态重叠；下料未套料；LLM 只做「草拟设计单 + 读报告写人话」，设计单必须人确认，不直接碰 SolidWorks。
+
+## 自建智能体（V2.1.0，2026-12-24）——AI 设计辅助人工作图
+
+`pipeline/agent.py` 把「查状态 / 手动指导 / 需求转设计单 / 确认后自动建模 / 图纸体检 / DFM / 报告解读」做成同一套工具（12 个），三种用法共用：
+
+1. **在 WorkBuddy 里直接问（推荐，不需要任何额外 LLM key）**：`pipeline/agent_mcp.py` 已登记到 `~/.workbuddy/mcp.json`（键名 `solidworks-copilot-agent`，原配置备份在 `backup/workbuddy_mcp.json.bak_20261224`）。在连接器管理页右上角自定义连接器里点「信任」后生效，然后直接在对话里说：
+   - 「我现在 SolidWorks 什么状态 / 草图是不是完全定义」
+   - 「拉伸凸台怎么手动做 / 工程图怎么带尺寸 / 材质在哪写 / 欠定义怎么办 / M8 孔多大」
+   - 「要一个 120x80 的 L 型支架：底板 10 厚，四个 φ11 孔离边 15，立板 120x70x10，一片 40x50x8 筋板，Q345B 热镀锌」→ 出设计单摘要 → 你说「确认」才建模；说「手动做」给你带数值的手把手步骤。
+2. **命令行交互**（离线规则即可用）：
+
+        python pipeline\agent.py -i
+        python pipeline\agent.py --ask "拉伸凸台怎么手动做"
+        python pipeline\agent.py --ask "要一个120x80的L型支架…"
+
+   对话里回复「确认」→ 自动建模出图（约 55 s，4 张工程图 + 3 张下料 DXF + 报告）；回复「手动做」→ 按你的尺寸给手动步骤；回复「取消」→ 什么都不动。
+3. **接任意 OpenAI 兼容端点当大脑**（可选）：设 `SW_AI_BASE_URL` / `SW_AI_MODEL` / `SW_AI_API_KEY`，`chat_llm()` 用 function calling 自动选工具（stub 单测已覆盖；本机 Ollama qwen3:8b 已按要求删除，云端 DeepSeek/DashScope 现有 key 均无效，换成有效 key 即可，不改代码）。LLM 不可用时自动退回离线规则并在回复里注明。
+
+工具清单：`sw_status`（只读状态）、`manual_guide`（15 个手动主题 + 报错速查 + GB 孔规格 + GD&T）、`manual_plan`（按设计单生成带数值的手动步骤）、`parse_requirement`（确定性解析，缺项只问不编）、`run_pipeline`（**confirmed 硬门禁**，未确认只回确认清单）、`check_drawing`、`dfm_check`、`gdt_lookup`、`read_report`、`list_outputs`、`install_material_lib`、`agent_help`。
+
+真机实测（离线规则模式，SolidWorks 2023 SP1.0）：120×80×10、4×φ11 边距 15、立板 120×70×10、1 片 40×50×8 筋板、Q345B 热镀锌 → 需求解析一次正确 → 先给出手动方案（含孔心坐标、拉伸深度、质量估算）→ 确认后流水线 54.2 s、0 错误：配合 6/6、干涉 0 处、体积校验通过、工程图自动尺寸 [1,8,0]/[2,1,0]/[0,1,2]、标题栏 Q345B 质量 0.724/0.659/0.063 kg、下料合计 1.4460 kg。日志 `logs/agent_demo_20261224.log`，输出 `pipeline_out/bracket_120x80_20261224_111253`。
+
+已知边界：离线规则模式只认内置意图与支架类需求句式，自由问答需接 WorkBuddy(MCP) 或 LLM 端点；手动指导文本按 SW 2023 中文界面写，不同版本菜单名可能略有差异；自动建模仍限「底板+立板+1~2 片三角筋板」拓扑。**SolidWorks 长时间运行后 `InsertModelAnnotations3` 可能静默返回空（工程图提示未带出自动尺寸）——重启 SolidWorks 再跑即恢复（2026-12-24 实测）。**
