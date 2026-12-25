@@ -22,6 +22,7 @@ V2.9 之后两项增量（不改 V2.9 柱间支撑构造与 V2.8 全部整改）
 - 效果图从 V3.0 成品重拍（`_test/_shots_v30all.py` + `_finalize_v30_images.py`）→ `效果图_V3.0/` 12 PNG + `手机版/` 12 JPG。
 - 成品目录：`D:/deliverables/粮仓/2026-12-25_V3.0/`；V2.9/V2.8 旧版原样保留。
 - `knowledge/` 联网建库（2026-12-25）：机械制图国标（GB/T 14689/14690/14691/14692/4457.4/4458.4/1800/1804/1182/131/4459.1/324 等）、SOLIDWORKS 官网功能与 COM API、出图规范与自查清单、30 条 kb.json + kb_search.py + preflight.py；智能体新增 kb_search / preflight_check 两个工具（共 14 个）。
+- `knowledge/` 深化 v2.0.0（2026-12-25）：联网核实 GB/T 1800.2-2020 IT 数值表/基本偏差/基孔制 13 组优先配合、GB/T 1804 全表、GB/T 4458.5、GB/T 1182-2018 14 特征与 MMR/LMR/RPR、GB/T 131-2006、GB 50017-2017 7.2.1/7.4.6/11.3/附录 D、GB/T 13912-2020、SOLIDWORKS 2024 API Help（CreateDrawViewFromModelView3/InsertBomTable4/ExportToDWG2 位掩码/Create3DBoundingBox）与官网 AI Virtual Companions/Cloud 能力；新增 04~07 四份深化文档，kb.json 30→61 条（11 类），kb_search.py 增多词 AND/相关度排序/--file/--stats（旧调用兼容），preflight.py 增 P9~P16（共 17 项门禁，正反例实测通过）；README/INDEX 同步。
 
 ## V2.9.0 — 2026-12-25
 

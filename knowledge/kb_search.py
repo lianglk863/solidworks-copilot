@@ -23,12 +23,16 @@ def load():
         return json.load(f)
 
 
-def search(kb, query="", standard="", cat="", entry_id=""):
-    """返回匹配条目列表；多条件取交集。query 匹配 title/keywords/summary/standard/id。"""
-    q = (query or "").strip().lower()
+def search(kb, query="", standard="", cat="", entry_id="", file_name=""):
+    """返回匹配条目列表；多条件取交集。query 支持空格分词 AND，按命中词数降序。
+
+    v2.0.0：新增 file_name 过滤与相关度排序；旧四参调用完全兼容。
+    """
+    tokens = [t for t in (query or "").strip().lower().split() if t]
     st = (standard or "").strip().lower()
     c = (cat or "").strip().lower()
     eid = (entry_id or "").strip().lower()
+    fn = (file_name or "").strip().lower()
     out = []
     for e in kb["entries"]:
         if eid and e["id"].lower() != eid:
@@ -37,15 +41,28 @@ def search(kb, query="", standard="", cat="", entry_id=""):
             continue
         if st and st not in e["standard"].lower():
             continue
-        if q:
+        if fn and fn not in e["file"].lower():
+            continue
+        score = 0
+        if tokens:
             hay = " ".join([
                 e["id"], e["cat"], e["standard"], e["title"],
-                e["summary"], " ".join(e["keywords"]),
+                e["summary"], " ".join(e["keywords"]), e["file"],
             ]).lower()
-            if q not in hay:
+            if not all(t in hay for t in tokens):
                 continue
-        out.append(e)
-    return out
+            score = sum(hay.count(t) for t in tokens)
+        out.append((score, e))
+    out.sort(key=lambda x: (-x[0], x[1]["id"]))
+    return [e for _, e in out]
+
+
+def stats(kb):
+    """按分类统计条目数。"""
+    from collections import Counter
+    return {"version": kb["version"], "total": len(kb["entries"]),
+            "files": kb.get("files", []),
+            "by_cat": dict(Counter(e["cat"] for e in kb["entries"]))}
 
 
 def format_entry(e):
@@ -66,14 +83,19 @@ def main():
     ap.add_argument("--standard", default="")
     ap.add_argument("--cat", default="")
     ap.add_argument("--id", default="")
+    ap.add_argument("--file", default="", help="按来源文件名过滤")
+    ap.add_argument("--stats", action="store_true", help="显示知识库统计")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     kb = load()
+    if a.stats:
+        print(json.dumps(stats(kb), ensure_ascii=False, indent=2))
+        return
     if a.list:
-        rows = kb["entries"]
+        rows = search(kb, "", a.standard, a.cat, a.id, a.file)
     else:
-        rows = search(kb, a.query, a.standard, a.cat, a.id)
+        rows = search(kb, a.query, a.standard, a.cat, a.id, a.file)
     if a.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
     else:
