@@ -133,16 +133,20 @@ DEFAULTS = {
     "roof_rung_len": 400.0,
     "roof_rung_section": 20.0,
     "roof_rung_pitch": 300.0,
-    # X 向斜撑（□80×80×4 方管 + 32 块水平连接板 + 64 套 M16）
-    "brace_tube": 80.0,
+    # 柱间支撑（V2.9 按市场同类产品做法：每跨上/下两道横撑 + 单道斜撑；方管端部插节点板 + 2×M16 穿螺栓）
+    "brace_tube": 80.0,          # 横撑/斜撑方管边长 □80×80×4（与旧版同规格，沿用参数名）
     "brace_wall": 4.0,
-    "brace_z_lo": 212.0,         # 斜撑下端中心高
-    "brace_z_hi": 1700.0,        # 斜撑上端中心高（低于环梁底 74）
-    "brace_plate_size": 180.0,   # 连接板沿面法向外伸 180（宽 70）
-    "brace_plate_t": 10.0,
-    "brace_face_off": 95.0,     # 斜撑端中心距支腿面（沿支腿切向）
-    "brace_bolt_off": 30.0,      # 两螺栓距斜撑端中心沿杆轴 ±
-    "brace_bolt_d": 18.0,
+    "brace_z_lo": 285.0,         # 下横撑轴线高
+    "brace_z_hi": 1675.0,        # 上横撑轴线高（节点板上缘 1755 < 环梁底 1784）
+    "brace_gap": 15.0,           # 方管端面距支腿安装面轴向间隙
+    "brace_bolt_d1": 55.0,       # 第 1 排 M16 距支腿面（沿杆轴）
+    "brace_bolt_d2": 115.0,      # 第 2 排 M16 距支腿面（沿杆轴）
+    "brace_gusset_t": 12.0,      # 节点板厚
+    "brace_gusset_end": 160.0,   # 节点板沿杆轴从支腿面外伸至端头
+    "brace_gusset_hh": 80.0,     # 节点板半高（相对杆轴）
+    "brace_diag_off": 85.0,      # 斜撑端在节点板上相对同层横撑轴线的竖向避让偏移
+    "brace_bolt_d": 18.0,        # 螺栓孔径 φ18（M16）
+    "brace_hex_h": 14.0,         # 六角头/螺母厚
     # 锥斗上口法兰
     "hop_top_flange_out_r": 2240.0,
     "hop_top_flange_t": 14.0,
@@ -244,9 +248,11 @@ def derive(p=None):
     rls = c["roof_ladder_r_start"]
     rle = c["roof_ladder_r_end"]
     roof_rung_rs = _roof_rung_positions(c, r_crest)
-    # 斜撑
+    # 斜撑 / 横撑（柱间支撑 V2.9）：跨内两腿安装面之间的水平净距与斜撑升高
     n = c["n_legs"]
     rl = c["leg_circle_r"]
+    _blh = 2.0 * rl * math.sin(math.pi / n) - c["leg_tube"] * math.cos(math.pi / n)
+    _bdz = c["brace_z_hi"] - c["brace_z_lo"] - 2.0 * c["brace_diag_off"]
     # 下口法兰螺栓极坐标
     out_polar = [(c["out_bolt_circle_r"], 2 * math.pi * k / c["out_flange_bolts"] + math.pi / c["out_flange_bolts"])
                  for k in range(c["out_flange_bolts"])]
@@ -285,8 +291,11 @@ def derive(p=None):
         "out_bolts_polar": out_polar,
         "htf_bolts_polar": htf_polar,
         "eave_bolts_polar": eave_polar,
-        "brace_len": math.hypot(2 * rl * math.sin(math.pi / n) - 2 * 75.0,
-                                c["brace_z_hi"] - c["brace_z_lo"]),
+        "brace_bay_clear": _blh,
+        "brace_tie_len": _blh - 2 * c["brace_gap"],
+        "brace_diag_dz": _bdz,
+        "brace_diag_len": math.hypot(_blh, _bdz) - 2 * c["brace_gap"],
+        "brace_diag_deg": math.degrees(math.atan2(_bdz, _blh)),
         "capacity_m3": math.pi * (R / 1000.0) ** 2 * (cyl_h / 1000.0)
                        + math.pi * (c["hopper_top_r"] / 1000.0) ** 2 * (hop_h / 1000.0) / 3.0,
     })
@@ -433,12 +442,24 @@ def cut_list(c):
     rows.append(("环梁上翼缘环", "Q235B钢板 t=%.0f" % c["ring_top_flange_t"],
                  "φ%.0f/φ%.0f×%.0f，48×φ%.0f 孔 @φ%.0f" % (2 * c["ring_out_r"], 2 * c["ring_top_in_r"], c["ring_top_flange_t"], c["base_bolt_hole_d"], 2 * c["hop_top_bolt_circle_r"]),
                  1, "mm", "z%.0f..%.0f，托筒身底缘并承接锥斗上口法兰" % (c["z_rtf0"], c["z_ring1"])))
-    rows.append(("X 向斜撑", "Q235B方管 □%.0f×%.0f×%.0f" % (c["brace_tube"], c["brace_tube"], c["brace_wall"]),
-                 "长%.0f" % c["brace_len"], c["n_legs"] * 2, "mm",
-                 "每跨 2 根，z%.0f→%.0f，径向错开 ±40 并行不交叉，两端坐落连接板" % (c["brace_z_lo"], c["brace_z_hi"])))
-    rows.append(("斜撑连接板", "Q235B钢板 t=%.0f" % c["brace_plate_t"],
-                 "%.0f×%.0f，2×φ%.0f 孔 间距%.0f" % (c["brace_plate_size"], c["brace_plate_size"], c["brace_bolt_d"], 2 * c["brace_bolt_off"]),
-                 c["n_legs"] * 4, "mm", "焊于支腿切向面，上/下端各 1 块，2×M16 拧入斜撑底壁"))
+    rows.append(("横撑（水平系杆）", "Q235B方管 □%.0f×%.0f×%.0f" % (c["brace_tube"], c["brace_tube"], c["brace_wall"]),
+                 "长%.0f" % c["brace_tie_len"], c["n_legs"] * 2, "mm",
+                 "每跨上/下两道 z%.0f / z%.0f，端面平切距腿面 %.0f，套节点板 2×M16×110" % (
+                     c["brace_z_lo"], c["brace_z_hi"], c["brace_gap"])))
+    rows.append(("斜撑", "Q235B方管 □%.0f×%.0f×%.0f" % (c["brace_tube"], c["brace_tube"], c["brace_wall"]),
+                 "长%.0f" % c["brace_diag_len"], c["n_legs"], "mm",
+                 "每跨 1 根，z%.0f→%.0f，坡度 %.2f°，端面垂直杆轴平切，套节点板 2×M16×110" % (
+                     c["brace_z_lo"] + c["brace_diag_off"], c["brace_z_hi"] - c["brace_diag_off"], c["brace_diag_deg"])))
+    rows.append(("支撑节点板（横撑节点）", "Q235B钢板 t=%.0f" % c["brace_gusset_t"],
+                 "%.0f×%.0f，2×φ%.0f 孔（距腿面 %.0f/%.0f）" % (
+                     2 * c["brace_gusset_hh"], c["brace_gusset_end"], c["brace_bolt_d"], c["brace_bolt_d1"], c["brace_bolt_d2"]),
+                 c["n_legs"] * 2, "mm", "竖板置于跨竖向平面，贴腿面起向跨内伸，焊于支腿（hf6）"))
+    rows.append(("支撑节点板（横撑+斜撑共用）", "Q235B钢板 t=%.0f" % c["brace_gusset_t"],
+                 "五边形 外包 %.0f×%.0f，4×φ%.0f 孔" % (
+                     c["brace_gusset_end"] + c["brace_gusset_hh"] * math.sin(math.atan2(c["brace_diag_dz"], c["brace_bay_clear"])),
+                     c["brace_diag_off"] + c["brace_gusset_hh"] * (1 + math.cos(math.atan2(c["brace_diag_dz"], c["brace_bay_clear"]))),
+                     c["brace_bolt_d"]),
+                 c["n_legs"] * 2, "mm", "横撑臂（沿跨水平）+ 斜撑臂（坡度 %.2f°）整体下料，焊于支腿（hf6）" % c["brace_diag_deg"]))
     rows.append(("顶部护栏环杆", "Q235B扁钢 −%.0f×%.0f" % (c["guard_bar_h"], c["guard_bar_thick"]),
                  "弧形 r%.0f~%.0f，展开长/道 ≈%.0f" % (c["guard_ring_r"] - c["guard_bar_thick"] / 2.0, c["guard_ring_r"] + c["guard_bar_thick"] / 2.0,
                                                2 * math.pi * c["guard_ring_r"] * (1 - c["guard_gate_half_deg"] / 180.0)),
@@ -496,71 +517,149 @@ def cut_list_markdown(c):
     return "\n".join(s)
 
 
-def brace_layout(c):
-    """X 向斜撑布置（纯几何）：每跨 2 根 □80×80×4，径向错开 ±(C+gap) 不交叉。
+def _hull2d(pts):
+    """二维点集凸包（Andrew monotone chain），逆时针，无重复末点。"""
+    P = sorted(set((round(x, 6), round(y, 6)) for x, y in pts))
+    if len(P) <= 2:
+        return P
 
-    每根斜撑：低端 A / 高端 B 端面下棱坐在 180×70×10 水平连接板顶面；
-    连接板从支腿切向面外伸 180、宽 70、焊于支腿切向面，每板 2×M16（沿杆轴 15 / 55 处，头在板下）。
-    dz_b = 方管半高 × cosφ（斜杆端面最低棱到轴线的高差）。
-    返回 [{'A','B','dz_b','plateA':{'origin','ex','ey','lx0','lx1','ly0','ly1'},'boltsA':[...], ...}]
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lo = []
+    for p in P:
+        while len(lo) >= 2 and cross(lo[-2], lo[-1], p) <= 1e-9:
+            lo.pop()
+        lo.append(p)
+    up = []
+    for p in reversed(P):
+        while len(up) >= 2 and cross(up[-2], up[-1], p) <= 1e-9:
+            up.pop()
+        up.append(p)
+    return lo[:-1] + up[:-1]
+
+
+def _clip_s_ge0(poly):
+    """Sutherland-Hodgman：保留局部坐标 s>=0 半平面（节点板贴腿面）。"""
+    out = []
+    n = len(poly)
+    for i in range(n):
+        a, b = poly[i], poly[(i + 1) % n]
+        ia, ib = a[0] >= -1e-9, b[0] >= -1e-9
+        if ia:
+            out.append(a)
+        if ia != ib:
+            t = a[0] / (a[0] - b[0])
+            out.append((0.0, a[1] + t * (b[1] - a[1])))
+    return out
+
+
+def _poly_area(poly):
+    s = 0.0
+    for i in range(len(poly)):
+        a, b = poly[i], poly[(i + 1) % len(poly)]
+        s += a[0] * b[1] - a[1] * b[0]
+    return 0.5 * s
+
+
+def brace_layout(c):
+    """柱间支撑布置（纯几何，V2.9 按市场同类产品做法）。
+
+    每跨（相邻两腿之间）：
+    - 横撑（水平系杆）2 道：下 z=brace_z_lo、上 z=brace_z_hi，轴线沿跨弦水平；
+    - 斜撑 1 根：由第 i 腿下节点升至第 i+1 腿上节点（绕环同向，坡度≈35.9°）；
+    - 节点板 4 块/跨（共 8x4=32 块）：竖板置于跨竖向平面，自腿面 s=0 向跨内伸出；
+      纯横撑节点为 160x160 矩形；与斜撑共用节点为「横撑臂 + 斜撑臂」凸包（斜撑臂
+      在 s=0 处竖向偏移 ±brace_diag_off 起坡，与横撑方管避让不打架）；
+    - 杆件方管垂直杆轴平切，端面距腿面留 brace_gap 安装间隙，端部套在节点板上（开槽插板）；
+      每端 2 颗 M16 水平穿螺栓（沿跨平面法向），位于沿杆轴 d1/d2 处。
+    返回 dict：bays / gussets / members / bolts（坐标全为世界 mm）。
     """
     n = c["n_legs"]
     rl = c["leg_circle_r"]
     half = c["leg_tube"] / 2.0
-    C = c["brace_tube"] / 2.0
-    off = C + c["gap"]
-    fo = c["brace_face_off"]
-    po = c["brace_plate_size"]      # 板外伸长（沿 ex）
-    pw = 35.0                        # 板半宽（ey）
-    bds = (15.0, 55.0)               # 螺栓距端面沿杆轴
-    z_lo, z_hi = c["brace_z_lo"], c["brace_z_hi"]
-    out = []
+    gap = c["brace_gap"]
+    d1, d2 = c["brace_bolt_d1"], c["brace_bolt_d2"]
+    Le = c["brace_gusset_end"]
+    hg = c["brace_gusset_hh"]
+    off = c["brace_diag_off"]
+    zL, zH = c["brace_z_lo"], c["brace_z_hi"]
+    bays, gussets, members, bolts = [], [], [], []
     for i in range(n):
-        t0, t1 = c["leg_angles"][i], c["leg_angles"][(i + 1) % n]
-        P0 = (rl * math.cos(t0), rl * math.sin(t0))
-        P1 = (rl * math.cos(t1), rl * math.sin(t1))
-        T0 = (-math.sin(t0), math.cos(t0))
-        T1 = (-math.sin(t1), math.cos(t1))
-        E0 = (math.cos(t0), math.sin(t0))
-        E1 = (math.cos(t1), math.sin(t1))
-        ch = (P1[0] - P0[0], P1[1] - P0[1])
-        cl = math.hypot(*ch)
-        ux, uy = ch[0] / cl, ch[1] / cl
-        nx, ny = -uy, ux
-        F0 = (P0[0] + T0[0] * half, P0[1] + T0[1] * half)
-        F1 = (P1[0] - T1[0] * half, P1[1] - T1[1] * half)
-        for s in (1, -1):
-            A = (F0[0] + T0[0] * fo + nx * off * s, F0[1] + T0[1] * fo + ny * off * s, z_lo)
-            B = (F1[0] - T1[0] * fo + nx * off * s, F1[1] - T1[1] * fo + ny * off * s, z_hi)
-            bdx, bdy = B[0] - A[0], B[1] - A[1]
-            blh = math.hypot(bdx, bdy)
-            bux, buy = bdx / blh, bdy / blh
-            cosphi = blh / math.hypot(blh, z_hi - z_lo)
-            dz_b = C * cosphi
-
-            def plate(P, ex, ey):
-                dx, dy = P[0] - F0[0], P[1] - F0[1]
-                # 通用：以 origin/ex/ey 表述
-                return None
-
-            # 端部在当前连接板坐标系 (origin=腿面点, ex=面法向, ey=面内切向) 的局部坐标
-            def local(P, origin, ex, ey):
-                dx, dy = P[0] - origin[0], P[1] - origin[1]
-                return dx * ex[0] + dy * ex[1], dx * ey[0] + dy * ey[1]
-
-            lxA, lyA = local(A, F0, T0, E0)
-            lxB, lyB = local(B, F1, (-T1[0], -T1[1]), E1)
-            boltsA = [(A[0] + bux * d, A[1] + buy * d) for d in bds]
-            boltsB = [(B[0] + bux * d, B[1] + buy * d) for d in bds]
-            out.append({
-                "A": A, "B": B, "dz_b": dz_b,
-                "plateA": {"origin": F0, "ex": T0, "ey": E0, "lx0": 0.0, "lx1": po,
-                           "ly0": lyA - pw, "ly1": lyA + pw},
-                "plateB": {"origin": F1, "ex": (-T1[0], -T1[1]), "ey": E1, "lx0": 0.0, "lx1": po,
-                           "ly0": lyB - pw, "ly1": lyB + pw},
-                "boltsA": boltsA, "boltsB": boltsB,
-            })
-    return out
+        th0, th1 = c["leg_angles"][i], c["leg_angles"][(i + 1) % n]
+        P0 = (rl * math.cos(th0), rl * math.sin(th0))
+        P1 = (rl * math.cos(th1), rl * math.sin(th1))
+        T0 = (-math.sin(th0), math.cos(th0))
+        T1 = (-math.sin(th1), math.cos(th1))
+        Q0 = (P0[0] + T0[0] * half, P0[1] + T0[1] * half)
+        Q1 = (P1[0] - T1[0] * half, P1[1] - T1[1] * half)
+        dx, dy = Q1[0] - Q0[0], Q1[1] - Q0[1]
+        Lh = math.hypot(dx, dy)
+        uh = (dx / Lh, dy / Lh)
+        nb = (-uh[1], uh[0])
+        bays.append({"i": i, "Q0": Q0, "Q1": Q1, "uh": uh, "nb": nb, "Lh": Lh})
+        r3 = math.hypot(Lh, zH - zL - 2.0 * off)
+        cb, sb = Lh / r3, (zH - zL - 2.0 * off) / r3
+        for side in (0, 1):
+            Q = Q0 if side == 0 else Q1
+            us = uh if side == 0 else (-uh[0], -uh[1])
+            for lvl, zN in (("lo", zL), ("hi", zH)):
+                has_diag = (side == 0 and lvl == "lo") or (side == 1 and lvl == "hi")
+                pts = [(0.0, -hg), (Le, -hg), (Le, hg), (0.0, hg)]
+                anchors = [(d1, 0.0), (d2, 0.0)]
+                if has_diag:
+                    sgn = 1.0 if side == 0 else -1.0      # side0 斜撑上升，side1 斜撑下降
+                    yc = off if lvl == "lo" else -off     # 斜撑端相对横撑轴线竖向避让
+                    sb_l = sb * sgn
+                    nb2 = (-sb_l, cb)
+                    D0 = (0.0, yc)
+                    Fd = (D0[0] + Le * cb, D0[1] + Le * sb_l)
+                    pts += [(D0[0] + hg * nb2[0], D0[1] + hg * nb2[1]),
+                            (D0[0] - hg * nb2[0], D0[1] - hg * nb2[1]),
+                            (Fd[0] + hg * nb2[0], Fd[1] + hg * nb2[1]),
+                            (Fd[0] - hg * nb2[0], Fd[1] - hg * nb2[1])]
+                    anchors += [(D0[0] + cb * d1, D0[1] + sb_l * d1),
+                                (D0[0] + cb * d2, D0[1] + sb_l * d2)]
+                    poly = _clip_s_ge0(_hull2d(pts))
+                else:
+                    poly = pts
+                cut = []
+                for pt_ in poly:
+                    if not cut or abs(pt_[0] - cut[-1][0]) > 1e-6 or abs(pt_[1] - cut[-1][1]) > 1e-6:
+                        cut.append(pt_)
+                if len(cut) > 1 and abs(cut[0][0] - cut[-1][0]) < 1e-6 and abs(cut[0][1] - cut[-1][1]) < 1e-6:
+                    cut.pop()
+                poly = cut
+                if _poly_area(poly) < 0:
+                    poly = list(reversed(poly))
+                gussets.append({"bay": i, "side": side, "level": lvl, "diag": has_diag,
+                                "Q": Q, "z": zN, "us": us, "nb": nb, "poly": poly,
+                                "anchors": anchors})
+        for lvl, zN in (("lo", zL), ("hi", zH)):
+            A = (Q0[0] + uh[0] * gap, Q0[1] + uh[1] * gap, zN)
+            B = (Q1[0] - uh[0] * gap, Q1[1] - uh[1] * gap, zN)
+            members.append({"bay": i, "kind": "tie", "level": lvl, "A": A, "B": B,
+                            "axis": (uh[0], uh[1], 0.0), "nb": nb})
+            for endp, sgn in ((Q0, 1.0), (Q1, -1.0)):
+                for d in (d1, d2):
+                    pt = (endp[0] + uh[0] * d * sgn, endp[1] + uh[1] * d * sgn, zN)
+                    bolts.append({"bay": i, "kind": "tie", "level": lvl,
+                                  "end": 0 if sgn > 0 else 1, "pt": pt, "n": nb})
+        S = (Q0[0], Q0[1], zL + off)
+        E = (Q1[0], Q1[1], zH - off)
+        dv = (E[0] - S[0], E[1] - S[1], E[2] - S[2])
+        L3 = math.sqrt(dv[0] ** 2 + dv[1] ** 2 + dv[2] ** 2)
+        u3 = (dv[0] / L3, dv[1] / L3, dv[2] / L3)
+        A3 = tuple(S[k] + u3[k] * gap for k in range(3))
+        B3 = tuple(E[k] - u3[k] * gap for k in range(3))
+        members.append({"bay": i, "kind": "diag", "level": "lo-hi", "A": A3, "B": B3,
+                        "axis": u3, "nb": nb})
+        for endp, sgn in ((S, 1.0), (E, -1.0)):
+            for d in (d1, d2):
+                pt = tuple(endp[k] + u3[k] * d * sgn for k in range(3))
+                bolts.append({"bay": i, "kind": "diag", "level": "lo-hi",
+                              "end": 0 if sgn > 0 else 1, "pt": pt, "n": nb})
+    return {"bays": bays, "gussets": gussets, "members": members, "bolts": bolts}
 
 
 def rotated_poly(cx, cy, half_w, half_h, th):

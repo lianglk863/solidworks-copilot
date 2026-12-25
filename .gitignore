@@ -69,3 +69,7 @@ _preview_dxf_region.py
 # V2.8 取景/草稿临时脚本（不入库；成品链路脚本 _verify_silo_v28.py/_render_dxf_v28.py/_finalize_v28_images.py/gen_silo_v28_docs.py 入库）
 _shots_v28*.py
 _tail_v28.py
+
+# V2.9 取景/草稿临时脚本（不入库；成品链路 _verify_silo_v29.py/_render_dxf_v28.py/_finalize_v29_images.py/gen_silo_v29_docs.py 入库）
+_shots_v29*.py
+_tail_v29.py

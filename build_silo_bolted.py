@@ -176,6 +176,122 @@ def _strut_rib(d, A, B, width_t, thick_ns, off_ns=0.0, off_t=0.0):
     d.EditRebuild3()
 
 
+def _poly3d(d, pts_mm, thick_mm, label="3D板"):
+    """任意方位平面多边形（世界 mm 顶点）→ 3D 草图 → 平面曲面 → 两面对称加厚 thick_mm。"""
+    sm = b._sm(d)
+    pm = [(p[0] / 1000.0, p[1] / 1000.0, p[2] / 1000.0) for p in pts_mm]
+    n = len(pm)
+    sm.Insert3DSketch(True)
+    for i in range(n):
+        a, c = pm[i], pm[(i + 1) % n]
+        sm.CreateLine(a[0], a[1], a[2], c[0], c[1], c[2])
+    sm.Insert3DSketch(True)
+    sk = d.FeatureByPositionReverse(0)
+    d.ClearSelection2(True)
+    sk.Select2(False, 0)
+    if not d.InsertPlanarRefSurface():
+        raise RuntimeError("平面曲面失败：" + label)
+    d.EditRebuild3()
+    sf = d.FeatureByPositionReverse(0)
+    d.ClearSelection2(True)
+    sf.Select2(False, 1)
+    th = b._fm(d).FeatureBossThicken(thick_mm / 2000.0, 2, 0, False, False, True, True)
+    if th is None:
+        raise RuntimeError("3D 加厚失败：" + label)
+    return th
+
+
+def _nbody(d):
+    return len(typed("IPartDoc", d).GetBodies2(0, True) or [])
+
+
+def _poly3d_safe(d, pts_mm, thick_mm, label="3D板", tries=6):
+    """_poly3d 的稳健版：以实体数是否增加判定成败；失败清选区、重建、复位草图设置后重试（最多 tries 次）。"""
+    last = ""
+    for att in range(tries):
+        n0 = _nbody(d)
+        try:
+            th = _poly3d(d, pts_mm, thick_mm, label)
+            if _nbody(d) > n0:
+                if att:
+                    b._log("  重试成功 %s（第 %d 次）" % (label, att + 1))
+                return th
+            last = "加厚返回但实体数未增加"
+        except Exception as e:
+            last = str(e)
+            if _nbody(d) > n0:
+                return None
+        d.ClearSelection2(True)
+        try:
+            d.EditRebuild3()
+            sm = b._sm(d)
+            for attr, val in (("AddToDB", True), ("DisplayWhenAdded", False), ("InferenceMode", False)):
+                try:
+                    setattr(sm, attr, val)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        time.sleep(0.4)
+    raise RuntimeError("3D 加厚重试 %d 次仍失败：%s（%s）" % (tries, label, last))
+
+
+def _hex_safe(d, center, normal, hh, label, tries=6):
+    """六角件专用稳健版：正常路径直接建（不加额外实体枚举）；仅失败时查实体数/扰动六角姿态重试。"""
+    last = ""
+    for att in range(tries):
+        rot = HEX_ROT if att < 2 else HEX_ROT + float(att)
+        pts = _hex3d_pts(center, normal, HEX_R, rot)
+        try:
+            th = _poly3d(d, pts, hh, label)
+            if th is not None:
+                if att:
+                    b._log("  六角重试成功 %s（第 %d 次，rot=%.0f°）" % (label, att + 1, rot))
+                return
+            last = "FeatureBossThicken 返回 None"
+        except Exception as e:
+            last = str(e)
+        n0 = _nbody(d)
+        d.ClearSelection2(True)
+        try:
+            d.EditRebuild3()
+            sm = b._sm(d)
+            for attr, val in (("AddToDB", True), ("DisplayWhenAdded", False), ("InferenceMode", False)):
+                try:
+                    setattr(sm, attr, val)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        time.sleep(0.4)
+        n1 = _nbody(d)
+        if n1 > n0:
+            b._log("  六角 %s 第 %d 次虽报错但实体数 %d→%d，按成功计（%s）" % (label, att + 1, n0, n1, last))
+            return
+        b._log("  六角重试 %s 第 %d 次失败（实体数 %d 未增）：%s" % (label, att + 1, n0, last))
+    raise RuntimeError("六角件重试 %d 次仍失败：%s（%s）" % (tries, label, last))
+
+
+def _hex3d_pts(center, normal, r_mm=HEX_R, rot=HEX_ROT):
+    """以 center 为心、法向 normal 的平面内正六边形 6 顶点（世界 mm）。"""
+    nx, ny, nz = normal
+    L = math.sqrt(nx * nx + ny * ny + nz * nz)
+    nx, ny, nz = nx / L, ny / L, nz / L
+    if abs(nz) < 0.9:
+        rx, ry, rz = 0.0, 0.0, 1.0
+    else:
+        rx, ry, rz = 1.0, 0.0, 0.0
+    e1 = (ny * rz - nz * ry, nz * rx - nx * rz, nx * ry - ny * rx)
+    L1 = math.sqrt(sum(v * v for v in e1))
+    e1 = tuple(v / L1 for v in e1)
+    e2 = (ny * e1[2] - nz * e1[1], nz * e1[0] - nx * e1[2], nx * e1[1] - ny * e1[0])
+    out = []
+    for i in range(6):
+        a = math.radians(rot + 60 * i)
+        out.append(tuple(center[k] + r_mm * (math.cos(a) * e1[k] + math.sin(a) * e2[k]) for k in range(3)))
+    return out
+
+
 # ---------------- 构件 ----------------
 def _legs_and_plates(d, c):
     # 1) 方管支腿：径向旋转放置的空心方管
@@ -402,43 +518,54 @@ def _hoop_splices(d, c):
 
 
 def _braces(d, c, layout):
-    """斜撑连接板（低端随 A、高端随 B，板顶 = 斜杆端面最低棱标高）+ 螺栓 + 4 片壁板方管。"""
-    pt = c["brace_plate_t"]
-    groups = {"A": {"polys": [], "holes": [], "bolts": [], "z": None},
-              "B": {"polys": [], "holes": [], "bolts": [], "z": None}}
-    for e in layout:
-        for end in ("A", "B"):
-            g = groups[end]
-            p = e["plate" + end]
-            ox, oy = p["origin"]
-            ex, ey = p["ex"], p["ey"]
-            corners = []
-            for lx, ly in ((p["lx0"], p["ly0"]), (p["lx1"], p["ly0"]),
-                           (p["lx1"], p["ly1"]), (p["lx0"], p["ly1"])):
-                corners.append((ox + ex[0] * lx + ey[0] * ly, oy + ex[1] * lx + ey[1] * ly))
-            g["polys"].append(corners)
-            for (bx, by) in e["bolts" + end]:
-                g["holes"].append((bx, by, c["brace_bolt_d"] / 2.0))
-                g["bolts"].append((bx, by))
-            ztop = e[end][2] - e["dz_b"]
-            g["z"] = ztop
-    for end in ("A", "B"):
-        g = groups[end]
-        ztop = g["z"]; z0 = ztop - pt
-        _polys_holes_z(d, g["polys"], g["holes"], z0, pt)
-        _hexes_z(d, g["bolts"], z0 - 14.0, 14.0)
-        b._log("斜撑连接板%s OK：%d 块 180×70×%.0f，z%.1f..%.1f，2×φ%.0f 孔，螺栓头 %d 在板下" % (
-            end, len(g["polys"]), pt, z0, ztop, c["brace_bolt_d"], len(g["bolts"])))
-    # 斜撑 □80×80×4：4 片板条围成（2 侧壁 + 2 顶底壁），互不重叠
+    """V2.9 柱间支撑（全螺栓）：节点板 32 块（竖板、跨竖向平面）+ 横撑 16 根 + 斜撑 8 根（□80×80×4 四壁板）
+    + 每杆端 2×M16 穿螺栓（六角头/螺母 192 个）。"""
+    gt = c["brace_gusset_t"]
+    n_plain = n_diag = 0
+    for g in layout["gussets"]:
+        Q, us, zN = g["Q"], g["us"], g["z"]
+        pts3 = [(Q[0] + us[0] * s, Q[1] + us[1] * s, zN + y) for (s, y) in g["poly"]]
+        _poly3d(d, pts3, gt, "节点板 b%d s%d %s" % (g["bay"], g["side"], g["level"]))
+        if g["diag"]:
+            n_diag += 1
+        else:
+            n_plain += 1
+    d.EditRebuild3()
+    b._log("支撑节点板 OK：%d 块 t=%.0f（纯横撑矩形 160×160：%d；横撑+斜撑共用五边形：%d）" % (
+        len(layout["gussets"]), gt, n_plain, n_diag))
     C = c["brace_tube"] / 2.0
     W = c["brace_wall"]
-    for e in layout:
-        A, B = e["A"], e["B"]
-        for s in (-1, 1):
-            _strut_rib(d, A, B, W, c["brace_tube"], 0.0, s * (C - W / 2.0))
-            _strut_rib(d, A, B, c["brace_tube"] - 2 * W, W, s * (C - W / 2.0), 0.0)
-    b._log("斜撑 OK：%d 根 □%.0f×%.0f×%.0f（4 片壁板无重叠），z%.0f→%.0f，长≈%.0f" % (
-        len(layout), c["brace_tube"], c["brace_tube"], W, c["brace_z_lo"], c["brace_z_hi"], c["brace_len"]))
+    nt = nd = 0
+    for m in layout["members"]:
+        A, B = m["A"], m["B"]
+        for sg in (-1, 1):
+            _strut_rib(d, A, B, W, c["brace_tube"], 0.0, sg * (C - W / 2.0))
+            _strut_rib(d, A, B, c["brace_tube"] - 2 * W, W, sg * (C - W / 2.0), 0.0)
+        if m["kind"] == "tie":
+            nt += 1
+        else:
+            nd += 1
+    d.EditRebuild3()
+    b._log("横撑/斜撑 OK：横撑 %d 根（z%.0f / z%.0f 两道）+ 斜撑 %d 根（z%.0f→%.0f，坡度 %.2f°，长 %.0f）□%.0f×%.0f×%.0f 平切端面" % (
+        nt, c["brace_z_lo"], c["brace_z_hi"], nd, c["brace_z_lo"] + c["brace_diag_off"],
+        c["brace_z_hi"] - c["brace_diag_off"], c["brace_diag_deg"], c["brace_diag_len"],
+        c["brace_tube"], c["brace_tube"], W))
+    hh = c["brace_hex_h"]
+    off = C + hh / 2.0
+    nhex = 0
+    t_h0 = time.time()
+    for bl in layout["bolts"]:
+        pt, nn = bl["pt"], bl["n"]
+        ch = (pt[0] + nn[0] * off, pt[1] + nn[1] * off, pt[2])
+        cn = (pt[0] - nn[0] * off, pt[1] - nn[1] * off, pt[2])
+        _hex_safe(d, ch, (nn[0], nn[1], 0.0), hh, "螺栓头 b%d" % bl["bay"])
+        _hex_safe(d, cn, (nn[0], nn[1], 0.0), hh, "螺母 b%d" % bl["bay"])
+        nhex += 2
+        if nhex % 24 == 0:
+            b._log("  支撑六角件进度 %d/192（%.0fs）" % (nhex, time.time() - t_h0))
+    d.EditRebuild3()
+    b._log("支撑螺栓 OK：%d 套 M16×110（每端 2 颗沿杆轴 %.0f/%.0f，穿节点板+方管两侧壁），六角头+螺母实体 %d 个" % (
+        len(layout["bolts"]), c["brace_bolt_d1"], c["brace_bolt_d2"], nhex))
 
 
 def build(sw, params=None):
@@ -492,7 +619,7 @@ def build(sw, params=None):
     _hexes_z(d, ox, c["z_obf1"], hh)          # 螺母在上（Φ680 环顶、管外）
     _hexes_z(d, ox, c["z_pf0"] - hh, hh)      # 短管上口法兰：头在下
     _hexes_z(d, ox, c["z_hbf1"], hh)          # 螺母在锥斗下口法兰顶
-    b._log("螺栓 OK：地脚 32 + 顶板 32套 + 斜撑 64 + 檐口 48套 + 锥斗上口 48套 + 出料 16套 + 环箍搭接 24")
+    b._log("螺栓 OK：地脚 32 + 顶板 32套 + 柱间支撑 96套(头+螺母 192) + 檐口 48套 + 锥斗上口 48套 + 出料 16套 + 环箍搭接 24")
 
     d.EditRebuild3()
     bodies = pd.GetBodies2(0, True) or []
