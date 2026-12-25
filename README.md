@@ -74,7 +74,7 @@ V2.9 复查命令（只读，约 1 分钟）：
 
 规则库：`rules/sop_rules.json` 共 43 条规则（29 条基础 + D-07 / D-08 / M-01 / S-07 + 钣金 SM-01~05 + 焊件 W-01~05）以及 GD&T、DFM 检查参数与钣金/焊件工艺阈值（`process_rules`）。
 
-**机械制图与 SOLIDWORKS 自动化知识库（`knowledge/`，2026-12-25 联网建库并深化 v2.1.0）**：`rules/sop_rules.json` 是机器可执行的硬规则；`knowledge/` 是带国标出处与官网来源的设计依据、功能索引与实测经验，以后每张机械图出图前/后都参照。三份速查（`01_机械制图国标.md`、`02_SOLIDWORKS官网功能与API.md`、`03_出图规范与自查清单.md`）+ 四份深化（`04_公差配合与形位公差.md` 数值表与公差原则、`05_钢结构焊接与表面处理.md` GB 50017 受弯/压弯/焊缝强度/高强摩擦型/支撑与 GB 50661/50205/55006 质量验收/角焊缝/镀锌、`06_SOLIDWORKS工程图与自动化进阶.md` 2024 API 签名与位掩码、`07_出图合规检查清单.md` 逐条门禁与 Top10 拒收项）；`kb.json` 76 条结构化卡片（11 类）；`kb_search.py` 支持多词 AND/相关度排序/分类/标准号/文件过滤/统计；`preflight.py` 21 项确定性出图前门禁。
+**机械制图与 SOLIDWORKS 自动化知识库（`knowledge/`，2026-12-25 联网建库并深化 v2.2.0）**：`rules/sop_rules.json` 是机器可执行的硬规则；`knowledge/` 是带国标出处与官网来源的设计依据、功能索引与实测经验，以后每张机械图出图前/后都参照。三份速查（`01_机械制图国标.md`、`02_SOLIDWORKS官网功能与API.md`、`03_出图规范与自查清单.md`）+ 四份深化（`04_公差配合与形位公差.md` 数值表与公差原则、`05_钢结构焊接与表面处理.md` GB 50017 受弯/压弯/焊缝强度/第 8 节高强度螺栓摩擦型连接（11.4.2/11.4.3/11.5+GB 50205 6.3）/支撑与 GB 50661/50205/55006 质量验收/角焊缝/镀锌、`06_SOLIDWORKS工程图与自动化进阶.md` 2024 API 签名与位掩码、`07_出图合规检查清单.md` 逐条门禁与 Top10 拒收项）；`kb.json` 83 条结构化卡片（11 类）；`kb_search.py` 支持多词 AND/相关度排序/分类/标准号/文件过滤/统计；`preflight.py` 28 项确定性出图前门禁。
 
 ```bat
 cd /d D:/deliverables/接收项目/2026-12-23/project/solidworks-copilot
@@ -192,7 +192,7 @@ solidworks-copilot/
 │  ├─ agent.py            自建智能体：工具集 + 离线路由 + OpenAI 兼容工具调用循环 + 交互 CLI
 │  └─ agent_mcp.py        自建智能体 MCP 服务（stdio），WorkBuddy 等客户端直接当大脑用
 ├─ rules/                 sop_rules.json、permission.example.json
-├─ knowledge/             机械制图与 SOLIDWORKS 自动化知识库（INDEX.md + 3速查/4深化 + kb.json 76条/kb_search.py/preflight.py 21项）
+├─ knowledge/             机械制图与 SOLIDWORKS 自动化知识库（INDEX.md + 3速查/4深化 + kb.json 83条/kb_search.py/preflight.py 28项）
 ├─ panel/                 index.html（现代浏览器）、ie.html（IE / TaskPane）
 ├─ addin_taskpane/        C# TaskPane 插件源码、编译与用户级挂载脚本
 ├─ start_copilot.py       一键拉起服务（+ 挂载插件）

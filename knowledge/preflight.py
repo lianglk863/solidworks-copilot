@@ -34,6 +34,8 @@ STEEL_ELECTRODE = {"Q235": "E43", "Q235B": "E43", "Q345": "E50",
                    "Q355": "E50", "Q390": "E50", "Q420": "E55", "Q460": "E55"}
 NDT_MIN_PCT = {"一级": 100.0, "二级": 20.0, "三级": 0.0, "1": 100.0, "2": 20.0, "3": 0.0}
 FIT_RE = re.compile(r"^(A|B|C|D|E|F|G|H|J|K|L|M|N|P|R|S|T|U|V|X|Y|Z|CD|EF|FG|ZA|ZB|ZC)(01|0|[1-9]|1[0-8])$", re.I)
+# v2.2.0 高强螺栓摩擦型连接参数表（GB 50017-2017 11.4.2/11.4.3/11.5、GB 50205-2020）
+HOLE_TYPE_K = {"标准孔": 1.0, "大圆孔": 0.85, "槽孔垂直长向": 0.7, "槽孔平行长向": 0.6}
 
 # GB/T 14689-2008 基本幅面 (宽, 高) mm
 SHEETS = {
@@ -208,6 +210,69 @@ def check(params):
         add("P21 长角焊缝有效长度上限", "GB 50017 11.2.6", wle <= 180.0 * wk3,
             "lw,eff=%.1f ≤ 180hf=%.1f mm（>60hf=%.1f 须折减或超出不计）" %
             (wle, 180.0 * wk3, 60.0 * wk3))
+
+    # ---- v2.2.0 高强螺栓摩擦型连接门禁：P22~P27（只校验传入参数，缺省跳过） ----
+    hk = params.get("hb_hole_k")
+    ht = params.get("hb_hole_type")
+    if hk is not None and ht is not None:
+        hk, ht = float(hk), str(ht).strip()
+        exp = HOLE_TYPE_K.get(ht)
+        add("P22 高强螺栓孔型系数 k", "GB 50017 11.4.2-1", exp is not None and abs(hk - exp) < 1e-9,
+            "%s k=%.2f（应 %.2f：标准1.0/大圆0.85/槽孔⊥0.7/∥0.6）" %
+            (ht, hk, exp) if exp is not None else "孔型未知")
+    hbd = params.get("hb_bolt_d")
+    hhd = params.get("hb_hole_d")
+    hconn = str(params.get("hb_conn_type") or "摩擦型").strip()
+    if hbd is not None and hhd is not None:
+        hbd, hhd = float(hbd), float(hhd)
+        if hconn == "承压型":
+            lo, hi = 1.0, 1.5
+        else:
+            lo, hi = 1.5, 2.0
+        add("P23 高强螺栓孔径", "GB 50017 8.3.2", lo <= hhd - hbd <= hi + 1e-9,
+            "%s M%.0f 配孔 φ%.1f（应 d+%.1f~d+%.1f，钻成孔）" % (hconn, hbd, hhd, lo, hi))
+    nv = params.get("hb_nv_ratio")
+    nt = params.get("hb_nt_ratio")
+    if nv is not None and nt is not None:
+        nv, nt = float(nv), float(nt)
+        add("P24 摩擦型拉剪直线相关", "GB 50017 11.4.2-3", nv + nt <= 1.0 + 1e-9,
+            "Nv/Nvb+Nt/Ntb=%.3f ≤ 1.0（直线相关；承压型为平方和≤1.0）" % (nv + nt))
+    hnt = params.get("hb_nt")
+    hp = params.get("hb_P")
+    if hnt is not None and hp is not None:
+        hnt, hp = float(hnt), float(hp)
+        add("P25 摩擦型单栓杆轴外拉力", "GB 50017 11.4.2-2", hnt <= 0.8 * hp + 1e-9,
+            "Nt=%.1f ≤ 0.8P=%.1f kN（防螺栓松弛）" % (hnt, 0.8 * hp))
+    tk = params.get("torque_coef")
+    if tk is not None:
+        tk = float(tk)
+        add("P26 连接副扭矩系数", "GB 50205 附录B", 0.110 <= tk <= 0.150,
+            "k=%.3f ∈ [0.110, 0.150]（同批标准差≤0.010，Tc=k·Pc·d）" % tk)
+    dyn = params.get("dynamic_load")
+    if dyn is not None and hconn in ("摩擦型", "承压型"):
+        ok = not (bool(dyn) and hconn == "承压型")
+        add("P27 承压型动力荷载禁用", "GB 50017 11.5.3/11.5.4", ok,
+            "%s + %s：%s" % (hconn, "直接动载" if dyn else "静力",
+                             "合规" if ok else "承压型不得用于直接承受动力荷载，须改摩擦型"))
+    d0 = params.get("hb_hole_d")
+    hb_pitch = params.get("hb_min_pitch")
+    hb_edge = params.get("hb_min_edge")
+    hb_end = params.get("hb_min_end")
+    edge_kind = str(params.get("hb_edge_kind") or "剪切边").strip()
+    if d0 is not None and any(v is not None for v in (hb_pitch, hb_edge, hb_end)):
+        d0 = float(d0)
+        parts, oks = [], []
+        if hb_pitch is not None:
+            oks.append(float(hb_pitch) >= 3.0 * d0)
+            parts.append("中心距 %.1f≥3d0=%.1f" % (float(hb_pitch), 3.0 * d0))
+        if hb_edge is not None:
+            mul = 1.2 if "轧制" in edge_kind or "锯割" in edge_kind or "自动气割" in edge_kind else 1.5
+            oks.append(float(hb_edge) >= mul * d0)
+            parts.append("%s边距 %.1f≥%.1fd0=%.1f" % (edge_kind, float(hb_edge), mul, mul * d0))
+        if hb_end is not None:
+            oks.append(float(hb_end) >= 2.0 * d0)
+            parts.append("端距 %.1f≥2d0=%.1f" % (float(hb_end), 2.0 * d0))
+        add("P28 高强螺栓孔距边距端距", "GB 50017 表11.5.2", all(oks), "；".join(parts))
 
     npass = sum(1 for c in checks if c["ok"])
     return {"ok": npass == len(checks), "checks": checks, "pass": npass,
