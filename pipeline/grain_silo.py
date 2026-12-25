@@ -1,117 +1,164 @@
 # -*- coding: utf-8 -*-
-"""装配式镀锌波纹钢板锥底粮仓 参数化几何核心（纯计算，不依赖 COM）。
+"""装配式镀锌波纹钢板锥底粮仓 参数化几何核心（纯计算，不依赖 COM）— V2.8。
 
 依据：
 - GB 50322-2011《粮食钢板筒仓设计规范》
-- 锦邦/雪莱 装配式镀锌波纹钢板锥底仓（波纹板 + Z型立柱 + 环向加强箍 + 伞形仓顶 + 钢锥斗 + 支腿环梁）
+- 锦邦/雪莱 装配式镀锌波纹钢板锥底仓（波纹板 + 环向加强箍 + 伞形仓顶 + 钢锥斗 + 支腿环梁）
 - US5836480（hopper bottom 方管支腿 + 底部出料口）
 
-坐标：Z=0 地面，向上为正；总高 H_total（含支腿）到顶帽最高点；筒身外径 D。
+坐标：Z=0 地面，向上为正；总高 H（地面到顶帽最高点）；筒身外缘（环箍外缘）直径 D = 5000。
 所有尺寸 mm。
+
+V2.8 竖向尺寸链（自下而上，全部由参数派生，无 3mm 装配缝漂移）：
+  0
+  底脚板 0 .. base_plate_t(12)                    220×220×12，4×φ18 孔 @±92
+  方管支腿 12 .. z_ring0-leg_top_t(1774)           □150×150×6，径向放置（面朝圆心）
+  支腿顶板 1774..1784                              220×220×10，4×φ18 孔 @±90
+  环梁（空心环箱）1784..1990 = 206：
+      下翼缘 1784..1798  环 r 2260..2500 t14（32 孔，支腿顶板螺栓）
+      腹板   1798..1976  环 r 2360..2372 t12
+      上翼缘 1976..1990  环 r 2040..2500 t14（48 孔 @φ4180，锥斗上口螺栓；托筒身底缘）
+  筒身 1990 .. 28472（高 26482，波纹 96 波，波峰 φ4976 / 波谷 φ4928，壁厚 2）
+      中段 2350..3300 为 −X 侧检修门洞（切 4 个整波，门框/门板填封）
+  檐口法兰 28472..28500：下环（筒身顶法兰）14 + 上环（伞顶檐口法兰）14，48×M16 @φ4860
+  伞形仓顶+顶帽 28500 .. 30000（锥高 1300 + 顶帽高 200，单回转薄壳）
+  锥斗 278 .. 1976（上口 r1950，下口 r200），上口法兰 1962..1976 与环梁上翼缘贴合 48×M16
+  出料短管 130..250（φ400×4），上口法兰 250..264 与锥斗下口法兰 264..278 对夹 8×M16
+  短管下口法兰 116..130 出料端 8×M16
 """
 import math
 
-DEFAULTS = {
-    "diameter": 5000.0,       # 筒身外径（含环箍最外缘）
-    "height": 30000.0,        # 整仓总高（地面到顶帽最高点）
-    "leg_height": 2000.0,     # 支撑腿高（地面到筒身下缘环梁）
-    "n_legs": 8,              # 方管支腿数
-    "leg_tube": 150.0,        # 方管边长 mm
-    "leg_wall": 6.0,          # 方管壁厚 mm
-    "leg_circle_r": 2380.0,   # 支腿中心圆半径 mm
-    "base_plate": 220.0,      # 底脚板边长 mm
-    "base_plate_t": 12.0,     # 底脚板厚 mm
-    "roof_height": 1300.0,    # 伞形仓顶锥高
-    "cap_height": 200.0,      # 顶帽高
-    "cap_radius": 300.0,      # 顶帽半径
-    "hopper_outlet_r": 200.0, # 下锥斗出料口半径
-    "hopper_bottom_z": 250.0, # 出料口下沿离地高
-    "sheet_t": 2.0,           # 波纹板/顶板厚 mm
-    "hopper_t": 4.0,          # 锥斗板厚 mm
-    "corr_waves": 96,         # 筒身竖向波纹数
-    "corr_amp": 12.0,         # 波纹半幅 mm（峰谷差 2*amp）
-    "hoop_count": 6,          # 环向加强箍道数
-    "hoop_h": 60.0,           # 环箍高 mm
-    "hoop_t": 12.0,           # 环箍径向厚 mm
-    "hopper_top_r": 1950.0,   # 锥斗上口半径（<斜撑弦中点，避免相交）
-    "brace_w": 60.0,          # X 斜撑扁钢宽 mm
-    "brace_t": 6.0,           # X 斜撑扁钢厚 mm
-    # 附件（外爬梯 / 检修门 / 顶部护栏 / 出料口短管）
-    "outlet_len": 120.0,      # 出料口短管长 mm（锥斗底口以下）
-    "ladder_x_off": 120.0,    # 爬梯中心距筒外径外偏 mm（梯在 +X 侧）
-    "ladder_half_w": 220.0,   # 两竖杆中心半距 mm
-    "ladder_rail": 40.0,      # 竖杆截面边长 mm（−40×40）
-    "ladder_z0": 300.0,       # 竖杆下端离地
-    "ladder_top_off": 300.0,  # 竖杆上端距仓顶檐口（深度扣减，顶到 z_roof0）
-    "rung_start_off": 100.0,  # 第一根踏棍高于竖杆下端
-    "rung_pitch": 320.0,      # 踏棍间距 mm
-    "rung_t": 20.0,           # 踏棍竖向厚 mm（−20×20）
-    "rung_depth": 20.0,       # 踏棍沿 X 深 mm
-    "door_z_off0": 300.0,     # 检修门下沿高于筒身下缘 mm
-    "door_z_off1": 1250.0,    # 检修门上沿高于筒身下缘 mm
-    "door_half_w": 320.0,     # 检修门半宽 mm（宽 640）
-    "door_t": 40.0,           # 检修门板厚 mm（简化为平板门）
-    "guard_r_off": 60.0,      # 护栏中心环半径 = r_crest - 该值
-    "guard_z_off": 60.0,      # 护栏中心高 = z_roof0 + 该值
-    "guard_section": 40.0,    # 护栏方截面边长 mm（−40×40 环）
-    "gap": 3.0,               # 构件接缝名义间隙 mm（螺栓装配，避免实体干涉与SW容差冲突）
-    "density": 7.85e-6,       # Q235B 密度 kg/mm3
-    # ---- V2.6 螺栓装配 / 可拆装细节 ----
-    "brace_tube": 80.0,       # X 斜撑方管边长 mm（V2.6 起由 −60×6 扁钢改 80×80 方管）
-    "brace_wall": 4.0,        # X 斜撑方管壁厚 mm
-    "base_bolt_hole_d": 18.0, # 底脚板地脚螺栓孔 φ
-    "base_bolt_inset": 80.0,  # 地脚螺栓孔距底板中心 ±
-    "base_bolts": 4,          # 每块底脚板地脚螺栓数
-    "leg_top_plate": 220.0,   # 支腿顶连接板边长 mm
-    "leg_top_t": 10.0,        # 支腿顶连接板厚 mm
-    "leg_top_bolt_inset": 70.0,  # 顶板螺栓孔距中心 ±
-    "leg_top_bolts": 4,
-    "shelf_plate": 150.0,     # 斜撑端部水平连接板边长 mm
-    "shelf_t": 10.0,          # 连接板厚 mm
-    "shelf_bolt_off": 40.0,   # 连接板上两螺栓孔距板中心 ± (mm)
-    "brace_bolt_d": 18.0,     # 连接板螺栓孔 φ
-    "guard_top_h": 1100.0,    # 顶部护栏上横杆中心高（距 z_roof0）
-    "guard_mid_h": 560.0,     # 中横杆中心高
-    "guard_toe_h": 100.0,     # 踢脚板中心高
-    "guard_post_count": 16,   # 护栏立柱数
-    "guard_post_section": 40.0,  # 立柱方管截面
-    "roof_ladder_half_w": 220.0, # 顶盖爬梯两竖杆中心半距
-    "roof_ladder_w": 40.0,    # 顶盖爬梯竖杆宽
-    "roof_ladder_t": 12.0,    # 顶盖爬梯竖杆厚
-    "roof_ladder_r_start": 2380.0, # 顶盖爬梯起点半径（檐口内侧）
-    "roof_ladder_r_end": 420.0,    # 顶盖爬梯终点半径（顶帽外侧）
-    "roof_rung_len": 400.0,   # 顶盖爬梯踏棍长
-    "roof_rung_section": 20.0, # 踏棍截面
-    "roof_rung_pitch": 300.0, # 沿坡面踏棍间距
-    "eave_flange_w": 110.0,   # 檐口法兰环径向宽
-    "eave_flange_t": 12.0,    # 檐口法兰环厚
-    "eave_bolts": 48,         # 檐口法兰螺栓数
-    "eave_bolt_inset": 55.0,  # 螺栓圆距法兰外缘
-    "hoop_splice_t": 8.0,     # 环箍搭接板厚
-    "hoop_splice_w": 160.0,   # 搭接板宽（沿弧向）
-    "hoop_splice_h": 140.0,   # 搭接板高
-    "hoop_splice_pitch": 80.0, # 搭接板两螺栓间距
-    "bolt_size": "M16×45 4.8级热镀锌",
-    # ---- V2.7 锥斗上下口法兰、出料短管法兰与螺栓 ----
-    "hop_top_flange_t": 14.0,        # 锥斗上口法兰环厚 mm
-    "hop_top_flange_in_r": 1925.0,   # 上口法兰内半径 mm（嵌入锥斗上口壁 25mm 形成搭接）
-    "hop_top_flange_out_r": 2240.0,  # 上口法兰外半径 mm（环梁外径 2302 内侧）
-    "hop_top_bolts": 48,             # 上口法兰螺栓数（M16）
-    "hop_top_bolt_circle_r": 2090.0, # 上口法兰螺栓圆半径 mm
-    "out_flange_t": 14.0,            # 锥斗下口 / 短管上口 / 短管下口法兰厚 mm
-    "out_flange_out_r": 340.0,       # 出料口系法兰外半径 mm
-    "out_flange_bolts": 8,           # 出料口系每道法兰螺栓数（M16）
-    "out_bolt_circle_r": 286.0,      # 出料口系法兰螺栓圆半径 mm
-    "flange_bolt_head_h": 14.0,      # 法兰螺栓六角头 / 螺母高 mm
-}
-
-
+# ---------- 通用构造（建模脚本与下料清单共用） ----------
 def _roof_rung_positions(c, r_crest):
     """顶盖爬梯踏棍所在半径列表（从檐口向顶帽按坡面间距 roof_rung_pitch 均布）。"""
     r0, r1 = c["roof_ladder_r_start"], c["roof_ladder_r_end"]
     sl = math.hypot(r0 - r1, c["roof_height"] / (r_crest - c["cap_radius"]) * (r0 - r1))
     n = max(1, int(sl // c["roof_rung_pitch"]))
     return [r0 - (r0 - r1) * (k + 0.5) / n for k in range(n)]
+
+
+DEFAULTS = {
+    # ---- 主参数 ----
+    "diameter": 5000.0,          # 筒身外缘（环箍外缘）直径（含环箍最外缘）
+    "height": 30000.0,           # 整仓总高（地面到顶帽最高点）
+    "leg_height": 2000.0,        # 支撑高度（地面到支腿顶板上表面 = 环梁底）
+    "n_legs": 8,                 # 方管支腿数（均布）
+    "leg_tube": 150.0,           # 方管支腿边长 mm
+    "leg_wall": 6.0,             # 方管支腿壁厚 mm
+    "leg_circle_r": 2380.0,      # 支腿中心圆半径 mm
+    "base_plate": 220.0,         # 底脚板边长 mm
+    "base_plate_t": 12.0,        # 底脚板厚 mm
+    "roof_height": 1300.0,       # 伞形仓顶锥高 mm
+    "cap_height": 200.0,         # 顶帽高 mm
+    "cap_radius": 300.0,         # 顶帽底半径 mm
+    "hopper_outlet_r": 200.0,    # 锥斗下口 / 短管外半径 mm
+    "sheet_t": 2.0,              # 波纹板 / 伞顶板厚 mm
+    "hopper_t": 4.0,             # 锥斗 / 短管壁厚 mm
+    "corr_waves": 96,            # 筒身竖向波纹数
+    "corr_amp": 12.0,            # 波纹半幅 mm（峰谷差 2*amp）
+    "hoop_count": 6,             # 环向加强箍道数
+    "hoop_h": 60.0,              # 环箍高 mm
+    "hoop_t": 12.0,              # 环箍径向厚 mm（内缘贴波峰）
+    "hopper_top_r": 1950.0,      # 锥斗上口外半径 mm
+    # ---- 底脚 / 支腿顶连接板 ----
+    "base_bolt_hole_d": 18.0,    # 地脚螺栓孔 / 连接螺栓孔 φ
+    "base_bolt_inset": 92.0,     # 地脚孔距底板中心 ±（在方管外侧）
+    "base_bolts": 4,             # 每块底脚板地脚锚栓数
+    "leg_top_plate": 220.0,      # 支腿顶连接板边长 mm
+    "leg_top_t": 10.0,           # 支腿顶连接板厚 mm
+    "leg_top_bolt_inset": 92.0,  # 顶板 4 孔距中心 ±（方管外侧，避让管壁）
+    "leg_top_bolts": 4,
+    # ---- 支腿顶空心环梁（下翼缘 + 腹板 + 上翼缘）----
+    "ring_depth": 206.0,         # 环梁总高（= 下翼缘 + 腹板 + 上翼缘）
+    "ring_bot_flange_t": 14.0,   # 下翼缘厚
+    "ring_top_flange_t": 14.0,   # 上翼缘厚
+    "ring_web_t": 12.0,          # 腹板径向厚
+    "ring_bot_in_r": 2260.0,     # 下翼缘内半径
+    "ring_top_in_r": 2040.0,     # 上翼缘内半径（托筒身底缘 + 锥斗上口法兰螺栓）
+    "ring_out_r": 2500.0,        # 环梁外半径（= D/2）
+    "ring_web_r": 2360.0,        # 腹板内半径（腹板占 r..r+t）
+    # ---- 附件 ----
+    "gap": 3.0,                  # 名义装配间隙（仅用于局部避让，不用于承压面）
+    "density": 7.85e-6,          # Q235B 密度 kg/mm3
+    # 环向加强箍搭接（±X 外侧贴环箍外圆）
+    "hoop_splice_t": 8.0,        # 搭接板厚
+    "hoop_splice_w": 160.0,      # 搭接板宽（沿弧向）
+    "hoop_splice_h": 140.0,      # 搭接板高
+    "hoop_splice_pitch": 80.0,   # 两螺栓孔距
+    # 外爬梯（+X 侧）
+    "ladder_x_off": 120.0,       # 爬梯中心距筒外缘（R）外偏
+    "ladder_half_w": 220.0,      # 两竖杆中心半距
+    "ladder_rail": 40.0,         # 竖杆方管边长 mm（□40×40×3）
+    "ladder_rail_wall": 3.0,     # 竖杆方管壁厚
+    "ladder_z0": 300.0,          # 竖杆下端离地
+    "ladder_top_above_eave": 1000.0,  # 竖杆顶高出檐口标高
+    "ladder_bracket_zs": [3000.0, 7500.0, 12000.0, 16500.0, 21000.0, 25500.0],
+    "rung_start_off": 100.0,     # 第一根踏棍高于竖杆下端
+    "rung_pitch": 320.0,         # 踏棍间距
+    "rung_t": 20.0,              # 踏棍竖向高（□20×20）
+    "rung_depth": 34.0,          # 踏棍沿 X 长（= 竖杆内腔 40-2*3）
+    # 检修门（−X 侧，筒身中段 4 波洞 + 门框/门板/铰链/门锁）
+    "door_z0": 2350.0,           # 门洞下沿标高
+    "door_z1": 3300.0,           # 门洞上沿标高
+    "door_half_w": 320.0,        # 门洞半宽（洞口 640）
+    "door_frame_w": 60.0,        # 门框边宽
+    "door_frame_t": 12.0,        # 门框板厚
+    "door_t": 30.0,              # 门板厚
+    "door_gap_waves": 4,         # 筒身洞口切掉的整波数（96 波网格 2 点/波）
+    "hinge_w": 50.0, "hinge_h": 100.0, "hinge_t": 44.0,
+    "lock_w": 80.0, "lock_h": 80.0, "lock_t": 32.0,
+    # 檐口法兰（上下两片对夹）
+    "eave_flange_t": 14.0,       # 单片厚
+    "eave_flange_in_r": 2380.0,  # 环内半径
+    "eave_flange_out_r": 2500.0, # 环外半径
+    "eave_bolts": 48,
+    "eave_bolt_circle_r": 2430.0,
+    # 顶部护栏（立柱站屋顶，环杆在立柱外侧，+X 留登顶门洞）
+    "guard_post_count": 16,
+    "guard_section": 40.0,       # 立柱 □40×40×3
+    "guard_wall": 3.0,
+    "guard_r_off": 20.0,         # 立柱中心环半径 = r_crest - 该值
+    "guard_bar_thick": 4.0,      # 环杆 −40×4 扁钢（径向厚 4，高 40）
+    "guard_bar_h": 40.0,
+    "guard_gate_half_deg": 8.5,  # 门洞半角（+X 方向）
+    "guard_toe_h": 130.0,        # 下环中心高（距 z_roof0）
+    "guard_mid_h": 580.0,
+    "guard_top_h": 1130.0,
+    # 顶盖爬梯（+X 沿坡面，穿护栏门洞下屋顶）
+    "roof_ladder_half_w": 220.0,
+    "roof_ladder_w": 40.0,
+    "roof_ladder_t": 12.0,
+    "roof_ladder_r_start": 2480.0,
+    "roof_ladder_r_end": 320.0,
+    "roof_rung_len": 400.0,
+    "roof_rung_section": 20.0,
+    "roof_rung_pitch": 300.0,
+    # X 向斜撑（□80×80×4 方管 + 32 块水平连接板 + 64 套 M16）
+    "brace_tube": 80.0,
+    "brace_wall": 4.0,
+    "brace_z_lo": 212.0,         # 斜撑下端中心高
+    "brace_z_hi": 1700.0,        # 斜撑上端中心高（低于环梁底 74）
+    "brace_plate_size": 180.0,   # 连接板沿面法向外伸 180（宽 70）
+    "brace_plate_t": 10.0,
+    "brace_face_off": 95.0,     # 斜撑端中心距支腿面（沿支腿切向）
+    "brace_bolt_off": 30.0,      # 两螺栓距斜撑端中心沿杆轴 ±
+    "brace_bolt_d": 18.0,
+    # 锥斗上口法兰
+    "hop_top_flange_out_r": 2240.0,
+    "hop_top_flange_t": 14.0,
+    "hop_top_bolts": 48,
+    "hop_top_bolt_circle_r": 2090.0,
+    # 出料口法兰（下口法兰 / 短管上口法兰 / 短管下口法兰）
+    "outlet_bottom_z": 130.0,    # 短管下口法兰底面标高
+    "outlet_len": 120.0,         # 短管长
+    "out_flange_t": 14.0,
+    "out_flange_out_r": 340.0,
+    "out_flange_in_r": 196.0,    # = 短管内半径
+    "out_flange_bolts": 8,
+    "out_bolt_circle_r": 286.0,
+    "flange_bolt_head_h": 14.0,  # 六角头 / 螺母高
+    "bolt_size": "M16×45 4.8级热镀锌",
+}
 
 
 def derive(p=None):
@@ -122,104 +169,124 @@ def derive(p=None):
     R = c["diameter"] / 2.0
     H = c["height"]
     z_leg = c["leg_height"]
-    z_roof0 = H - c["roof_height"] - c["cap_height"]
-    z_cap0 = z_roof0 + c["roof_height"]
-    z_cap1 = H
-    z_cyl0 = z_leg
-    z_cyl1 = z_roof0
+    z_roof0 = H - c["roof_height"] - c["cap_height"]     # 伞顶檐口标高 = 28500
+    z_cap0 = z_roof0 + c["roof_height"]                   # 29800
+    z_cap1 = H                                            # 30000
+    # 波纹筒身：环箍内缘贴波峰，环箍外缘 = D/2
+    r_crest = R - c["hoop_t"]                             # 2488
+    r_base = r_crest - 2 * c["corr_amp"]                  # 2464
+    r_hoop_in, r_hoop_out = r_crest, R
+    # 檐口法兰：两片对夹（筒身顶法兰 + 伞顶檐口法兰），其上为伞顶锥底
+    eave_t = c["eave_flange_t"]
+    z_eave0 = z_roof0 - 2 * eave_t                        # 28472 筒身顶
+    z_eave1 = z_roof0 - eave_t                            # 28486
+    z_cyl1 = z_eave0
+    # 环梁竖向
+    z_ring0 = z_leg - c["leg_top_t"] - c["ring_depth"]    # 1784
+    z_ring1 = z_ring0 + c["ring_depth"]                   # 1990
+    z_rbf1 = z_ring0 + c["ring_bot_flange_t"]             # 1798 下翼缘顶
+    z_rtf0 = z_ring1 - c["ring_top_flange_t"]             # 1976 上翼缘底
+    z_cyl0 = z_ring1                                      # 1990 筒身底
     cyl_h = z_cyl1 - z_cyl0
     if cyl_h <= 0:
         raise ValueError("筒身高度 <= 0，参数不合理")
-    # 波纹筒身峰半径 = R - hoop_t - gap（给环箍让位 3mm），环箍最外缘 = R（直径严格 D，箍厚 hoop_t）
-    r_crest = R - c["hoop_t"] - c["gap"]
-    r_base = r_crest - 2 * c["corr_amp"]
-    # 环箍抱在筒身外侧（内径 = 峰 + gap，径向厚 hoop_t），外径 = D/2
-    r_hoop_out = R
-    r_hoop_in = R - c["hoop_t"]
-    # 环梁在支腿内侧承托锥斗上口，径向与支腿错开（避开回转与拉伸的投影冲突）
-    z_ring0 = z_leg + c["gap"]
-    z_ring1 = z_ring0 + 140.0
-    r_ring_out = c["leg_circle_r"] - c["leg_tube"] / 2.0 - c["gap"]
-    r_ring_in = c["hopper_top_r"] - c["gap"]
-    # 环箍 Z 位置（筒身均布，避开环梁段）
-    hoop_zs = []
-    if c["hoop_count"] > 0:
-        for k in range(1, c["hoop_count"] + 1):
-            hoop_zs.append(z_cyl0 + cyl_h * k / (c["hoop_count"] + 1))
-    # 锥斗：上口 z=z_leg（留 gap），半径 hopper_top_r；下口 z=hopper_bottom_z，outlet_r
-    z_hop0 = c["hopper_bottom_z"]
-    z_hop1 = z_leg - c["gap"]
+    # 支腿 / 顶板
+    z_plate0 = z_ring0 - c["leg_top_t"]                   # 1774 顶板底
+    leg_z0 = c["base_plate_t"]                            # 12
+    leg_z1 = z_plate0                                     # 1774
+    # 锥斗上口法兰：与环梁上翼缘底面贴合，螺栓由下向上，螺母在环梁上翼缘顶面
+    z_htf1 = z_rtf0                                       # 1976 = 锥斗上口
+    z_htf0 = z_htf1 - c["hop_top_flange_t"]               # 1962
+    hh = c["flange_bolt_head_h"]
+    # 锥斗：上口 z_htf1，下口 z_hop0
+    z_hop1 = z_htf1
+    z_out0 = c["outlet_bottom_z"]                         # 130 短管下口
+    z_out1 = z_out0 + c["outlet_len"]                     # 250 短管上口
+    z_obf1 = z_out0                                       # 116..130 短管下口法兰
+    z_obf0 = z_out0 - c["out_flange_t"]
+    z_pf1 = z_out1 + c["out_flange_t"]                    # 250..264 短管上口法兰
+    z_pf0 = z_out1
+    z_hbf1 = z_pf1 + c["out_flange_t"]                    # 264..278 锥斗下口法兰
+    z_hbf0 = z_pf1
+    z_hop0 = z_hbf1                                       # 278 锥斗下口
     hop_h = z_hop1 - z_hop0
     hop_angle = math.degrees(math.atan2(hop_h, c["hopper_top_r"] - c["hopper_outlet_r"]))
-    # 支腿角度
+    if c["n_legs"] < 3:
+        raise ValueError("支腿数过少")
     leg_angles = [2 * math.pi * i / c["n_legs"] for i in range(c["n_legs"])]
-    # 附件派生量
+    # 环箍（避开环梁段，自筒身底以上均布）
+    hoop_zs = []
+    for k in range(1, c["hoop_count"] + 1):
+        hoop_zs.append(z_cyl0 + cyl_h * k / (c["hoop_count"] + 1))
+    # 外爬梯
     ladder_x = R + c["ladder_x_off"]
     ladder_z0 = c["ladder_z0"]
-    ladder_z1 = z_roof0                                   # 竖杆顶到仓顶檐口标高
+    ladder_z1 = z_roof0 + c["ladder_top_above_eave"]
     ladder_len = ladder_z1 - ladder_z0
-    rung_half = c["ladder_half_w"] - c["ladder_rail"] / 2.0 - c["gap"]
+    rung_half = c["ladder_half_w"] - c["ladder_rail"] / 2.0
     rung_zs = []
     z = ladder_z0 + c["rung_start_off"]
-    while z < z_roof0 - 100.0:
+    while z < ladder_z1 - 120.0:
         rung_zs.append(z)
         z += c["rung_pitch"]
-    door_z0 = z_cyl0 + c["door_z_off0"]
-    door_z1 = z_cyl0 + c["door_z_off1"]
-    guard_r = r_crest - c["guard_r_off"]
-    guard_z = z_roof0 + c["guard_z_off"]
+    # 检修门（−X）
+    door_z0, door_z1 = c["door_z0"], c["door_z1"]
+    # 护栏
+    guard_r = r_crest - c["guard_r_off"]                  # 立柱中心 2468
     guard_half = c["guard_section"] / 2.0
-    z_out0 = z_hop0 - c["outlet_len"]
-    z_out1 = z_hop0 - c["gap"]
+    guard_ring_r = guard_r + guard_half + c["guard_bar_thick"] / 2.0   # 2490 环杆中心
+    roof_slope = c["roof_height"] / (r_crest - c["cap_radius"])
+    guard_post_z0 = z_roof0 + (r_crest - (guard_r - guard_half)) * roof_slope  # 立柱内缘处屋面
+    gate_rad = math.radians(c["guard_gate_half_deg"])
+    guard_post_angles = [2 * math.pi * (k + 0.5) / c["guard_post_count"]
+                         for k in range(c["guard_post_count"])]
+    # 顶盖爬梯
+    rls = c["roof_ladder_r_start"]
+    rle = c["roof_ladder_r_end"]
+    roof_rung_rs = _roof_rung_positions(c, r_crest)
+    # 斜撑
+    n = c["n_legs"]
+    rl = c["leg_circle_r"]
+    # 下口法兰螺栓极坐标
+    out_polar = [(c["out_bolt_circle_r"], 2 * math.pi * k / c["out_flange_bolts"] + math.pi / c["out_flange_bolts"])
+                 for k in range(c["out_flange_bolts"])]
+    htf_polar = [(c["hop_top_bolt_circle_r"], 2 * math.pi * k / c["hop_top_bolts"])
+                 for k in range(c["hop_top_bolts"])]
+    eave_polar = [(c["eave_bolt_circle_r"], 2 * math.pi * k / c["eave_bolts"])
+                  for k in range(c["eave_bolts"])]
     c.update({
-        "R": R, "z_leg": z_leg, "z_cyl0": z_cyl0, "z_cyl1": z_cyl1,
-        "cyl_h": cyl_h, "z_roof0": z_roof0, "z_cap0": z_cap0, "z_cap1": z_cap1,
+        "R": R, "z_leg": z_leg, "z_cyl0": z_cyl0, "z_cyl1": z_cyl1, "cyl_h": cyl_h,
+        "z_roof0": z_roof0, "z_cap0": z_cap0, "z_cap1": z_cap1,
         "r_crest": r_crest, "r_base": r_base,
-        "r_hoop_out": r_hoop_out, "r_hoop_in": r_hoop_in,
-        "z_ring0": z_ring0, "z_ring1": z_ring1,
-        "r_ring_out": r_ring_out, "r_ring_in": r_ring_in,
-        "hoop_zs": hoop_zs, "z_hop0": z_hop0, "z_hop1": z_hop1,
+        "r_hoop_in": r_hoop_in, "r_hoop_out": r_hoop_out,
+        "z_eave0": z_eave0, "z_eave1": z_eave1, "z_eave2": z_roof0,
+        "z_ring0": z_ring0, "z_ring1": z_ring1, "z_rbf1": z_rbf1, "z_rtf0": z_rtf0,
+        "z_plate0": z_plate0, "leg_z0": leg_z0, "leg_z1": leg_z1,
+        "leg_len": leg_z1 - leg_z0,
+        "z_htf0": z_htf0, "z_htf1": z_htf1, "z_hop1": z_hop1, "z_hop0": z_hop0,
         "hop_h": hop_h, "hop_angle_deg": hop_angle,
+        "hoop_zs": hoop_zs, "z_out0": z_out0, "z_out1": z_out1,
+        "z_obf0": z_obf0, "z_obf1": z_obf1, "z_pf0": z_pf0, "z_pf1": z_pf1,
+        "z_hbf0": z_hbf0, "z_hbf1": z_hbf1,
         "leg_angles": leg_angles,
         "ladder_x": ladder_x, "ladder_z0": ladder_z0, "ladder_z1": ladder_z1,
         "ladder_len": ladder_len, "rung_half": rung_half, "rung_zs": rung_zs,
         "door_z0": door_z0, "door_z1": door_z1,
-        "guard_r": guard_r, "guard_z": guard_z,
-        "guard_r_in": guard_r - guard_half, "guard_r_out": guard_r + guard_half,
-        "guard_z0": guard_z - guard_half, "guard_z1": guard_z + guard_half,
-        "z_out0": z_out0, "z_out1": z_out1,
-        # ---- V2.6 派生量 ----
-        "z_leg_top_plate0": z_leg - c["gap"] - c["leg_top_t"],
-        "z_leg_top_plate1": z_leg - c["gap"],
-        "z_flange0": z_roof0 - c["gap"] - c["eave_flange_t"],
-        "z_flange1": z_roof0 - c["gap"],
-        "r_flange_out": R,
-        "r_flange_in": r_crest + c["hoop_t"] - c["eave_flange_w"],
-        "r_eave_bolt": r_crest + c["hoop_t"] - c["eave_bolt_inset"],
-        "guard_top_z": z_roof0 + c["guard_top_h"],
-        "guard_mid_z": z_roof0 + c["guard_mid_h"],
+        "guard_r": guard_r, "guard_ring_r": guard_ring_r,
+        "guard_post_z0": guard_post_z0, "gate_rad": gate_rad,
+        "guard_post_angles": guard_post_angles,
         "guard_toe_z": z_roof0 + c["guard_toe_h"],
-        "guard_post_angles": [2 * math.pi * k / c["guard_post_count"] for k in range(c["guard_post_count"])],
-        "roof_ladder_z_start": z_roof0 + (r_crest - c["roof_ladder_r_start"]) * (c["roof_height"] / (r_crest - c["cap_radius"])),
-        "roof_ladder_z_end": z_roof0 + (r_crest - c["roof_ladder_r_end"]) * (c["roof_height"] / (r_crest - c["cap_radius"])),
-        "roof_rung_rs": _roof_rung_positions(c, r_crest),
-        "brace_len": math.hypot((2 * c["leg_circle_r"] * math.sin(math.pi / c["n_legs"]) - c["leg_tube"] - c["gap"]), (z_leg - 100.0) - (c["base_plate_t"] + 200.0)),
-        # ---- V2.7 锥斗 / 短管法兰派生量 ----
-        # 上口法兰：顶面与环梁底之间留 1 个螺母高（14），螺母顶面与环梁底面贴合
-        "z_htf1": z_ring0 - c["flange_bolt_head_h"],
-        "z_htf0": z_ring0 - c["flange_bolt_head_h"] - c["hop_top_flange_t"],
-        "htf_bolts_polar": [(c["hop_top_bolt_circle_r"], 2 * math.pi * k / c["hop_top_bolts"])
-                            for k in range(c["hop_top_bolts"])],
-        # 下口：锥斗下口法兰居中夹在锥斗下口（上）与短管上口法兰（下）之间，两片各厚 out_flange_t
-        "z_hbf0": z_hop0,                          # 锥斗下口法兰底
-        "z_hbf1": z_hop0 + c["out_flange_t"],      # 锥斗下口法兰顶
-        "z_pf0": z_out1 - c["out_flange_t"],       # 短管上口法兰底
-        "z_pf1": z_out1,                           # 短管上口法兰顶
-        "z_obf0": z_out0,                          # 短管下口法兰底
-        "z_obf1": z_out0 + c["out_flange_t"],      # 短管下口法兰顶
-        "r_out_flange_in": c["hopper_outlet_r"] - c["hopper_t"] / 2.0,   # 198：压进管壁一半
-        "out_bolts_polar": [(c["out_bolt_circle_r"], 2 * math.pi * k / c["out_flange_bolts"])
-                            for k in range(c["out_flange_bolts"])],
+        "guard_mid_z": z_roof0 + c["guard_mid_h"],
+        "guard_top_z": z_roof0 + c["guard_top_h"],
+        "roof_ladder_z_start": z_roof0 + (r_crest - rls) * roof_slope,
+        "roof_ladder_z_end": z_roof0 + (r_crest - rle) * roof_slope,
+        "roof_rung_rs": roof_rung_rs,
+        "roof_slope": roof_slope,
+        "out_bolts_polar": out_polar,
+        "htf_bolts_polar": htf_polar,
+        "eave_bolts_polar": eave_polar,
+        "brace_len": math.hypot(2 * rl * math.sin(math.pi / n) - 2 * 75.0,
+                                c["brace_z_hi"] - c["brace_z_lo"]),
         "capacity_m3": math.pi * (R / 1000.0) ** 2 * (cyl_h / 1000.0)
                        + math.pi * (c["hopper_top_r"] / 1000.0) ** 2 * (hop_h / 1000.0) / 3.0,
     })
@@ -227,34 +294,23 @@ def derive(p=None):
 
 
 def _inward_normal(z_bot, r_bot, z_top, r_top, t):
-    """(z,r) 平面斜壁指向筒内（r 减小）的单位法向 × t。
-
-    壁方向 d=(dz,dr)，其垂直向量取 (dr,-dz)/L：nr=-dz/L<0（始终朝轴心），
-    nz=dr/L（锥斗 dr>0 向上、仓顶 dr<0 向下），对扩张/收缩斜壁均成立。
-    """
+    """(z,r) 平面斜壁指向筒内（r 减小）的单位法向 × t。"""
     dz, dr = z_top - z_bot, r_top - r_bot
     L = math.hypot(dz, dr)
     return dr / L * t, -dz / L * t
 
 
 def cone_shell_profile(z_bot, r_bot, z_top, r_top, t):
-    """单段锥壳截面（单一闭合 4 点轮廓，Right Plane 坐标 (u=-z, v=r)）。
-
-    外壁线 (z_bot,r_bot)->(z_top,r_top)，内壁为向筒内偏移 t 的平行线。
-    """
+    """单段锥壳截面（单一闭合 4 点轮廓，Right Plane 坐标 (u=-z, v=r)）。"""
     nz, nr = _inward_normal(z_bot, r_bot, z_top, r_top, t)
     return [(-z_bot, r_bot), (-z_top, r_top),
             (-(z_top + nz), r_top + nr), (-(z_bot + nz), r_bot + nr)]
 
 
 def roof_shell_profile(c, t=None):
-    """伞形仓顶 + 顶帽一体薄壳（单一闭合 6 点轮廓，(u=-z, v=r)）。
-
-    外折线：檐口 (z_roof0, r_crest) -> 顶帽根 (z_cap0, cap_radius) -> 帽顶 (z_cap1, 25)。
-    内壁：两段锥面各向内偏移 t，折点取两偏移线交点（保证等壁厚）。
-    """
+    """伞形仓顶 + 顶帽一体薄壳（单一闭合 6 点轮廓）：外折线自檐口 (z_roof0, r_crest) 起。"""
     t = c["sheet_t"] if t is None else t
-    P = [(c["z_roof0"] + 2 * c["gap"], c["r_crest"]), (c["z_cap0"], c["cap_radius"]), (c["z_cap1"], 25.0)]
+    P = [(c["z_roof0"], c["r_crest"]), (c["z_cap0"], c["cap_radius"]), (c["z_cap1"], 25.0)]
     segs = []
     for i in range(2):
         (za, ra), (zb, rb) = P[i], P[i + 1]
@@ -271,18 +327,17 @@ def roof_shell_profile(c, t=None):
 
 
 def corrugated_ring_points(c, n_seg_per_wave=2):
-    """筒身波纹薄壁闭合截面：外圈锯齿波 + 内圈等距回退，返回 (x,y) mm 点列（闭合）。"""
+    """筒身波纹薄壁整圈闭合截面（外圈锯齿波 + 内圈等距回退）。"""
     A = 2 * c["corr_amp"]
     R0 = c["r_base"]
     t = c["sheet_t"]
     N = c["corr_waves"]
     total = N * n_seg_per_wave
-    outer = []
+    outer, inner = [], []
     for i in range(total):
         th = 2 * math.pi * i / total
-        r = R0 + A * (1.0 + math.cos(N * th)) / 2.0   # 峰 R0+A=r_crest, 谷 R0
+        r = R0 + A * (1.0 + math.cos(N * th)) / 2.0
         outer.append((r * math.cos(th), r * math.sin(th)))
-    inner = []
     for i in range(total - 1, -1, -1):
         th = 2 * math.pi * i / total
         r = R0 + A * (1.0 + math.cos(N * th)) / 2.0 - t
@@ -290,8 +345,30 @@ def corrugated_ring_points(c, n_seg_per_wave=2):
     return outer + inner
 
 
+def corrugated_arc_points(c, k0, k1, n_seg_per_wave=2):
+    """筒身波纹弧段薄壁截面：在 N*n_seg_per_wave 网格上从 k0 到 k1（含端点），角度绝对。"""
+    A = 2 * c["corr_amp"]
+    R0 = c["r_base"]
+    t = c["sheet_t"]
+    N = c["corr_waves"]
+    total = N * n_seg_per_wave
+
+    def r_at(k):
+        th = 2 * math.pi * k / total
+        return R0 + A * (1.0 + math.cos(N * th)) / 2.0, th
+
+    outer, inner = [], []
+    for k in range(k0, k1 + 1):
+        r, th = r_at(k)
+        outer.append((r * math.cos(th), r * math.sin(th)))
+    for k in range(k1, k0 - 1, -1):
+        r, th = r_at(k)
+        inner.append(((r - t) * math.cos(th), (r - t) * math.sin(th)))
+    return outer + inner
+
+
 def _sector_blank(slant, r_big, r_small):
-    """正圆锥台展开扇形环：返回 (R_out, R_in, 展开角°)；R_in=0 时退化为整扇。"""
+    """正圆锥台展开扇形环：返回 (R_out, R_in, 展开角°)。"""
     if r_big <= r_small:
         return 0.0, 0.0, 0.0
     R_out = slant * r_big / (r_big - r_small)
@@ -303,85 +380,110 @@ def _sector_blank(slant, r_big, r_small):
 def cut_list(c):
     """构件下料清单（按件型汇总，尺寸 mm，数量，附注）。"""
     rows = []
-    # 1 波纹筒身板：按中性层展平（每半波直线近似弧长）
     r_neutral = c["r_base"] + c["corr_amp"] - c["sheet_t"] / 2.0
     seg = (2 * math.pi * r_neutral) / (c["corr_waves"] * 2)
     wave_len = 2 * math.sqrt(seg ** 2 + (2 * c["corr_amp"]) ** 2) * c["corr_waves"]
     rows.append(("波纹筒身板", "热镀锌钢板 t=%.0f" % c["sheet_t"],
                  "展开长%.0f×高%.0f" % (wave_len, c["cyl_h"]), 1, "mm",
-                 "竖向%d波 波距%.1f 峰谷差%.0f；内径%.0f；分%d个视角环拼（螺栓搭接）" % (
-                     c["corr_waves"], 2 * math.pi * r_neutral / c["corr_waves"], 2 * c["corr_amp"],
-                     2 * c["r_base"], 24 if c["corr_waves"] % 24 == 0 else 12)))
-    # 2 环向加强箍
+                 "96 波 峰φ%.0f/谷φ%.0f 壁%.0f；分 24 片弧板环拼（竖向搭接自攻钉）；中段 %s 切 4 波门洞" % (
+                     2 * c["r_crest"], 2 * c["r_base"], c["sheet_t"], "z%.0f..%.0f" % (c["door_z0"], c["door_z1"]))))
     hoop_len = 2 * math.pi * (c["r_hoop_in"] + c["hoop_t"] / 2.0)
     rows.append(("环向加强箍", "热镀锌扁钢 −%.0f×%.0f" % (c["hoop_h"], c["hoop_t"]),
                  "展开长%.0f" % hoop_len, c["hoop_count"], "mm",
-                 "抱在波纹峰外，外径φ%.0f；高度位置 %s" % (
-                     2 * c["r_hoop_out"], "/".join("%.0f" % z for z in c["hoop_zs"]))))
-    # 3 下锥斗板（整圈一张扇形料）
+                 "内缘贴波峰 r%.0f，外缘 r%.0f（外径 φ%.0f）；标高 %s" % (
+                     c["r_hoop_in"], c["r_hoop_out"], 2 * c["r_hoop_out"],
+                     "/".join("%.0f" % z for z in c["hoop_zs"]))))
     r_top, r_bot = c["hopper_top_r"], c["hopper_outlet_r"]
     slant = math.hypot(c["hop_h"], r_top - r_bot)
     R_out, R_in, ang = _sector_blank(slant, r_top, r_bot)
     rows.append(("下锥斗板", "Q235B钢板 t=%.0f" % c["hopper_t"],
                  "扇形环 R%.1f / r%.1f / 展开角%.1f°（素线长%.1f）" % (R_out, R_in, ang, slant),
-                 1, "mm", "上口φ%.0f 下口φ%.0f 锥角%.1f°（约45°）" % (2 * r_top, 2 * r_bot, c["hop_angle_deg"])))
-    # 4 出料口短管
+                 1, "mm", "上口φ%.0f z%.0f 下口φ%.0f z%.0f 锥角%.1f°" % (
+                     2 * r_top, c["z_hop1"], 2 * r_bot, c["z_hop0"], c["hop_angle_deg"])))
     rows.append(("出料口短管", "Q235B钢板 t=%.0f" % c["hopper_t"],
                  "φ%.0f×高%.0f 卷圆" % (2 * c["hopper_outlet_r"], c["z_out1"] - c["z_out0"]),
-                 1, "mm", "内径φ%.0f，上端接锥斗下口" % (2 * (c["hopper_outlet_r"] - c["hopper_t"]))))
-    # 5 伞形仓顶板（主锥台，整圈一张扇形料）
+                 1, "mm", "内径φ%.0f，z%.0f..%.0f，上下口各法兰 8×M16" % (
+                     2 * (c["hopper_outlet_r"] - c["hopper_t"]), c["z_out0"], c["z_out1"])))
     rs1, rs2 = c["r_crest"], c["cap_radius"]
     slant1 = math.hypot(c["roof_height"], rs1 - rs2)
     R_out1, R_in1, ang1 = _sector_blank(slant1, rs1, rs2)
     rows.append(("伞形仓顶板", "热镀锌钢板 t=%.0f" % c["sheet_t"],
                  "扇形环 R%.0f / r%.0f / 展开角%.1f°（素线长%.0f）" % (R_out1, R_in1, ang1, slant1),
-                 1, "mm", "底口φ%.0f 顶口φ%.0f 锥高%.0f" % (2 * rs1, 2 * rs2, c["roof_height"])))
-    # 6 顶帽（小锥台）
-    r_cap_top = 25.0
-    slant2 = math.hypot(c["cap_height"], rs2 - r_cap_top)
-    R_out2, R_in2, ang2 = _sector_blank(slant2, rs2, r_cap_top)
+                 1, "mm", "底口φ%.0f z%.0f 顶口φ%.0f 锥高%.0f" % (2 * rs1, c["z_roof0"], 2 * rs2, c["roof_height"])))
+    slant2 = math.hypot(c["cap_height"], rs2 - 25.0)
+    R_out2, R_in2, ang2 = _sector_blank(slant2, rs2, 25.0)
     rows.append(("顶帽", "热镀锌钢板 t=%.0f" % c["sheet_t"],
                  "扇形环 R%.1f / r%.1f / 展开角%.1f°（素线长%.1f）" % (R_out2, R_in2, ang2, slant2),
-                 1, "mm", "底口φ%.0f 顶口φ%.0f 高%.0f" % (2 * rs2, 2 * r_cap_top, c["cap_height"])))
-    # 7 方管支腿
-    rows.append(("方管支腿", "Q235B方管 %.0f×%.0f×%.0f" % (c["leg_tube"], c["leg_tube"], c["leg_wall"]),
-                 "长%.0f" % (c["leg_height"] - c["base_plate_t"] - c["gap"]), c["n_legs"], "mm",
-                 "中心圆φ%.0f 均布，高%.0f（底脚板面至环梁底）" % (2 * c["leg_circle_r"], c["leg_height"])))
-    # 8 底脚板
+                 1, "mm", "底口φ%.0f 顶口φ50 高%.0f" % (2 * rs2, c["cap_height"])))
+    rows.append(("方管支腿", "Q235B方管 □%.0f×%.0f×%.0f" % (c["leg_tube"], c["leg_tube"], c["leg_wall"]),
+                 "长%.0f" % c["leg_len"], c["n_legs"], "mm",
+                 "中心圆φ%.0f 均布 8×45°，径向放置；z%.0f..%.0f" % (2 * c["leg_circle_r"], c["leg_z0"], c["leg_z1"])))
     rows.append(("底脚板", "Q235B钢板 t=%.0f" % c["base_plate_t"],
-                 "%.0f×%.0f" % (c["base_plate"], c["base_plate"]), c["n_legs"], "mm",
-                 "每腿1块，地脚螺栓孔现场配钻"))
-    # 9 X 向斜撑
-    chord = 2 * c["leg_circle_r"] * math.sin(math.pi / c["n_legs"])
-    z_lo = c["base_plate_t"] + 200.0
-    z_hi = c["leg_height"] - 100.0
-    inset = c["leg_tube"] / 2.0 + c["gap"]
-    brace_len = math.hypot(chord - 2 * inset, z_hi - z_lo)
-    rows.append(("X向斜撑", "Q235B扁钢 −%.0f×%.0f" % (c["brace_w"], c["brace_t"]),
-                 "长%.0f" % brace_len, c["n_legs"] * 2, "mm",
-                 "相邻支腿间交叉 1 组2根，共%d组；两端切角避让方管" % c["n_legs"]))
-    # 10 支腿顶环梁
-    rows.append(("支腿顶环梁", "Q235B环板/环形型钢（模型按实体圆环简化）",
-                 "外径φ%.0f 内径φ%.0f 高%.0f" % (2 * c["r_ring_out"], 2 * c["r_ring_in"], c["z_ring1"] - c["z_ring0"]),
-                 1, "mm", "座于支腿顶 z=%.0f，承托锥斗上口与筒身下缘" % c["z_ring0"]))
-    # 11 检修门
-    rows.append(("检修门", "Q235B钢板 t=%.0f（门板简化）" % c["door_t"],
-                 "宽%.0f×高%.0f" % (2 * c["door_half_w"], c["door_z1"] - c["door_z0"]),
-                 1, "mm", "位于 +X 侧筒壁外挂 z=%.0f..%.0f（爬梯后方），实配应带门框/密封" % (c["door_z0"], c["door_z1"])))
-    # 12 爬梯竖杆
-    rows.append(("爬梯竖杆", "Q235B −%.0f×%.0f" % (c["ladder_rail"], c["ladder_rail"]),
-                 "长%.0f" % c["ladder_len"], 2, "mm",
-                 "两杆中心距%.0f，位于 +X 侧 x=%.0f，z=%.0f..%.0f" % (
-                     2 * c["ladder_half_w"], c["ladder_x"], c["ladder_z0"], c["ladder_z1"])))
-    # 13 踏棍
-    rows.append(("踏棍", "Q235B −%.0f×%.0f" % (c["rung_t"], c["rung_depth"]),
-                 "长%.0f" % (2 * c["rung_half"]), len(c["rung_zs"]), "mm",
-                 "间距%.0f，自 z=%.0f 起至 z=%.0f" % (c["rung_pitch"], c["rung_zs"][0], c["rung_zs"][-1])))
-    # 14 顶部护栏
-    rows.append(("顶部护栏环", "Q235B −%.0f×%.0f 弯环" % (c["guard_section"], c["guard_section"]),
-                 "环中心φ%.0f（展开长%.0f）" % (2 * c["guard_r"], 2 * math.pi * c["guard_r"]),
-                 1, "mm", "位于仓顶檐口上方 z=%.0f..%.0f（模型按单道方管环简化，实配宜加立柱）" % (
-                     c["guard_z0"], c["guard_z1"])))
+                 "%.0f×%.0f，4×φ%.0f 孔 ±%.0f" % (c["base_plate"], c["base_plate"], c["base_bolt_hole_d"], c["base_bolt_inset"]),
+                 c["n_legs"], "mm", "z0..%.0f，随支腿径向旋转，M16 地脚锚栓" % c["base_plate_t"]))
+    rows.append(("支腿顶连接板", "Q235B钢板 t=%.0f" % c["leg_top_t"],
+                 "%.0f×%.0f，4×φ%.0f 孔 ±%.0f" % (c["leg_top_plate"], c["leg_top_plate"], c["base_bolt_hole_d"], c["leg_top_bolt_inset"]),
+                 c["n_legs"], "mm", "z%.0f..%.0f，上接环梁下翼缘 4×M16" % (c["z_plate0"], c["z_ring0"])))
+    rows.append(("环梁下翼缘环", "Q235B钢板 t=%.0f" % c["ring_bot_flange_t"],
+                 "φ%.0f/φ%.0f×%.0f，32×φ%.0f 孔" % (2 * c["ring_out_r"], 2 * c["ring_bot_in_r"], c["ring_bot_flange_t"], c["base_bolt_hole_d"]),
+                 1, "mm", "z%.0f..%.0f，支腿顶板螺栓孔按 8 腿位置配钻" % (c["z_ring0"], c["z_rbf1"])))
+    rows.append(("环梁腹板环", "Q235B钢板 t=%.0f" % c["ring_web_t"],
+                 "φ%.0f/φ%.0f×%.0f" % (2 * (c["ring_web_r"] + c["ring_web_t"]), 2 * c["ring_web_r"], c["z_rtf0"] - c["z_rbf1"]),
+                 1, "mm", "z%.0f..%.0f" % (c["z_rbf1"], c["z_rtf0"])))
+    rows.append(("环梁上翼缘环", "Q235B钢板 t=%.0f" % c["ring_top_flange_t"],
+                 "φ%.0f/φ%.0f×%.0f，48×φ%.0f 孔 @φ%.0f" % (2 * c["ring_out_r"], 2 * c["ring_top_in_r"], c["ring_top_flange_t"], c["base_bolt_hole_d"], 2 * c["hop_top_bolt_circle_r"]),
+                 1, "mm", "z%.0f..%.0f，托筒身底缘并承接锥斗上口法兰" % (c["z_rtf0"], c["z_ring1"])))
+    rows.append(("X 向斜撑", "Q235B方管 □%.0f×%.0f×%.0f" % (c["brace_tube"], c["brace_tube"], c["brace_wall"]),
+                 "长%.0f" % c["brace_len"], c["n_legs"] * 2, "mm",
+                 "每跨 2 根，z%.0f→%.0f，径向错开 ±40 并行不交叉，两端坐落连接板" % (c["brace_z_lo"], c["brace_z_hi"])))
+    rows.append(("斜撑连接板", "Q235B钢板 t=%.0f" % c["brace_plate_t"],
+                 "%.0f×%.0f，2×φ%.0f 孔 间距%.0f" % (c["brace_plate_size"], c["brace_plate_size"], c["brace_bolt_d"], 2 * c["brace_bolt_off"]),
+                 c["n_legs"] * 4, "mm", "焊于支腿切向面，上/下端各 1 块，2×M16 拧入斜撑底壁"))
+    rows.append(("顶部护栏环杆", "Q235B扁钢 −%.0f×%.0f" % (c["guard_bar_h"], c["guard_bar_thick"]),
+                 "弧形 r%.0f~%.0f，展开长/道 ≈%.0f" % (c["guard_ring_r"] - c["guard_bar_thick"] / 2.0, c["guard_ring_r"] + c["guard_bar_thick"] / 2.0,
+                                               2 * math.pi * c["guard_ring_r"] * (1 - c["guard_gate_half_deg"] / 180.0)),
+                 3, "mm", "下/中/上 z%.0f / %.0f / %.0f，+X 留 %.0f° 门洞" % (
+                     c["guard_toe_z"], c["guard_mid_z"], c["guard_top_z"], 2 * c["guard_gate_half_deg"])))
+    rows.append(("护栏立柱", "Q235B方管 □%.0f×%.0f×%.0f" % (c["guard_section"], c["guard_section"], c["guard_wall"]),
+                 "长%.0f" % (c["guard_top_z"] + c["guard_bar_h"] / 2.0 - c["guard_post_z0"]),
+                 c["guard_post_count"], "mm", "站于屋面 r%.0f，底与伞顶板焊接，立柱与环杆外侧相焊" % c["guard_r"]))
+    rows.append(("顶盖爬梯", "热镀锌扁钢 −40×12 ×2 + □20×20 踏棍 ×%d" % len(c["roof_rung_rs"]),
+                 "斜梁长%.0f，踏棍长400" % math.hypot(c["roof_ladder_r_start"] - c["roof_ladder_r_end"],
+                                              c["roof_ladder_z_end"] - c["roof_ladder_z_start"]),
+                 1, "副", "沿 +X 坡面 r%.0f→r%.0f（穿护栏门洞），踏棍间距300" % (c["roof_ladder_r_start"], c["roof_ladder_r_end"])))
+    rows.append(("外爬梯", "□40×40×3 竖杆 ×2 + □20×20 踏棍 ×%d" % len(c["rung_zs"]),
+                 "竖杆长%.0f，踏棍长%.0f" % (c["ladder_len"], 2 * c["rung_half"]),
+                 1, "副", "+X 侧 x=%.0f，z%.0f..%.0f（高出檐口 1000），踏棍间距320" % (c["ladder_x"], c["ladder_z0"], c["ladder_z1"])))
+    rows.append(("爬梯支架", "Q235B钢板 t=10", "120×40×10", len(c["ladder_bracket_zs"]) * 2, "块",
+                 "焊于筒身波峰与竖杆内侧，标高 %s" % "/".join("%.0f" % z for z in c["ladder_bracket_zs"])))
+    rows.append(("检修门框", "Q235B钢板 t=%.0f" % c["door_frame_t"],
+                 "%.0f×%.0f 洞口 %.0f×%.0f" % (2 * c["door_half_w"] + 2 * c["door_frame_w"], c["door_z1"] - c["door_z0"] + 2 * c["door_frame_w"],
+                                        2 * c["door_half_w"], c["door_z1"] - c["door_z0"]),
+                 1, "件", "−X 侧，封筒身 4 波洞口，外贴波峰 r%.0f" % c["R"]))
+    rows.append(("检修门板", "Q235B钢板 t=%.0f" % c["door_t"],
+                 "%.0f×%.0f" % (2 * c["door_half_w"] + 30, c["door_z1"] - c["door_z0"] + 20),
+                 1, "扇", "外挂门框，2 铰链 + 门锁"))
+    rows.append(("檐口下法兰环", "Q235B钢板 t=%.0f" % c["eave_flange_t"],
+                 "φ%.0f/φ%.0f×%.0f，48×φ18 孔 @φ%.0f" % (2 * c["eave_flange_out_r"], 2 * c["eave_flange_in_r"], c["eave_flange_t"], 2 * c["eave_bolt_circle_r"]),
+                 1, "圈", "焊于筒身顶缘 z%.0f..%.0f" % (c["z_eave0"], c["z_eave1"])))
+    rows.append(("檐口上法兰环", "Q235B钢板 t=%.0f" % c["eave_flange_t"],
+                 "φ%.0f/φ%.0f×%.0f，48×φ18 孔 @φ%.0f" % (2 * c["eave_flange_out_r"], 2 * c["eave_flange_in_r"], c["eave_flange_t"], 2 * c["eave_bolt_circle_r"]),
+                 1, "圈", "焊于伞顶檐口底 z%.0f..%.0f，与其下法兰 48×M16 对夹" % (c["z_eave1"], c["z_eave2"])))
+    rows.append(("锥斗上口法兰环", "Q235B钢板 t=%.0f" % c["hop_top_flange_t"],
+                 "φ%.0f/φ%.0f×%.0f，48×φ18 孔 @φ%.0f" % (2 * c["hop_top_flange_out_r"], 2 * c["hopper_top_r"], c["hop_top_flange_t"], 2 * c["hop_top_bolt_circle_r"]),
+                 1, "圈", "z%.0f..%.0f，上贴环梁上翼缘底，48×M16 由下向上" % (c["z_htf0"], c["z_htf1"])))
+    rows.append(("锥斗下口法兰环", "Q235B钢板 t=%.0f" % c["out_flange_t"],
+                 "φ%.0f/φ%.0f×%.0f，8×φ18 孔 @φ%.0f" % (2 * c["out_flange_out_r"], 2 * c["out_flange_in_r"], c["out_flange_t"], 2 * c["out_bolt_circle_r"]),
+                 1, "圈", "z%.0f..%.0f，与短管上口法兰对夹 8×M16" % (c["z_hbf0"], c["z_hbf1"])))
+    rows.append(("短管上口法兰环", "Q235B钢板 t=%.0f" % c["out_flange_t"],
+                 "φ%.0f/φ%.0f×%.0f，8×φ18 孔 @φ%.0f" % (2 * c["out_flange_out_r"], 2 * c["out_flange_in_r"], c["out_flange_t"], 2 * c["out_bolt_circle_r"]),
+                 1, "圈", "z%.0f..%.0f，焊于短管上口" % (c["z_pf0"], c["z_pf1"])))
+    rows.append(("短管下口法兰环", "Q235B钢板 t=%.0f" % c["out_flange_t"],
+                 "φ%.0f/φ%.0f×%.0f，8×φ18 孔 @φ%.0f" % (2 * c["out_flange_out_r"], 2 * c["out_flange_in_r"], c["out_flange_t"], 2 * c["out_bolt_circle_r"]),
+                 1, "圈", "z%.0f..%.0f，出料端 8×M16" % (c["z_obf0"], c["z_obf1"])))
+    rows.append(("环箍搭接板", "热镀锌钢板 t=%.0f" % c["hoop_splice_t"],
+                 "%.0f×%.0f，2×φ18 孔 间距%.0f" % (c["hoop_splice_w"], c["hoop_splice_h"], c["hoop_splice_pitch"]),
+                 c["hoop_count"] * 2, "块", "±X 侧贴环箍外缘 r%.0f，2×M16 拧入环箍" % c["R"]))
     return rows
 
 
@@ -390,5 +492,88 @@ def cut_list_markdown(c):
     s = ["| 构件 | 材质规格 | 下料尺寸(mm) | 数量 | 备注 |",
          "|---|---|---|---:|---|"]
     for name, mat, size, qty, unit, note in rows:
-        s.append("| %s | %s | %s | %d | %s |" % (name, mat, size, qty, note))
+        s.append("| %s | %s | %s | %s%s | %s |" % (name, mat, size, qty, unit if unit != "mm" else "", note))
     return "\n".join(s)
+
+
+def brace_layout(c):
+    """X 向斜撑布置（纯几何）：每跨 2 根 □80×80×4，径向错开 ±(C+gap) 不交叉。
+
+    每根斜撑：低端 A / 高端 B 端面下棱坐在 180×70×10 水平连接板顶面；
+    连接板从支腿切向面外伸 180、宽 70、焊于支腿切向面，每板 2×M16（沿杆轴 15 / 55 处，头在板下）。
+    dz_b = 方管半高 × cosφ（斜杆端面最低棱到轴线的高差）。
+    返回 [{'A','B','dz_b','plateA':{'origin','ex','ey','lx0','lx1','ly0','ly1'},'boltsA':[...], ...}]
+    """
+    n = c["n_legs"]
+    rl = c["leg_circle_r"]
+    half = c["leg_tube"] / 2.0
+    C = c["brace_tube"] / 2.0
+    off = C + c["gap"]
+    fo = c["brace_face_off"]
+    po = c["brace_plate_size"]      # 板外伸长（沿 ex）
+    pw = 35.0                        # 板半宽（ey）
+    bds = (15.0, 55.0)               # 螺栓距端面沿杆轴
+    z_lo, z_hi = c["brace_z_lo"], c["brace_z_hi"]
+    out = []
+    for i in range(n):
+        t0, t1 = c["leg_angles"][i], c["leg_angles"][(i + 1) % n]
+        P0 = (rl * math.cos(t0), rl * math.sin(t0))
+        P1 = (rl * math.cos(t1), rl * math.sin(t1))
+        T0 = (-math.sin(t0), math.cos(t0))
+        T1 = (-math.sin(t1), math.cos(t1))
+        E0 = (math.cos(t0), math.sin(t0))
+        E1 = (math.cos(t1), math.sin(t1))
+        ch = (P1[0] - P0[0], P1[1] - P0[1])
+        cl = math.hypot(*ch)
+        ux, uy = ch[0] / cl, ch[1] / cl
+        nx, ny = -uy, ux
+        F0 = (P0[0] + T0[0] * half, P0[1] + T0[1] * half)
+        F1 = (P1[0] - T1[0] * half, P1[1] - T1[1] * half)
+        for s in (1, -1):
+            A = (F0[0] + T0[0] * fo + nx * off * s, F0[1] + T0[1] * fo + ny * off * s, z_lo)
+            B = (F1[0] - T1[0] * fo + nx * off * s, F1[1] - T1[1] * fo + ny * off * s, z_hi)
+            bdx, bdy = B[0] - A[0], B[1] - A[1]
+            blh = math.hypot(bdx, bdy)
+            bux, buy = bdx / blh, bdy / blh
+            cosphi = blh / math.hypot(blh, z_hi - z_lo)
+            dz_b = C * cosphi
+
+            def plate(P, ex, ey):
+                dx, dy = P[0] - F0[0], P[1] - F0[1]
+                # 通用：以 origin/ex/ey 表述
+                return None
+
+            # 端部在当前连接板坐标系 (origin=腿面点, ex=面法向, ey=面内切向) 的局部坐标
+            def local(P, origin, ex, ey):
+                dx, dy = P[0] - origin[0], P[1] - origin[1]
+                return dx * ex[0] + dy * ex[1], dx * ey[0] + dy * ey[1]
+
+            lxA, lyA = local(A, F0, T0, E0)
+            lxB, lyB = local(B, F1, (-T1[0], -T1[1]), E1)
+            boltsA = [(A[0] + bux * d, A[1] + buy * d) for d in bds]
+            boltsB = [(B[0] + bux * d, B[1] + buy * d) for d in bds]
+            out.append({
+                "A": A, "B": B, "dz_b": dz_b,
+                "plateA": {"origin": F0, "ex": T0, "ey": E0, "lx0": 0.0, "lx1": po,
+                           "ly0": lyA - pw, "ly1": lyA + pw},
+                "plateB": {"origin": F1, "ex": (-T1[0], -T1[1]), "ey": E1, "lx0": 0.0, "lx1": po,
+                           "ly0": lyB - pw, "ly1": lyB + pw},
+                "boltsA": boltsA, "boltsB": boltsB,
+            })
+    return out
+
+
+def rotated_poly(cx, cy, half_w, half_h, th):
+    """以 (cx,cy) 为中心、局部 X 轴沿 th 方向、半宽/半高 half_w/half_h 的旋转矩形 4 角点。"""
+    ex = (math.cos(th), math.sin(th))
+    ey = (-math.sin(th), math.cos(th))
+    return [(cx + ex[0] * sx * half_w + ey[0] * sy * half_h,
+             cy + ex[1] * sx * half_w + ey[1] * sy * half_h)
+            for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+
+
+def rotated_point(cx, cy, lx, ly, th):
+    """局部 (lx 径向, ly 切向) 旋转 th 后的世界坐标。"""
+    ex = (math.cos(th), math.sin(th))
+    ey = (-math.sin(th), math.cos(th))
+    return (cx + ex[0] * lx + ey[0] * ly, cy + ex[1] * lx + ey[1] * ly)
