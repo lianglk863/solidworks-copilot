@@ -74,6 +74,15 @@ V2.9 复查命令（只读，约 1 分钟）：
 
 规则库：`rules/sop_rules.json` 共 43 条规则（29 条基础 + D-07 / D-08 / M-01 / S-07 + 钣金 SM-01~05 + 焊件 W-01~05）以及 GD&T、DFM 检查参数与钣金/焊件工艺阈值（`process_rules`）。
 
+**机械制图与 SOLIDWORKS 自动化知识库（`knowledge/`，2026-12-25 联网建库）**：`rules/sop_rules.json` 是机器可执行的硬规则；`knowledge/` 是带国标出处与官网来源的设计依据、功能索引与实测经验，以后每张机械图出图前/后都参照。含 `01_机械制图国标.md`（GB/T 14689/14690/14691/14692/4457.4/4458.4/1800/1804/1182/131/4459.1/324 等）、`02_SOLIDWORKS官网功能与API.md`（官网产品线、Design 分级、COM API 关键接口与踩坑）、`03_出图规范与自查清单.md`、`kb.json`（30 条结构化卡片）。
+
+```bat
+cd /d D:/deliverables/接收项目/2026-12-23/project/solidworks-copilot
+python knowledge/kb_search.py 焊缝
+python knowledge/kb_search.py --standard "GB/T 324"
+python knowledge/preflight.py --demo
+```
+
 **钣金 / 焊件模块（V2.2）怎么接进系统**：
 
 1. **只读识别**：`sw_state._scan_features` 一趟遍历里按特征类型（`SheetMetal/SMBaseFlange/EdgeFlange/FlatPattern…`、`WeldmentFeature/WeldMemberFeat/WeldmentTrimFeature/…`、3D 草图）判定 `state.module`（`sheet_metal` / `weldment` / `part`），并从 `ISheetMetalFeatureData` 读真实板厚 / 折弯半径 / K 因子；`WeldmentFeature` 只要点过焊件命令就会出现（真机实测），所以还没结构构件时也能识别。焊件的结构构件类型 `WeldMemberFeat` 也是真机实测确认。
@@ -181,6 +190,7 @@ solidworks-copilot/
 │  ├─ agent.py            自建智能体：工具集 + 离线路由 + OpenAI 兼容工具调用循环 + 交互 CLI
 │  └─ agent_mcp.py        自建智能体 MCP 服务（stdio），WorkBuddy 等客户端直接当大脑用
 ├─ rules/                 sop_rules.json、permission.example.json
+├─ knowledge/             机械制图与 SOLIDWORKS 自动化知识库（INDEX.md + 国标/官网功能/自查清单 + kb.json/kb_search.py/preflight.py）
 ├─ panel/                 index.html（现代浏览器）、ie.html（IE / TaskPane）
 ├─ addin_taskpane/        C# TaskPane 插件源码、编译与用户级挂载脚本
 ├─ start_copilot.py       一键拉起服务（+ 挂载插件）

@@ -535,6 +535,39 @@ def gdt_lookup(query=""):
     return {"ok": True, "text": "\n".join(lines)}
 
 
+def kb_search(query="", standard="", cat="", entry_id="", limit=8):
+    """检索机械制图与 SOLIDWORKS 自动化知识库（knowledge/kb.json，确定性纯本地）。"""
+    kb_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "knowledge")
+    if kb_dir not in sys.path:
+        sys.path.insert(0, kb_dir)
+    import kb_search as _kb
+    data = _kb.load()
+    rows = _kb.search(data, query, standard, cat, entry_id)
+    total = len(rows)
+    rows = rows[:max(1, int(limit or 8))]
+    lines = ["# 知识库检索：命中 %d 条（显示 %d 条）" % (total, len(rows)), ""]
+    for e in rows:
+        lines.append(_kb.format_entry(e))
+        lines.append("")
+    return {"ok": True, "total": total, "entries": rows,
+            "text": "\n".join(lines) if rows else "未命中；可试试 --list 或更短的关键词。"}
+
+
+def preflight_check(params=None):
+    """出图前合规预检（GB/T 14689/14690/14691/14692、孔边距、焊脚、焊接方法、密度）。"""
+    kb_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "knowledge")
+    if kb_dir not in sys.path:
+        sys.path.insert(0, kb_dir)
+    import preflight as _pf
+    r = _pf.check(params or {})
+    lines = ["# 出图前合规预检：%s（%d/%d）" % (
+        "PASS" if r["ok"] else "FAIL", r["pass"], len(r["checks"])), ""]
+    for c in r["checks"]:
+        lines.append("- %s %s [%s] %s" % (
+            "PASS" if c["ok"] else "FAIL", c["code"], c["std"], c["detail"]))
+    return dict(r, text="\n".join(lines))
+
+
 def check_drawing(file_path, truth=None):
     if not file_path or not os.path.isfile(file_path):
         return {"ok": False, "text": "文件不存在：%s（给 PDF 或 DXF 的完整路径）" % file_path}
@@ -698,6 +731,7 @@ def agent_help(args=None):
         "4) 要手动做：同一句需求后面加「手动做」→ 按你的尺寸给一份手把手步骤，你在 SW 里自己画。",
         "5) 要体检：把 PDF/DXF 路径发我「帮我检查这张图」，或给 DFM 参数（壁厚/孔径/边距/孔距）查防 NG。",
         "6) 查产物：「有哪些输出」「读一下某某目录的报告」。",
+        "7) 查制图标准与知识库：「焊缝符号怎么标」「GB/T 324」「孔边距要求」→ kb_search；给参数做出图前合规预检 → preflight_check。",
         "未确认前不会动 SolidWorks；自动建模范围目前是「底板+立板+1~2 片三角筋板」这一种板式支架。",
     ])}
 
@@ -738,6 +772,17 @@ TOOL_SPECS = [
     {"name": "gdt_lookup", "fn": lambda query="": gdt_lookup(query),
      "description": "GD&T 几何公差速查（符号、基准规则、标注提示）。",
      "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "关键词（可选）"}}}},
+    {"name": "kb_search", "fn": lambda query="", standard="", cat="", entry_id="", limit=8: kb_search(query, standard, cat, entry_id, limit),
+     "description": "检索机械制图国标（GB/T 图幅/比例/图线/尺寸/公差/焊缝/螺纹）与 SOLIDWORKS 官网功能、COM API、实测经验知识库。出图前先查。",
+     "parameters": {"type": "object", "properties": {
+         "query": {"type": "string", "description": "关键词，如 焊缝 / 配合 / 孔 / DXF"},
+         "standard": {"type": "string", "description": "标准号片段，如 GB/T 324"},
+         "cat": {"type": "string", "description": "分类：国标 / SOLIDWORKS官网 / API / 实测经验"},
+         "entry_id": {"type": "string", "description": "条目 id，如 GB-T-324"},
+         "limit": {"type": "integer", "description": "最多显示条数，默认 8"}}}},
+    {"name": "preflight_check", "fn": lambda params=None: preflight_check(params),
+     "description": "出图前合规预检：按 GB/T 14689/14690/14691/14692、孔边距≥1.5d、角焊焊脚 K、焊接方法代号、钢材密度做确定性检查，只提示不改模型。",
+     "parameters": {"type": "object", "properties": {"params": {"type": "object", "description": "如 {sheet: A1, scale: 1:10, hole_d: 18, hole_edge_clear: 35.5, weld_k: 6, thin_plate_t: 12, weld_method: 135, density: 7850, first_angle: true}", "properties": {}}}, "required": ["params"]}},
     {"name": "read_report", "fn": read_report,
      "description": "读取某个输出目录的流水线报告摘要。",
      "parameters": {"type": "object", "properties": {"out_dir": {"type": "string", "description": "流水线输出目录"}}, "required": ["out_dir"]}},
