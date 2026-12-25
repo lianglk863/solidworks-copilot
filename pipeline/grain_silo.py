@@ -146,6 +146,7 @@ DEFAULTS = {
     "brace_gusset_hh": 80.0,     # 节点板半高（相对杆轴）
     "brace_diag_off": 85.0,      # 斜撑端在节点板上相对同层横撑轴线的竖向避让偏移
     "brace_bolt_d": 18.0,        # 螺栓孔径 φ18（M16）
+    "brace_hole_sides": 36,      # V3.0：节点板 φ18 孔以正 n 边形实建（对边距 = 孔径）
     "brace_hex_h": 14.0,         # 六角头/螺母厚
     # 锥斗上口法兰
     "hop_top_flange_out_r": 2240.0,
@@ -453,13 +454,13 @@ def cut_list(c):
     rows.append(("支撑节点板（横撑节点）", "Q235B钢板 t=%.0f" % c["brace_gusset_t"],
                  "%.0f×%.0f，2×φ%.0f 孔（距腿面 %.0f/%.0f）" % (
                      2 * c["brace_gusset_hh"], c["brace_gusset_end"], c["brace_bolt_d"], c["brace_bolt_d1"], c["brace_bolt_d2"]),
-                 c["n_legs"] * 2, "mm", "竖板置于跨竖向平面，贴腿面起向跨内伸，焊于支腿（hf6）"))
+                 c["n_legs"] * 2, "mm", "竖板置于跨竖向平面，贴腿面起向跨内伸，焊于支腿（hf6）；2×φ18 通孔已建实体"))
     rows.append(("支撑节点板（横撑+斜撑共用）", "Q235B钢板 t=%.0f" % c["brace_gusset_t"],
                  "五边形 外包 %.0f×%.0f，4×φ%.0f 孔" % (
                      c["brace_gusset_end"] + c["brace_gusset_hh"] * math.sin(math.atan2(c["brace_diag_dz"], c["brace_bay_clear"])),
                      c["brace_diag_off"] + c["brace_gusset_hh"] * (1 + math.cos(math.atan2(c["brace_diag_dz"], c["brace_bay_clear"]))),
                      c["brace_bolt_d"]),
-                 c["n_legs"] * 2, "mm", "横撑臂（沿跨水平）+ 斜撑臂（坡度 %.2f°）整体下料，焊于支腿（hf6）" % c["brace_diag_deg"]))
+                 c["n_legs"] * 2, "mm", "横撑臂（沿跨水平）+ 斜撑臂（坡度 %.2f°）整体下料，焊于支腿（hf6）；4×φ18 通孔已建实体" % c["brace_diag_deg"]))
     rows.append(("顶部护栏环杆", "Q235B扁钢 −%.0f×%.0f" % (c["guard_bar_h"], c["guard_bar_thick"]),
                  "弧形 r%.0f~%.0f，展开长/道 ≈%.0f" % (c["guard_ring_r"] - c["guard_bar_thick"] / 2.0, c["guard_ring_r"] + c["guard_bar_thick"] / 2.0,
                                                2 * math.pi * c["guard_ring_r"] * (1 - c["guard_gate_half_deg"] / 180.0)),
@@ -562,8 +563,24 @@ def _poly_area(poly):
     return 0.5 * s
 
 
+def hole_poly(c):
+    """V3.0 节点板 φ18 孔的多边形近似参数：(边数 n, 外接圆半径 R, 单孔面积 mm²)。
+    正 n 边形内切圆半径 = 孔径/2，即对边距 = brace_bolt_d（对边 18.0），面积略大于 πr²（n=36 时 +0.27%）。"""
+    n = int(c["brace_hole_sides"])
+    r = c["brace_bolt_d"] / 2.0
+    R = r / math.cos(math.pi / n)
+    area = 0.5 * n * R * R * math.sin(2.0 * math.pi / n)
+    return n, R, area
+
+
+def hole_loop(s0, y0, c):
+    """节点板孔回路顶点（局部 (s,y) mm，逆时针，n 点）：以锚点 (s0,y0) 为圆心。"""
+    n, R, _ = hole_poly(c)
+    return [(s0 + R * math.cos(2.0 * math.pi * i / n), y0 + R * math.sin(2.0 * math.pi * i / n)) for i in range(n)]
+
+
 def brace_layout(c):
-    """柱间支撑布置（纯几何，V2.9 按市场同类产品做法）。
+    """柱间支撑布置（纯几何，V2.9 按市场同类产品做法；V3.0 节点板带真实 φ18 通孔）。
 
     每跨（相邻两腿之间）：
     - 横撑（水平系杆）2 道：下 z=brace_z_lo、上 z=brace_z_hi，轴线沿跨弦水平；
@@ -585,6 +602,7 @@ def brace_layout(c):
     off = c["brace_diag_off"]
     zL, zH = c["brace_z_lo"], c["brace_z_hi"]
     bays, gussets, members, bolts = [], [], [], []
+    n_hole, R_hole, A_hole = hole_poly(c)
     for i in range(n):
         th0, th1 = c["leg_angles"][i], c["leg_angles"][(i + 1) % n]
         P0 = (rl * math.cos(th0), rl * math.sin(th0))
@@ -634,7 +652,7 @@ def brace_layout(c):
                     poly = list(reversed(poly))
                 gussets.append({"bay": i, "side": side, "level": lvl, "diag": has_diag,
                                 "Q": Q, "z": zN, "us": us, "nb": nb, "poly": poly,
-                                "anchors": anchors})
+                                "anchors": anchors, "holes": list(anchors)})
         for lvl, zN in (("lo", zL), ("hi", zH)):
             A = (Q0[0] + uh[0] * gap, Q0[1] + uh[1] * gap, zN)
             B = (Q1[0] - uh[0] * gap, Q1[1] - uh[1] * gap, zN)
@@ -659,7 +677,8 @@ def brace_layout(c):
                 pt = tuple(endp[k] + u3[k] * d * sgn for k in range(3))
                 bolts.append({"bay": i, "kind": "diag", "level": "lo-hi",
                               "end": 0 if sgn > 0 else 1, "pt": pt, "n": nb})
-    return {"bays": bays, "gussets": gussets, "members": members, "bolts": bolts}
+    return {"bays": bays, "gussets": gussets, "members": members, "bolts": bolts,
+            "hole": {"sides": n_hole, "R": R_hole, "area": A_hole}}
 
 
 def rotated_poly(cx, cy, half_w, half_h, th):

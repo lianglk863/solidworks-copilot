@@ -1,5 +1,11 @@
 # -*- coding: utf-8 -*-
-"""V2.8 螺栓装配可拆装版粮仓建模（SolidWorks COM，多实体单零件）。
+"""V3.0 螺栓装配可拆装版粮仓建模（SolidWorks COM，多实体单零件）。
+
+V3.0（2026-12-25）：节点板 φ18 通孔实建 —— 32 块 t12 节点板在 _poly3d 同一 3D 草图内加 36 边形孔环
+（2×φ18 ×16 块 + 4×φ18 ×16 块 = 96 孔），平面曲面带内环、加厚后为真实贯穿孔；实体总数仍 864，
+总重减少 96 孔材料 ≈ 2.31 kg。其余几何沿用 V2.9（柱间支撑：上下 2 道横撑 + 单斜撑 + 竖节点板插板 + M16×110 穿螺栓）。
+
+以下为 V2.8 起沿用的结构/装配整改要点：
 
 V2.8 相对 V2.7 的结构/装配整改（对应 2026-12-25 审计 P0/P1/P3）：
 P0 结构
@@ -176,8 +182,9 @@ def _strut_rib(d, A, B, width_t, thick_ns, off_ns=0.0, off_t=0.0):
     d.EditRebuild3()
 
 
-def _poly3d(d, pts_mm, thick_mm, label="3D板"):
-    """任意方位平面多边形（世界 mm 顶点）→ 3D 草图 → 平面曲面 → 两面对称加厚 thick_mm。"""
+def _poly3d(d, pts_mm, thick_mm, label="3D板", holes_mm=None):
+    """任意方位平面多边形（世界 mm 顶点）→ 3D 草图 → 平面曲面 → 两面对称加厚 thick_mm。
+    holes_mm（V3.0）：内孔闭合回路列表（每环为世界 mm 顶点），与外形同一草图；平面曲面按内外环成孔，加厚后即真实通孔。"""
     sm = b._sm(d)
     pm = [(p[0] / 1000.0, p[1] / 1000.0, p[2] / 1000.0) for p in pts_mm]
     n = len(pm)
@@ -185,6 +192,12 @@ def _poly3d(d, pts_mm, thick_mm, label="3D板"):
     for i in range(n):
         a, c = pm[i], pm[(i + 1) % n]
         sm.CreateLine(a[0], a[1], a[2], c[0], c[1], c[2])
+    for hp in (holes_mm or []):
+        hm = [(p[0] / 1000.0, p[1] / 1000.0, p[2] / 1000.0) for p in hp]
+        m = len(hm)
+        for i in range(m):
+            a, c2 = hm[i], hm[(i + 1) % m]
+            sm.CreateLine(a[0], a[1], a[2], c2[0], c2[1], c2[2])
     sm.Insert3DSketch(True)
     sk = d.FeatureByPositionReverse(0)
     d.ClearSelection2(True)
@@ -205,13 +218,13 @@ def _nbody(d):
     return len(typed("IPartDoc", d).GetBodies2(0, True) or [])
 
 
-def _poly3d_safe(d, pts_mm, thick_mm, label="3D板", tries=6):
+def _poly3d_safe(d, pts_mm, thick_mm, label="3D板", tries=6, holes_mm=None):
     """_poly3d 的稳健版：以实体数是否增加判定成败；失败清选区、重建、复位草图设置后重试（最多 tries 次）。"""
     last = ""
     for att in range(tries):
         n0 = _nbody(d)
         try:
-            th = _poly3d(d, pts_mm, thick_mm, label)
+            th = _poly3d(d, pts_mm, thick_mm, label, holes_mm)
             if _nbody(d) > n0:
                 if att:
                     b._log("  重试成功 %s（第 %d 次）" % (label, att + 1))
@@ -521,18 +534,26 @@ def _braces(d, c, layout):
     """V2.9 柱间支撑（全螺栓）：节点板 32 块（竖板、跨竖向平面）+ 横撑 16 根 + 斜撑 8 根（□80×80×4 四壁板）
     + 每杆端 2×M16 穿螺栓（六角头/螺母 192 个）。"""
     gt = c["brace_gusset_t"]
-    n_plain = n_diag = 0
+    n_plain = n_diag = n_holes = 0
+    t_g0 = time.time()
     for g in layout["gussets"]:
         Q, us, zN = g["Q"], g["us"], g["z"]
         pts3 = [(Q[0] + us[0] * s, Q[1] + us[1] * s, zN + y) for (s, y) in g["poly"]]
-        _poly3d(d, pts3, gt, "节点板 b%d s%d %s" % (g["bay"], g["side"], g["level"]))
+        holes3 = []
+        for (s0, y0) in g["holes"]:
+            loop2 = gs.hole_loop(s0, y0, c)
+            holes3.append([(Q[0] + us[0] * hs, Q[1] + us[1] * hs, zN + hy) for (hs, hy) in loop2])
+            n_holes += 1
+        _poly3d(d, pts3, gt, "节点板 b%d s%d %s" % (g["bay"], g["side"], g["level"]), holes_mm=holes3)
         if g["diag"]:
             n_diag += 1
         else:
             n_plain += 1
+        if (n_plain + n_diag) % 8 == 0:
+            b._log("  节点板进度 %d/32（%.0fs）" % (n_plain + n_diag, time.time() - t_g0))
     d.EditRebuild3()
-    b._log("支撑节点板 OK：%d 块 t=%.0f（纯横撑矩形 160×160：%d；横撑+斜撑共用五边形：%d）" % (
-        len(layout["gussets"]), gt, n_plain, n_diag))
+    b._log("支撑节点板 OK：%d 块 t=%.0f（纯横撑矩形 160×160：%d；横撑+斜撑共用五边形：%d；带真实 φ%.0f 通孔 %d 个，%d 边形近似，%.0fs）" % (
+        len(layout["gussets"]), gt, n_plain, n_diag, c["brace_bolt_d"], n_holes, int(c["brace_hole_sides"]), time.time() - t_g0))
     C = c["brace_tube"] / 2.0
     W = c["brace_wall"]
     nt = nd = 0
