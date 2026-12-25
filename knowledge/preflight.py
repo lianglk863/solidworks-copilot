@@ -27,7 +27,12 @@ GDT_FEATURES = {
     "concentricity", "symmetry", "circular runout", "total runout",
 }
 SLENDER_LIMIT = {"压件": 150, "柱": 150, "受压": 150, "压杆": 150,
-                 "支撑": 200, "柱间支撑": 200, "缀条": 200}
+                 "支撑": 200, "柱间支撑": 200, "缀条": 200,
+                 "受拉构件": 400, "受拉支撑": 400, "受拉": 400}
+WELD_ELECTRODES = {"E43", "E50", "E55", "E60"}
+STEEL_ELECTRODE = {"Q235": "E43", "Q235B": "E43", "Q345": "E50",
+                   "Q355": "E50", "Q390": "E50", "Q420": "E55", "Q460": "E55"}
+NDT_MIN_PCT = {"一级": 100.0, "二级": 20.0, "三级": 0.0, "1": 100.0, "2": 20.0, "3": 0.0}
 FIT_RE = re.compile(r"^(A|B|C|D|E|F|G|H|J|K|L|M|N|P|R|S|T|U|V|X|Y|Z|CD|EF|FG|ZA|ZB|ZC)(01|0|[1-9]|1[0-8])$", re.I)
 
 # GB/T 14689-2008 基本幅面 (宽, 高) mm
@@ -130,7 +135,9 @@ def check(params):
     if sl is not None and mem is not None:
         sl, mem = float(sl), str(mem).strip()
         lim = SLENDER_LIMIT.get(mem)
-        add("P13 受压长细比", "GB 50017 7.4.6", lim is not None and sl <= lim,
+        tension = mem.startswith("受拉")
+        std = "GB 50017 7.4.7" if tension else "GB 50017 7.4.6"
+        add("P13 构件容许长细比", std, lim is not None and sl <= lim,
             "%s λ=%.1f ≤ %s" % (mem, sl, lim if lim is not None else "构件类型未知"))
     bd = params.get("bolt_d")
     hd = params.get("hole_d")
@@ -152,6 +159,55 @@ def check(params):
         lim = max(8.0 * wk2, 40.0)
         add("P16 角焊缝计算长度", "GB 50017 11.3.5", wl >= lim,
             "lw=%.1f ≥ max(8hf,40)=%.1f mm" % (wl, lim))
+
+    # ---- v2.1.0 钢结构/焊接增补门禁：P17~P21（只校验传入参数，缺省跳过） ----
+    el = params.get("electrode")
+    sg = params.get("steel_grade")
+    if el is not None:
+        el = str(el).strip().upper()
+        exp = STEEL_ELECTRODE.get(str(sg).strip().upper()) if sg else None
+        ok = el in WELD_ELECTRODES and (exp is None or el == exp)
+        add("P17 焊条与母材匹配", "GB 50017 表4.4.5", ok,
+            "%s%s%s" % (el, " 配 %s" % sg if sg else "",
+                        "（应 %s）" % exp if exp and el != exp else " 合规"))
+    bf = params.get("beta_f")
+    dyn = params.get("dynamic_load")
+    if bf is not None:
+        bf = float(bf)
+        ok = abs(bf - 1.0) < 1e-9 or (not dyn and abs(bf - 1.22) < 1e-9)
+        add("P18 正面角焊缝 βf", "GB 50017 11.2.2", ok,
+            "βf=%.2f %s" % (bf, "（直接动载应取 1.0）" if dyn and bf > 1.0 else
+                            "（静力/间接动力 1.22，直接动力 1.0）"))
+    wg = params.get("weld_grade")
+    ndt = params.get("ndt_pct")
+    if wg is not None and ndt is not None:
+        wg, ndt = str(wg).strip(), float(ndt)
+        lo = NDT_MIN_PCT.get(wg)
+        add("P19 焊缝无损检测比例", "GB 50661 8.2.3", lo is not None and ndt >= lo,
+            "%s焊缝探伤 %.0f%% ≥ %.0f%%" % (wg, ndt, lo) if lo is not None else
+            "焊缝等级未知")
+    mu = params.get("slip_coef")
+    fs = str(params.get("friction_surface") or "").strip()
+    if mu is not None:
+        mu = float(mu)
+        if "石英砂" in fs or "棱角砂" in fs:
+            hi = 0.45
+        elif "抛丸" in fs or "喷砂" in fs or "喷丸" in fs:
+            hi = 0.40
+        elif "钢丝刷" in fs or "轧制" in fs:
+            hi = 0.30
+        else:
+            hi = 0.45  # 未指明工艺时仅按规范上限 ≤0.45
+        add("P20 摩擦面抗滑移系数 μ", "GB 50017 11.4.2 表11.4.2-1",
+            0.30 <= mu <= hi, "μ=%.2f ∈ [0.30, %.2f]（Q235%s，≤0.45）" %
+            (mu, hi, "，" + fs if fs else ""))
+    wle = params.get("weld_len_eff")
+    wk3 = params.get("weld_k")
+    if wle is not None and wk3 is not None:
+        wle, wk3 = float(wle), float(wk3)
+        add("P21 长角焊缝有效长度上限", "GB 50017 11.2.6", wle <= 180.0 * wk3,
+            "lw,eff=%.1f ≤ 180hf=%.1f mm（>60hf=%.1f 须折减或超出不计）" %
+            (wle, 180.0 * wk3, 60.0 * wk3))
 
     npass = sum(1 for c in checks if c["ok"])
     return {"ok": npass == len(checks), "checks": checks, "pass": npass,
