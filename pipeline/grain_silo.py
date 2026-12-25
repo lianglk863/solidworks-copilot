@@ -56,7 +56,51 @@ DEFAULTS = {
     "guard_section": 40.0,    # 护栏方截面边长 mm（−40×40 环）
     "gap": 3.0,               # 构件接缝名义间隙 mm（螺栓装配，避免实体干涉与SW容差冲突）
     "density": 7.85e-6,       # Q235B 密度 kg/mm3
+    # ---- V2.6 螺栓装配 / 可拆装细节 ----
+    "brace_tube": 80.0,       # X 斜撑方管边长 mm（V2.6 起由 −60×6 扁钢改 80×80 方管）
+    "brace_wall": 4.0,        # X 斜撑方管壁厚 mm
+    "base_bolt_hole_d": 18.0, # 底脚板地脚螺栓孔 φ
+    "base_bolt_inset": 80.0,  # 地脚螺栓孔距底板中心 ±
+    "base_bolts": 4,          # 每块底脚板地脚螺栓数
+    "leg_top_plate": 220.0,   # 支腿顶连接板边长 mm
+    "leg_top_t": 10.0,        # 支腿顶连接板厚 mm
+    "leg_top_bolt_inset": 70.0,  # 顶板螺栓孔距中心 ±
+    "leg_top_bolts": 4,
+    "shelf_plate": 150.0,     # 斜撑端部水平连接板边长 mm
+    "shelf_t": 10.0,          # 连接板厚 mm
+    "shelf_bolt_off": 40.0,   # 连接板上两螺栓孔距板中心 ± (mm)
+    "brace_bolt_d": 18.0,     # 连接板螺栓孔 φ
+    "guard_top_h": 1100.0,    # 顶部护栏上横杆中心高（距 z_roof0）
+    "guard_mid_h": 560.0,     # 中横杆中心高
+    "guard_toe_h": 100.0,     # 踢脚板中心高
+    "guard_post_count": 16,   # 护栏立柱数
+    "guard_post_section": 40.0,  # 立柱方管截面
+    "roof_ladder_half_w": 220.0, # 顶盖爬梯两竖杆中心半距
+    "roof_ladder_w": 40.0,    # 顶盖爬梯竖杆宽
+    "roof_ladder_t": 12.0,    # 顶盖爬梯竖杆厚
+    "roof_ladder_r_start": 2380.0, # 顶盖爬梯起点半径（檐口内侧）
+    "roof_ladder_r_end": 420.0,    # 顶盖爬梯终点半径（顶帽外侧）
+    "roof_rung_len": 400.0,   # 顶盖爬梯踏棍长
+    "roof_rung_section": 20.0, # 踏棍截面
+    "roof_rung_pitch": 300.0, # 沿坡面踏棍间距
+    "eave_flange_w": 110.0,   # 檐口法兰环径向宽
+    "eave_flange_t": 12.0,    # 檐口法兰环厚
+    "eave_bolts": 48,         # 檐口法兰螺栓数
+    "eave_bolt_inset": 55.0,  # 螺栓圆距法兰外缘
+    "hoop_splice_t": 8.0,     # 环箍搭接板厚
+    "hoop_splice_w": 160.0,   # 搭接板宽（沿弧向）
+    "hoop_splice_h": 140.0,   # 搭接板高
+    "hoop_splice_pitch": 80.0, # 搭接板两螺栓间距
+    "bolt_size": "M16×45 4.8级热镀锌",
 }
+
+
+def _roof_rung_positions(c, r_crest):
+    """顶盖爬梯踏棍所在半径列表（从檐口向顶帽按坡面间距 roof_rung_pitch 均布）。"""
+    r0, r1 = c["roof_ladder_r_start"], c["roof_ladder_r_end"]
+    sl = math.hypot(r0 - r1, c["roof_height"] / (r_crest - c["cap_radius"]) * (r0 - r1))
+    n = max(1, int(sl // c["roof_rung_pitch"]))
+    return [r0 - (r0 - r1) * (k + 0.5) / n for k in range(n)]
 
 
 def derive(p=None):
@@ -133,6 +177,22 @@ def derive(p=None):
         "guard_r_in": guard_r - guard_half, "guard_r_out": guard_r + guard_half,
         "guard_z0": guard_z - guard_half, "guard_z1": guard_z + guard_half,
         "z_out0": z_out0, "z_out1": z_out1,
+        # ---- V2.6 派生量 ----
+        "z_leg_top_plate0": z_leg - c["gap"] - c["leg_top_t"],
+        "z_leg_top_plate1": z_leg - c["gap"],
+        "z_flange0": z_roof0 - c["gap"] - c["eave_flange_t"],
+        "z_flange1": z_roof0 - c["gap"],
+        "r_flange_out": R,
+        "r_flange_in": r_crest + c["hoop_t"] - c["eave_flange_w"],
+        "r_eave_bolt": r_crest + c["hoop_t"] - c["eave_bolt_inset"],
+        "guard_top_z": z_roof0 + c["guard_top_h"],
+        "guard_mid_z": z_roof0 + c["guard_mid_h"],
+        "guard_toe_z": z_roof0 + c["guard_toe_h"],
+        "guard_post_angles": [2 * math.pi * k / c["guard_post_count"] for k in range(c["guard_post_count"])],
+        "roof_ladder_z_start": z_roof0 + (r_crest - c["roof_ladder_r_start"]) * (c["roof_height"] / (r_crest - c["cap_radius"])),
+        "roof_ladder_z_end": z_roof0 + (r_crest - c["roof_ladder_r_end"]) * (c["roof_height"] / (r_crest - c["cap_radius"])),
+        "roof_rung_rs": _roof_rung_positions(c, r_crest),
+        "brace_len": math.hypot((2 * c["leg_circle_r"] * math.sin(math.pi / c["n_legs"]) - c["leg_tube"] - c["gap"]), (z_leg - 100.0) - (c["base_plate_t"] + 200.0)),
         "capacity_m3": math.pi * (R / 1000.0) ** 2 * (cyl_h / 1000.0)
                        + math.pi * (c["hopper_top_r"] / 1000.0) ** 2 * (hop_h / 1000.0) / 3.0,
     })
