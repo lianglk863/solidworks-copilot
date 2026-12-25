@@ -7,6 +7,8 @@
 - X 斜撑改 80×80×4 空心方管（4 片 3D 加厚板拼成方管截面），两端水平连接板 + 2×M16
 - 底脚板 4×M16 地脚螺栓孔 + 螺栓；支腿顶连接板 4×M16 与环梁连接
 - 檐口法兰环 48×M16；环箍 ±X 搭接板 2×M16（6 道）
+- V2.7：锥斗上口法兰环（φ4480，48×M16 接环梁底）；锥斗下口法兰 + 出料短管上口法兰对夹（φ680，8×M16 贯穿）；
+  短管下口法兰（φ680，8×M16）
 """
 import argparse
 import math
@@ -333,6 +335,29 @@ def build(sw, params=None):
     _hexes_x(d, [(z, 0.0) for z in mi_bolts_z], -(xo + hp_t + 16.0), 16.0)
     _hexes_x(d, [(z, 0.0) for z in mi_bolts_z], -(xo) , 16.0)
     b._log("20 环箍搭接板 OK：%d 道 ×2 侧，螺栓 %d 根" % (len(c["hoop_zs"]), 4 * len(c["hoop_zs"])))
+
+    # 21 锥斗上口法兰环（48 孔）+ 48 套 M16（头在法兰下、螺母在法兰上顶住环梁底）
+    hh = c["flange_bolt_head_h"]
+    _annulus_holes_z(d, c["z_htf0"], c["z_htf1"], c["hop_top_flange_in_r"], c["hop_top_flange_out_r"],
+                     c["htf_bolts_polar"])
+    hx = [(r * math.cos(th), r * math.sin(th)) for r, th in c["htf_bolts_polar"]]
+    _hexes_z(d, hx, c["z_htf0"] - hh, hh)
+    _hexes_z(d, hx, c["z_htf1"], hh)
+    b._log("21 锥斗上口法兰 OK：%d 孔 / %d 套 M16" % (len(hx), len(hx)))
+
+    # 22 锥斗下口法兰 + 短管上口法兰（对夹，8 套 M16 由上向下贯穿：螺母在锥斗法兰上、头在短管法兰下）
+    ox = [(r * math.cos(th), r * math.sin(th)) for r, th in c["out_bolts_polar"]]
+    _annulus_holes_z(d, c["z_hbf0"], c["z_hbf1"], c["r_out_flange_in"], c["out_flange_out_r"], c["out_bolts_polar"])
+    _annulus_holes_z(d, c["z_pf0"], c["z_pf1"], c["r_out_flange_in"], c["out_flange_out_r"], c["out_bolts_polar"])
+    _hexes_z(d, ox, c["z_pf0"] - hh, hh)
+    _hexes_z(d, ox, c["z_hbf1"], hh)
+    b._log("22 锥斗下口 + 短管上口法兰 OK：各 %d 孔 / %d 套 M16" % (len(ox), len(ox)))
+
+    # 23 短管下口法兰（出料端）+ 8 套 M16（头在下、螺母在上）
+    _annulus_holes_z(d, c["z_obf0"], c["z_obf1"], c["r_out_flange_in"], c["out_flange_out_r"], c["out_bolts_polar"])
+    _hexes_z(d, ox, c["z_obf0"] - hh, hh)
+    _hexes_z(d, ox, c["z_obf1"], hh)
+    b._log("23 短管下口法兰 OK：%d 孔 / %d 套 M16" % (len(ox), len(ox)))
 
     d.EditRebuild3()
     bodies = pd.GetBodies2(0, True) or []

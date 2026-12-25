@@ -92,6 +92,17 @@ DEFAULTS = {
     "hoop_splice_h": 140.0,   # 搭接板高
     "hoop_splice_pitch": 80.0, # 搭接板两螺栓间距
     "bolt_size": "M16×45 4.8级热镀锌",
+    # ---- V2.7 锥斗上下口法兰、出料短管法兰与螺栓 ----
+    "hop_top_flange_t": 14.0,        # 锥斗上口法兰环厚 mm
+    "hop_top_flange_in_r": 1925.0,   # 上口法兰内半径 mm（嵌入锥斗上口壁 25mm 形成搭接）
+    "hop_top_flange_out_r": 2240.0,  # 上口法兰外半径 mm（环梁外径 2302 内侧）
+    "hop_top_bolts": 48,             # 上口法兰螺栓数（M16）
+    "hop_top_bolt_circle_r": 2090.0, # 上口法兰螺栓圆半径 mm
+    "out_flange_t": 14.0,            # 锥斗下口 / 短管上口 / 短管下口法兰厚 mm
+    "out_flange_out_r": 340.0,       # 出料口系法兰外半径 mm
+    "out_flange_bolts": 8,           # 出料口系每道法兰螺栓数（M16）
+    "out_bolt_circle_r": 286.0,      # 出料口系法兰螺栓圆半径 mm
+    "flange_bolt_head_h": 14.0,      # 法兰螺栓六角头 / 螺母高 mm
 }
 
 
@@ -193,6 +204,22 @@ def derive(p=None):
         "roof_ladder_z_end": z_roof0 + (r_crest - c["roof_ladder_r_end"]) * (c["roof_height"] / (r_crest - c["cap_radius"])),
         "roof_rung_rs": _roof_rung_positions(c, r_crest),
         "brace_len": math.hypot((2 * c["leg_circle_r"] * math.sin(math.pi / c["n_legs"]) - c["leg_tube"] - c["gap"]), (z_leg - 100.0) - (c["base_plate_t"] + 200.0)),
+        # ---- V2.7 锥斗 / 短管法兰派生量 ----
+        # 上口法兰：顶面与环梁底之间留 1 个螺母高（14），螺母顶面与环梁底面贴合
+        "z_htf1": z_ring0 - c["flange_bolt_head_h"],
+        "z_htf0": z_ring0 - c["flange_bolt_head_h"] - c["hop_top_flange_t"],
+        "htf_bolts_polar": [(c["hop_top_bolt_circle_r"], 2 * math.pi * k / c["hop_top_bolts"])
+                            for k in range(c["hop_top_bolts"])],
+        # 下口：锥斗下口法兰居中夹在锥斗下口（上）与短管上口法兰（下）之间，两片各厚 out_flange_t
+        "z_hbf0": z_hop0,                          # 锥斗下口法兰底
+        "z_hbf1": z_hop0 + c["out_flange_t"],      # 锥斗下口法兰顶
+        "z_pf0": z_out1 - c["out_flange_t"],       # 短管上口法兰底
+        "z_pf1": z_out1,                           # 短管上口法兰顶
+        "z_obf0": z_out0,                          # 短管下口法兰底
+        "z_obf1": z_out0 + c["out_flange_t"],      # 短管下口法兰顶
+        "r_out_flange_in": c["hopper_outlet_r"] - c["hopper_t"] / 2.0,   # 198：压进管壁一半
+        "out_bolts_polar": [(c["out_bolt_circle_r"], 2 * math.pi * k / c["out_flange_bolts"])
+                            for k in range(c["out_flange_bolts"])],
         "capacity_m3": math.pi * (R / 1000.0) ** 2 * (cyl_h / 1000.0)
                        + math.pi * (c["hopper_top_r"] / 1000.0) ** 2 * (hop_h / 1000.0) / 3.0,
     })

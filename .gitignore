@@ -56,3 +56,12 @@ _zoom_shots.py
 _iso_zoom.py
 _dump_bodies.py
 _make_silo_previews.py
+
+# V2.7 取景/预览临时脚本（不入库）
+_shots_v27_btm.py
+_shots_v27_detail.py
+_shots_v27_hi.py
+_shots_v27_pan.py
+_shots_v27_sweep*.py
+_shots_v27_under.py
+_preview_dxf_region.py
