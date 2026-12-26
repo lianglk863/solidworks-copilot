@@ -654,6 +654,40 @@ def drawing_edit(file_path="", plan=None, out_path=None, dry_run=False):
     return dict(r, text=de.render_text(r))
 
 
+def solid_metrics(file_path="", expect=None, tol_mm=0.05, tol_rel=0.005):
+    """实体数值硬校验（V3.3，CADSmith 借鉴）：先量包围盒/体积/面数/实体有效性，数值门不过不许往下走。"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import solid_metrics as sm
+    if isinstance(expect, str):
+        try:
+            expect = json.loads(expect) if expect.strip() else None
+        except Exception as e:
+            return {"ok": False, "status": "needs_input", "code": "NEEDS_INPUT", "text": "expect 解析失败：%s" % e}
+    r = sm.check(file_path, expect=expect, tol_mm=tol_mm, tol_rel=tol_rel)
+    return dict(r, text=sm.render_text(r))
+
+
+def role_review(out_dir="", spec=None, step_path="", max_rounds=2):
+    """五角色评审链（V3.3，Multi-Agent-CAD 借鉴）：规划/几何/实现/修复/独立评判，中间产物与修复历史可审计。"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import role_review as rr
+    if isinstance(spec, str):
+        if os.path.isfile(spec):
+            with open(spec, "r", encoding="utf-8") as f:
+                spec = json.load(f)
+        else:
+            try:
+                spec = json.loads(spec)
+            except Exception as e:
+                return {"ok": False, "status": "needs_input", "code": "NO_SPEC", "text": "spec 解析失败：%s" % e}
+    r = rr.review(out_dir, spec=spec, step_path=step_path or None, max_rounds=max_rounds)
+    return dict(r, text=rr.render_text(r))
+
+
 def kb_provenance(entry_id=""):
     """知识库来源指纹与人工审核状态核验（V3.1）。"""
     kb_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "knowledge")
@@ -890,6 +924,7 @@ def agent_help(args=None):
         "9) 算公差链：「A 40±0.05、B 30±0.03、槽宽 4±0.02 减环，总长公差多少」→ tolerance_chain_check（极值法+均方根法+蒙特卡洛+灵敏度排序）；查知识库来源指纹与人工审核状态 → kb_provenance。",
         "10) 查配合：「φ50 H7/g6 间隙多少」「基孔制间隙配合 φ25 要 0.01~0.06 选什么」→ fits_check（ISO 286-1:2010 已验证子集，超出范围直接拒绝不猜）。",
         "11) 复核与改图：STEP 独立复测 → step_verify；输出目录交付契约复测 → contract_verify；DXF 按计划改副本（不动受保护图层与原图）→ drawing_edit。",
+        "12) 实体数值门与五角色评审：STEP 实体先量数值（包围盒/体积/面数/实体有效性，数值不过不许往下走，视觉评审仍 blocked）→ solid_metrics；对输出目录做「规划/几何/实现/修复/独立评判」五角色可审计评审（落 role_review/ 中间产物 + 修复历史）→ role_review。",
         "未确认前不会动 SolidWorks；自动建模范围目前是「底板+立板+1~2 片三角筋板」这一种板式支架。",
     ])}
 
@@ -985,6 +1020,18 @@ TOOL_SPECS = [
                                                               "plan": {"type": "object", "description": "编辑计划 {ops:[...]}"},
                                                               "out_path": {"type": "string", "description": "副本输出路径（可选，不给自动 _revN.dxf）"},
                                                               "dry_run": {"type": "boolean", "description": "只校验计划不写文件"}}, "required": ["file_path", "plan"]}},
+    {"name": "solid_metrics", "fn": solid_metrics,
+     "description": "实体数值硬校验（pilot，借鉴 CADSmith 的「实体生成后先量数值」）：用隔离 venv 的 SimpleCADAPI/OCP 子进程只读重开 STEP，先量包围盒/体积/表面积/面数/边数/实体数/BREP 有效性，硬规则（有效、至少1实体、体积>0、面积>0、包围盒三向>0、面数≥4）不过即 failed。可选 expect={bbox_mm, solids, faces, volume_mm3, surface_area_mm2}，未知键不忽略。数值门通过才允许进入后续评审；视觉评审（review.visual_llm）仍 blocked。",
+     "parameters": {"type": "object", "properties": {"file_path": {"type": "string", "description": "STEP 文件完整路径（.step/.stp）"},
+                                                              "expect": {"type": "object", "description": "可选期望：{bbox_mm, solids, faces, volume_mm3, surface_area_mm2}"},
+                                                              "tol_mm": {"type": "number", "description": "包围盒允差 mm，默认 0.05"},
+                                                              "tol_rel": {"type": "number", "description": "体积/面积相对允差，默认 0.005"}}, "required": ["file_path"]}},
+    {"name": "role_review", "fn": role_review,
+     "description": "五角色交付评审链（pilot，借鉴 Multi-Agent-CAD 的角色分工/独立评判者/可审计中间产物）：对已生成的输出目录依次跑 规划(验收计划) → 几何(子进程重开 DXF 实测；给 step_path 则加实体数值门) → 实现(清点 report.json+3 件 DXF 的存在/字节/SHA256) → 修复(问题单+修复历史；默认只诊断不改产物，有 repair_hook 才调用并复测) → 独立评判者(不吃前面角色结论，自己重新起子进程重测重算指纹，给 pass/reject)。中间产物与报告落 <out_dir>/role_review/ 并附 SHA256 清单；评判者结论为最终结论，不通过返回 JUDGE_REJECTED。",
+     "parameters": {"type": "object", "properties": {"out_dir": {"type": "string", "description": "流水线输出目录（含 cutlist/ 与 report.json）"},
+                                                              "spec": {"type": "object", "description": "可选设计单；不给则读 out_dir/report.json 里的 spec"},
+                                                              "step_path": {"type": "string", "description": "可选：STEP 实体路径，几何角色加实体数值门"},
+                                                              "max_rounds": {"type": "integer", "description": "修复轮次上限 0~3，默认 2"}}, "required": ["out_dir"]}},
 ]
 
 _TOOLS = {t["name"]: t for t in TOOL_SPECS}

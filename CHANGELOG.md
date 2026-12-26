@@ -4,12 +4,13 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**3.2.0**（2026-12-26）。
+- 当前版本：**3.3.0**（2026-12-26）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| [3.3.0](#330--2026-12-26) | 2026-12-26 | 评估里「只借思路、不接代码」的 3 项按建议落地：CADSmith→实体数值硬校验 `solid_metrics`（视觉评判前的数值门）；Multi-Agent-CAD→五角色评审链 `role_review`（规划/几何/实现/修复/独立评判 + 可审计中间产物 + 修复历史）；SOMA→只留功能路线图文档（GPL 不拷代码）；工具 21→23，能力矩阵 28→30 项，129 passed |
 | [3.2.0](#320--2026-12-26) | 2026-12-26 | 第二梯队 4 个开源项目接入：ISO 286 配合查表 `fits_check` / 尺寸链蒙特卡洛+灵敏度 / 隔离 venv 真 STEP 复测 `step_verify` / 交付契约复测 `contract_verify`（fail-closed，接风险分与交付判定）/ DXF 改图守卫 `drawing_edit`；工具 17→21，能力矩阵 24→28 项，117 passed |
 | [3.1.0](#310--2026-12-26) | 2026-12-26 | 可信交付层：能力矩阵 24 项 / 统一状态词表+Trace / 新鲜度门禁+artifacts 清单 / 0–100 风险分 / 图纸追加 4 项检查 / 知识库 SHA256 溯源+人工审核 / 尺寸链 / 审批审计链 / 43 可靠性场景 |
 | [3.0.0](#300--2026-12-25) | 2026-12-25 | 粮仓节点板 φ18 通孔实建（96 孔）+ 柱间支撑复核计算书（7 项校核），VERIFY_V30 76 项 PASS |
@@ -26,6 +27,82 @@
 | [2.1.0](#210--2026-12-24) | 2026-12-24 | 自建智能体：12 个工具 + 离线路由 + OpenAI 兼容工具循环 + 交互 CLI + MCP stdio 服务 |
 | [2.0.0](#200--2026-12-24) | 2026-12-24 | V2 流水线补全：工程图自动带尺寸、gb_steel 材质写入、基准面配合 + 真实干涉检查、LLM 确认闭环 |
 | [1.0.0](#100--2026-12-24) | 2026-12-24 | 首个正式打包版本：V1 面板基线（只读状态/建议卡/白名单采纳/交图体检/T3/T4/交付门禁/权限分级/真机验收/GD&T/DFM/自启与 TaskPane） |
+
+---
+
+## [3.3.0] — 2026-12-26
+
+把第二梯队评估里定为「只借思路、不接代码」的 3 个项目，**按评估建议逐项落到系统**（不是只写建议，也不是拷代码）：CADSmith → 实体数值硬校验 `solid_metrics`；Multi-Agent-CAD → 五角色评审链 `role_review`；SOMA → 只留功能路线图文档，仓库不含任何 SOMA 代码。不改 V3.0 粮仓、V2 流水线、V3.2 接入模块的既有行为；`review.visual_llm` 仍为 blocked。
+
+### 版本概览
+
+| # | 来源（许可） | 评估建议 | 落地 | 要点 |
+|---|---|---|---|---|
+| 1 | CADSmith（许可证未核实，只借思路） | 实体生成后先量数值做硬校验；视觉评判需 Anthropic API 暂缓 | `pipeline/solid_metrics.py` + 工具 `solid_metrics` | 硬规则 6 项（BREP 有效/≥1 实体/体积>0/面积>0/包围盒三向>0/面数≥4）+ 可选期望 5 项；数值门不过 `SOLID_METRICS_FAILED`，禁止进视觉评审或交付；`visual_layer` 固定 blocked |
+| 2 | Multi-Agent-CAD（MIT，环境冲突只借思路） | 五角色分工、独立评判者、可审计中间产物与修复历史、视觉复核流程 | `pipeline/role_review.py` + 工具 `role_review` | 规划/几何/实现/修复/独立评判五角色各写一份 JSON 到 `<out_dir>/role_review/`；审计报告 + SHA256 清单；修复历史逐轮留痕（默认只诊断，给 `repair_hook` 才修并复测）；评判者只吃 `(out_dir, spec, step_path)` 自己重测；分歧记录、评判者为准 |
+| 3 | SOMA（GPL-3.0，不拷代码） | 只当功能路线图参考，不进代码库 | `docs/SOMA_roadmap_功能路线图.md` | 功能方向 + 优先级 + 现状 + 差距 + 合规提醒；无任何 SOMA 代码/资源；路线图功能均标未实现 |
+
+### 新增文件
+
+| 文件 | 行数 | 作用 |
+|---|---|---|
+| `pipeline/solid_metrics.py` | 209 | `check(file_path, expect=None, tol_mm=0.05, tol_rel=0.005, python=None)`、`render_text()`；复用 `step_verify.measure`（隔离 venv SimpleCADAPI/OCP 只读重开 STEP）；返回 `metrics{brep_valid, solids, faces, edges, vertices, bbox_size_mm, volume_mm3, surface_area_mm2, surface_type_counts, edge_type_counts, center_of_mass}`、`checks[]`、`passed`、`failed`、`visual_layer`、`next_step`；CLI `--expect-bbox --volume-mm3 --area-mm2 --solids --faces --tol-mm --tol-rel --json` |
+| `pipeline/role_review.py` | 517 | `review(out_dir, spec=None, step_path=None, repair_hook=None, max_rounds=2, timeout=120)`；五个角色函数 `_role_planner / _role_geometry / _role_executor / _role_repair / _role_judge`；`render_report()` 生成 `audit_report.md`、`render_text()`；CLI `<out_dir> --spec --step --max-rounds --json` |
+| `docs/SOMA_roadmap_功能路线图.md` | 35 | SOMA 功能路线图（只作参考）：爆炸视图、剖面、参数滑块、动画、FEM、技能规则包、多格式导出，逐项标优先级/现状/差距/边界；明写 GPL-3.0 不拷贝代码 |
+| `tests/test_v33_advisory_adapters.py` | 376 | 12 项单测：数值硬校验（真 STEP + fail-closed）；五角色评审（通过/篡改/修复钩子/未解决/钩子异常/输入非法/STEP 数值门/CLI）；SOMA 路线图与无代码引用；能力矩阵 30 项/工具 23；dispatch；MCP/VERSION 3.3.0 |
+
+### 修改文件
+
+| 文件 | 改动 |
+|---|---|
+| `pipeline/agent.py`（+47 行） | 新增工具 `solid_metrics(file_path, expect, tol_mm, tol_rel)`、`role_review(out_dir, spec, step_path, max_rounds)`（21→23 个）；`TOOL_SPECS` 两条含描述与参数 schema；`agent_help` 增第 12 条 |
+| `pipeline/agent_mcp.py` | `SERVER_VERSION` 3.2.0 → 3.3.0；`INSTRUCTIONS` 补 `solid_metrics`、`role_review` |
+| `capabilities.yaml` + `capabilities.json` | `version: '1.2'`；登记 `solid_metrics`（pilot）、`role_review`（pilot），各带 evidence/limitation；`review.visual_llm` 仍 blocked，evidence/limitation 更新为「已建数值门前置与五角色评审挂点，视觉层未接入」；`export` 同步 JSON（30 项） |
+| `VERSION` | 3.2.0 → 3.3.0 |
+| `tests/test_v31_trust.py` | 计数随登记更新：能力矩阵 `total 30 / verified 13 / stable 4 / pilot 6 / blocked 7`，导出条目 30 |
+| `tests/test_v32_open_adapters.py` | 计数与版本随 V3.3 更新：能力矩阵 30 项、`len(TOOL_SPECS)==23`、`SERVER_VERSION=="3.3.0"` |
+| `README.md` | 标题/第 0 节改 V3.3.0（新增第 15–17 行机制表）；第 7 节工具表加 V3.3 行（23 个）；第 8.1 节改 30 项/version 1.2；新增 8.11 节（3 项目建议→落地映射、用法、验收数字、命令）；第 10–15 节同步（目录树加 `docs/` 与两新模块、测试表 129、V3.3 边界 6 条、来源 3 项、版本 3.3.0） |
+
+### 新增
+
+#### 1) 实体数值硬校验 `solid_metrics`（CADSmith「实体生成后先量数值」→ 自写）
+- 数值门在视觉评判之前：先量数值，硬规则不过直接 `failed/SOLID_METRICS_FAILED`，**禁止进入视觉评审或交付**。
+- 硬规则 6 项（不给期望也能判）：`brep_valid`、`has_solid`（≥1）、`volume_positive`、`area_positive`、`bbox_positive`（三向 >0）、`faces_ge_4`。
+- 可选期望：`bbox_mm`（降序比 ±`tol_mm` 默认 0.05）、`solids`、`faces`（精确）、`volume_mm3`、`surface_area_mm2`（相对 ±`tol_rel` 默认 0.5%）；未知键 `UNKNOWN_METRIC`、格式错 `BAD_EXPECT`（都 `needs_input`，fail-closed）。
+- 文件问题原样透传 `step_verify.measure`：`FILE_NOT_FOUND`/`NOT_STEP`（needs_input）、`STEP_READ_FAILED`/`BACKEND_UNAVAILABLE`/`BACKEND_TIMEOUT`（failed）。
+- `visual_layer` 固定 `{status:"blocked", capability:"review.visual_llm"}`：数值过 ≠ 视觉过，不调用任何视觉/LLM API。
+- 实测：100×80×10 盒子 STEP → 实体 1、面 6、边 12、顶点 8、bbox [100,80,10]、体积 80000、面积 19600，硬规则 6/6 + 期望 5/5 = 12/12；`--expect-bbox 100,90,10 --faces 8` → 列 `bbox_mm`、`faces` 失败。
+
+#### 2) 五角色评审链 `role_review`（Multi-Agent-CAD 角色分工/独立评判者/可审计产物 → 自写）
+- 定位：对**已生成**的输出目录做交付后审计（规划 → 几何 → 实现 → 修复 → 独立评判者），不改模型、不改 DXF；除 `<out_dir>/role_review/` 外不写文件。
+- `01_planner.json`：按契约列验收点与期望值（每件板的可读/闭合/包围盒/面积/孔数/孔径/孔在内/标注 + 总重 + 下料单总重 + 交付物），附契约 SHA256。
+- `02_geometry.json`：独立子进程重开 DXF 实测（复用 `contract_verify`）；给 `step_path` 则加 `solid_metrics` 数值门。
+- `03_executor.json`：清点应交付产物 `report.json` + 3 件 DXF 的存在/字节/SHA256，另记可选产物 `cutlist.json`、`report.md`。
+- `04_repair_history.json`：问题单 + 逐轮修复历史。默认只诊断（每项给针对性建议、动作记 `none`）；调用方给 `repair_hook(round, issues, out_dir)` 才调用并复测；钩子抛异常记 `hook_error`；`max_rounds` 0~3（默认 2）；`max_rounds=0` 只留问题单。
+- `05_judge.json`：独立评判者只吃 `(out_dir, spec, step_path)`，不复用其它角色结果，自己重新起子进程重测并重算产物指纹，给 `pass/reject`；写明 `independent: true`、`received_only`。
+- 汇总：`audit_report.md`（人读）+ `summary.json`；`audit_manifest` 列 6 个文件的字节与 SHA256（单测逐字节核对）。
+- 结论：评判者为准；与前面角色不一致记 `disagreements`（`producers_pass_judge_reject` / `producers_issue_judge_pass` / `open_issues_but_judge_pass`）。不通过 `JUDGE_REJECTED`；评判者过但有未解决项 `AUDIT_UNRESOLVED`；输入缺 `NO_OUTPUT_DIR` / `NO_SPEC` / `CONTRACT_INCOMPLETE` / `BAD_ROUNDS`（`needs_input`）。
+- 实测：真实历史输出 `pipeline_out\bracket_100x80_20261224_082136` → 五角色 ok、22/22、0 问题、0 轮修复、0 分歧，verdict=pass，审计产物落该目录 `role_review\`；篡改孔径 → `C-01.hole_d_mm` 被几何角色报出、评判者 `JUDGE_REJECTED`；`repair_hook` 改回 → 1 轮修复历史 + 1 条 `producers_issue_judge_pass` 分歧、最终通过。
+
+#### 3) SOMA 功能路线图（GPL-3.0，只作参考，不拷代码）
+- `docs/SOMA_roadmap_功能路线图.md`：7 个功能方向（爆炸视图、剖面、参数滑块、动画导出、FEM、技能规则包、多格式导出）逐项标优先级、现状、差距、风险；排期建议；合规提醒。
+- 仓库源码（`pipeline/`、`knowledge/`、`rules/`）无任何 SOMA 代码引用（单测核对无 `import soma` / `from soma`）。
+
+#### 4) 工具与能力矩阵
+- 智能体工具 21 → **23**：新增 `solid_metrics`、`role_review`。
+- 能力矩阵 28 → **30 项**：工具 23 个 = verified 13 / stable 4 / pilot 6 + blocked 7（未变）；`review.visual_llm` 仍 blocked。
+
+### 测试与验收（2026-12-26，Python 3.13.14）
+
+- 新增 `tests/test_v33_advisory_adapters.py`：**12 passed in 49.34s**（含隔离 venv 真生成 STEP）。
+- 全量（排除基线既有失败）：**129 passed, 1 deselected in 89.77s**（V3.2 为 117 passed）。
+- `tests/test_reliability.py`：**43/43 pass, 0 fail**。
+- `capabilities.py check` → `{"ok": true, "issues": [], "missing_tools": [], "unknown_tools": []}`；计数 `{'total': 30, 'verified': 13, 'stable': 4, 'pilot': 6, 'blocked': 7}`。
+- 基线既有失败不变：`tests/test_three_localized.py::test_sw_connection_self_heal` 自 V3.0 起失败，本轮未动该测试。
+
+### 已知边界
+
+见 `README.md` 第 13 节「V3.3.0 接入边界」：`solid_metrics` 依赖隔离 venv、硬规则只是底线、视觉层仍 blocked；`role_review` 是审计链不是生成链、默认只诊断不改产物、评判者与几何角色共用同一套确定性检查（不是另一个模型）；SOMA 只有路线图文档、功能未实现；未拷 CADSmith / Multi-Agent-CAD 任何代码；本轮未连真机 SolidWorks。
 
 ---
 

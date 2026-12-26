@@ -1,27 +1,27 @@
-# SolidWorks Copilot V3.2.0
+# SolidWorks Copilot V3.3.0
 
 给 SolidWorks 2023 配的本地「带教 + 交图把关 + 确认后替你干」工具。定位一句话：**AI 设计辅助人工作图**——人做决定、人点确认，机器负责查状态、给带数值的步骤、按设计单出图出料、并把每次交付的证据链落盘。
 
-系统分四层，V3.1.0 建了第四层（可信交付层），V3.2.0 把第二梯队 4 个开源项目的做法接进这一层：
+系统分四层，V3.1.0 建了第四层（可信交付层），V3.2.0 把第二梯队 4 个开源项目接进这一层，V3.3.0 把评估里「只借思路、不接代码」的 3 个项目按建议落地（实体数值门、五角色评审链、SOMA 功能路线图）：
 
 | 层 | 入口 | 能力 | 不做什么 |
 |---|---|---|---|
 | L1 副驾面板（V1，`server.py` + `panel/`） | 浏览器 `http://127.0.0.1:8765` | 只读状态、建议卡、白名单采纳（仅 3 类动作）、交图体检、报错速查、一键诊断、陪练/薄弱项/复盘、交付门禁 G1–G8、真机验收、GD&T、防 NG 参数体检 | 不改尺寸、不改特征参数、不删配合；白名单外一律拒绝 |
 | L2 设计流水线（V2，`pipeline/`） | `python pipeline\runner.py --spec …` | 设计单 JSON → 校验/DFM → 建模（写材质）→ 装配（配合 + 干涉）→ 工程图（自动带尺寸）→ 下料 DXF/套料 → 报告 | 只支持「底板 + 立板 + 1~2 片三角筋板」板式支架一种拓扑；不做形位公差/粗糙度/配合自动标注 |
-| L3 自建智能体（V2.1，`pipeline/agent.py`、`agent_mcp.py`） | WorkBuddy MCP / 命令行 `-i` / OpenAI 兼容端点 | 21 个工具：查状态、手动指导、口语需求转设计单、确认后建模、图纸体检、DFM、知识库检索与出图预检、能力矩阵、尺寸链、知识溯源、配合查表、STEP 独立复测、契约复测、改图守卫等 | 确认前不动 SolidWorks；缺参数只问不编；连不上 SolidWorks 降级 `deck_only` 只给手动步骤 |
-| L4 可信交付层（V3.1 建层，V3.2 接入第二梯队） | 智能体工具 + runner 自动落盘 + 独立命令行 | 能力四级标签、统一状态词表与 Trace、交付新鲜度门禁、0–100 风险分、图纸追加 4 项检查、知识库 SHA256 溯源与人工审核、尺寸链（极值/RSS/蒙特卡洛/灵敏度）、配合查表、STEP 独立复测、交付契约复测、改图守卫、审批审计链、结构化失败报告 | 7 项能力明确登记为 blocked，调用返回 `CAPABILITY_GAP`，不谎报成功 |
+| L3 自建智能体（V2.1，`pipeline/agent.py`、`agent_mcp.py`） | WorkBuddy MCP / 命令行 `-i` / OpenAI 兼容端点 | 23 个工具：查状态、手动指导、口语需求转设计单、确认后建模、图纸体检、DFM、知识库检索与出图预检、能力矩阵、尺寸链、知识溯源、配合查表、STEP 独立复测、契约复测、改图守卫、实体数值硬校验、五角色评审等 | 确认前不动 SolidWorks；缺参数只问不编；连不上 SolidWorks 降级 `deck_only` 只给手动步骤 |
+| L4 可信交付层（V3.1 建层，V3.2 接入第二梯队，V3.3 接入只借思路的 3 项） | 智能体工具 + runner 自动落盘 + 独立命令行 | 能力四级标签、统一状态词表与 Trace、交付新鲜度门禁、0–100 风险分、图纸追加 4 项检查、知识库 SHA256 溯源与人工审核、尺寸链（极值/RSS/蒙特卡洛/灵敏度）、配合查表、STEP 独立复测、交付契约复测、改图守卫、实体数值硬校验、五角色评审链（规划/几何/实现/修复/独立评判）、审批审计链、结构化失败报告 | 7 项能力明确登记为 blocked，调用返回 `CAPABILITY_GAP`，不谎报成功；视觉评审 `review.visual_llm` 仍 blocked |
 
-版本：`3.2.0`（见 `VERSION`；逐版明细见 `CHANGELOG.md`）。V1 面板只监听本机 `127.0.0.1`，不联网、不上传模型；V2/V3 只有显式配置外部 LLM 端点时才联网。
+版本：`3.3.0`（见 `VERSION`；逐版明细见 `CHANGELOG.md`）。V1 面板只监听本机 `127.0.0.1`，不联网、不上传模型；V2/V3 只有显式配置外部 LLM 端点时才联网。
 
 ---
 
-## 0. V3.2.0 一页看懂
+## 0. V3.3.0 一页看懂
 
-四层能力之上，V3.1 解决「**工具跑完 ≠ 任务完成**」，V3.2 解决「**算出来的东西要有出处、要能被独立复测**」：
+四层能力之上，V3.1 解决「**工具跑完 ≠ 任务完成**」，V3.2 解决「**算出来的东西要有出处、要能被独立复测**」，V3.3 解决「**实体先量数值、评审有分工有留痕、不该碰的代码不碰**」：
 
 | # | 机制 | 模块 | 一句话 |
 |---|---|---|---|
-| 1 | 能力矩阵（四级标签） | `capabilities.yaml` / `capabilities.py`（`capabilities.json` 镜像） | 28 项 = 21 工具（verified 13 / stable 4 / pilot 4）+ 7 项 blocked；未登记或 blocked → `CAPABILITY_GAP` |
+| 1 | 能力矩阵（四级标签） | `capabilities.yaml` / `capabilities.py`（`capabilities.json` 镜像） | 30 项 = 23 工具（verified 13 / stable 4 / pilot 6）+ 7 项 blocked；未登记或 blocked → `CAPABILITY_GAP` |
 | 2 | 统一状态词表 | `trust.py` | 所有结果归到 `ok / needs_input / deck_only / failed` 四态 |
 | 3 | 结构化 Trace | `trust.py` + `pipeline/runner.py` | 每步记 name/status/耗时/输入指纹，落 `trace.json` |
 | 4 | 交付新鲜度门禁 | `freshness.py` | 本轮没重写的旧文件 → `STALE_ARTIFACT` 拒绝交付；空目录 `NO_ARTIFACTS` |
@@ -35,8 +35,11 @@
 | 12 | STEP 独立复测（V3.2） | `pipeline/step_verify.py` + 隔离 venv（SimpleCADAPI/OCP） | 不经 SolidWorks，子进程重开 `.step` 量 BREP 有效性/包围盒/体积/面积，按期望比对 |
 | 13 | 交付契约复测（V3.2） | `pipeline/contract_verify.py` + `_dxf_measure_worker.py` | 设计单锁成契约 → 独立子进程重开下料 DXF 实测 → 不符/缺件即 `CONTRACT_FAILED` 阻断交付 |
 | 14 | 改图守卫（V3.2） | `pipeline/drawing_edit.py` | 白名单计划改 DXF 副本，受保护图层两级强制不动，永不动原图，出修订对比 |
+| 15 | 实体数值硬校验（V3.3，借鉴 CADSmith） | `pipeline/solid_metrics.py` | 实体生成后先量数值：BREP 有效性/实体数/面数/包围盒/体积/面积，硬规则不过即 failed，数值门在视觉评判之前；视觉层仍 blocked |
+| 16 | 五角色评审链（V3.3，借鉴 Multi-Agent-CAD） | `pipeline/role_review.py` | 规划 → 几何 → 实现 → 修复 → 独立评判者；中间产物 5 份 JSON + 审计报告 + SHA256 清单，修复历史逐轮留痕；评判者结论为准，分歧记录在案 |
+| 17 | SOMA 功能路线图（V3.3，GPL 只看不用代码） | `docs/SOMA_roadmap_功能路线图.md` | 只记功能方向与优先级（参数滑块/爆炸/剖面/FEM/技能规则包/导出），不拷任何 SOMA 代码 |
 
-实跑验收（2026-12-26，Python 3.13.14）：`pytest` **117 passed, 1 deselected**；可靠性场景 **43/43**（12 正常 + 31 故障注入）；能力矩阵 `{'total': 28, 'verified': 13, 'stable': 4, 'pilot': 4, 'blocked': 7}`，`validate ok`；知识库 `pending 83 / reviewed 0 / mismatch 0`；配合 φ50 H7/g6 → 间隙 9~50 µm；尺寸链样例蒙特卡洛 σ 0.03542（理论 0.03559）、灵敏度第一 段1 65.8%。详见第 12 节。
+实跑验收（2026-12-26，Python 3.13.14）：`pytest` **129 passed, 1 deselected**；可靠性场景 **43/43**（12 正常 + 31 故障注入）；能力矩阵 `{'total': 30, 'verified': 13, 'stable': 4, 'pilot': 6, 'blocked': 7}`，`validate ok`；知识库 `pending 83 / reviewed 0 / mismatch 0`；配合 φ50 H7/g6 → 间隙 9~50 µm；尺寸链样例蒙特卡洛 σ 0.03542（理论 0.03559）、灵敏度第一 段2 65.8%；实体数值门 100×80×10 STEP → 6 面 12 边、体积 80000、面积 19600；五角色评审真实历史输出 22/22 通过。详见第 12 节。
 
 ---
 
@@ -183,11 +186,11 @@ python pipeline\runner.py --spec pipeline\specs\bracket_100x80.json --out pipeli
 
 ---
 
-## 7. 自建智能体（L3 `pipeline/agent.py` / `agent_mcp.py`，工具 21 个）
+## 7. 自建智能体（L3 `pipeline/agent.py` / `agent_mcp.py`，工具 23 个）
 
 三种用法共用同一套工具：
 
-1. **WorkBuddy 里直接问（推荐）**：`pipeline/agent_mcp.py` 是 stdio MCP 服务（SERVER_VERSION 3.2.0，无第三方依赖），登记到 `~/.workbuddy/mcp.json`（键 `solidworks-copilot-agent`）后在连接器管理页点「信任」即生效。
+1. **WorkBuddy 里直接问（推荐）**：`pipeline/agent_mcp.py` 是 stdio MCP 服务（SERVER_VERSION 3.3.0，无第三方依赖），登记到 `~/.workbuddy/mcp.json`（键 `solidworks-copilot-agent`）后在连接器管理页点「信任」即生效。
 2. **命令行交互**（离线规则即可用）：
 
 ```bat
@@ -200,7 +203,7 @@ python pipeline\agent.py --ask "要一个120x80的L型支架，底板10厚，四
 
 3. **任意 OpenAI 兼容端点当大脑**（可选）：`chat_llm()` 用 function calling 自动选工具；不可用时退回离线规则并在回复里注明。
 
-工具清单（21 个）：
+工具清单（23 个）：
 
 | 类别 | 工具 | 等级 |
 |---|---|---|
@@ -212,6 +215,7 @@ python pipeline\agent.py --ask "要一个120x80的L型支架，底板10厚，四
 | 交付 | `read_report`（含交付状态与风险分）、`list_outputs`、`install_material_lib` | verified / stable |
 | V3.1 新增 | `capability_matrix`（四级标签与 blocked 清单）、`tolerance_chain_check`（极值法 + RSS + MMC，V3.2 起含蒙特卡洛 + 灵敏度） | stable / pilot |
 | V3.2 新增 | `fits_check`（ISO 286 / GB/T 1800 配合查表）、`step_verify`（隔离 venv STEP 独立复测）、`contract_verify`（独立子进程重开下料 DXF 契约复测）、`drawing_edit`（白名单计划改 DXF 副本 + 受保护图层） | stable / pilot ×3 |
+| V3.3 新增 | `solid_metrics`（实体数值硬校验：BREP 有效性/实体数/面数/包围盒/体积/面积，数值门在视觉评判之前）、`role_review`（五角色评审链：规划/几何/实现/修复/独立评判，中间产物与修复历史可审计） | pilot ×2 |
 
 V3.1 约定：`dispatch()` 对任何工具结果统一附 `status`（`ok/needs_input/deck_only/failed`）与 `capability: {id, level}`；调用不存在的工具返回 `code=CAPABILITY_GAP`；工具异常按是否 SW 不可用分为 `deck_only` 或 `failed`。
 
@@ -219,7 +223,7 @@ V3.1 约定：`dispatch()` 对任何工具结果统一附 `status`（`ok/needs_i
 
 ---
 
-## 8. 可信交付层（L4，V3.1.0 建层，V3.2.0 接入第二梯队）
+## 8. 可信交付层（L4，V3.1.0 建层，V3.2.0 接入第二梯队，V3.3.0 落地只借思路的 3 项）
 
 只借 GitHub 同类项目的**设计思路**，不拷代码（V3.2 的 ISO 286 数据为 MIT 许可子集，见第 14 节）：
 
@@ -237,7 +241,7 @@ V3.1 约定：`dispatch()` 对任何工具结果统一附 `status`（`ok/needs_i
 ### 8.1 能力矩阵（`capabilities.yaml` 源 + `capabilities.json` 镜像 + `capabilities.py`）
 
 - 源文件为 **`capabilities.yaml`**（人读/评审版，需 PyYAML，已写入 `requirements.txt`）；`capabilities.json` 是同内容机器镜像，由 `python capabilities.py export` 同步，单测断言两份内容一致。`capabilities.load()` 默认读 YAML，YAML 缺失时回落 JSON。
-- 当前登记 **28 项**：21 个工具（**verified 13 / stable 4 / pilot 4**）+ 7 项 blocked 能力；矩阵 `version: '1.1'`。
+- 当前登记 **30 项**：23 个工具（**verified 13 / stable 4 / pilot 6**）+ 7 项 blocked 能力；矩阵 `version: '1.2'`（V3.3 新增 `solid_metrics`、`role_review` 两项 pilot 工具）。
 - V3.2 新增 4 项：`fits_check`（stable）、`step_verify` / `contract_verify` / `drawing_edit`（pilot）；`tolerance_chain_check` 仍 pilot（证据补了蒙特卡洛）。
 - 等级定义：`verified` 有离线确定性测试 + 真机/实跑日志证据；`stable` 有离线测试未真机全链路复核；`pilot` 逻辑与单测通过但缺真实项目样本校准；`blocked` 明确不支持，调用返回 `CAPABILITY_GAP` 并给替代路径。
 - 每条带 `evidence`（依据）与 `limitation`（限制）；`capabilities.validate(tool_names)` 双向核对「工具 ↔ 登记」；`gate(id)` 判定是否放行。
@@ -378,7 +382,7 @@ python pipeline\tolerance_chain.py chain.json         REM 算自己的链
 ### 8.9 V3.1 命令速查
 
 ```bat
-python capabilities.py                              REM 能力矩阵全量（V3.2 起 28 项，读 capabilities.yaml）
+python capabilities.py                              REM 能力矩阵全量（V3.3 起 30 项，读 capabilities.yaml）
 python capabilities.py 尺寸链                        REM 过滤查询
 python capabilities.py export                       REM 重写 capabilities.yaml + capabilities.json 镜像
 python capabilities.py check                        REM 能力矩阵自校验（verify/missing/unknown）
@@ -434,6 +438,45 @@ python -m pytest tests\test_v32_open_adapters.py -q
 
 边界见第 13 节「V3.2.0 接入边界」。
 
+### 8.11 V3.3.0 只借思路、不接代码的 3 个项目（按评估建议落地）
+
+| 来源项目（许可） | 评估建议 | 落到本系统的东西 | 入口（工具名 / 命令） |
+|---|---|---|---|
+| CADSmith（许可证未核实，只借思路） | 「实体生成后先量数值」做硬校验；视觉评判需 Anthropic API，暂缓 | `pipeline/solid_metrics.py`（新）：实体数值硬校验，数值门在视觉评判之前；`visual_layer` 固定返回 blocked（`review.visual_llm`） | 工具 `solid_metrics`；`python pipeline\solid_metrics.py 文件.step --expect-bbox 100,80,10 --faces 6` |
+| Multi-Agent-CAD（MIT，环境冲突只借思路） | 五角色分工、独立评判者、可审计中间产物与修复历史；视觉复核流程参考 `review.visual_llm` | `pipeline/role_review.py`（新）：规划/几何/实现/修复/独立评判五角色评审链，落 `role_review/` 中间产物 + 修复历史 + SHA256 清单 | 工具 `role_review`；`python pipeline\role_review.py <输出目录>` |
+| SOMA（GPL-3.0，只看不用代码） | 只当功能路线图参考，不拷代码、不进代码库 | `docs/SOMA_roadmap_功能路线图.md`（新）：功能方向 + 优先级 + 现状 + 差距；仓库无任何 SOMA 代码 | 文档（非工具）；README 第 14 节注明许可边界 |
+
+**用法要点（2 个工具）**
+
+1. `solid_metrics(file_path, expect=None, tol_mm=0.05, tol_rel=0.005)`：继承隔离 venv 的 SimpleCADAPI/OCP 子进程只读重开 STEP（与 `step_verify` 共用量测层）。先查硬规则 6 项：`brep_valid`、`has_solid`（≥1）、`volume_positive`、`area_positive`、`bbox_positive`（三向 >0）、`faces_ge_4`；不给期望也能判。可选 `expect`：`bbox_mm`（降序比 ±tol_mm）、`solids`、`faces`（精确）、`volume_mm3`、`surface_area_mm2`（相对 ±tol_rel）；未知键 `UNKNOWN_METRIC`、格式错 `BAD_EXPECT`（都 `needs_input`）。返回 `metrics{brep_valid, solids, faces, edges, vertices, bbox_size_mm, volume_mm3, surface_area_mm2, surface_type_counts, edge_type_counts, center_of_mass}`、`checks[]`、`visual_layer{status:"blocked", capability:"review.visual_llm"}`、`next_step`。硬规则不过 → `failed/SOLID_METRICS_FAILED`，禁止进入视觉评审或交付；文件问题透传 `FILE_NOT_FOUND`/`NOT_STEP`/`STEP_READ_FAILED`/`BACKEND_UNAVAILABLE`。
+2. `role_review(out_dir, spec=None, step_path="", max_rounds=2, repair_hook=None)`：对已生成输出目录做**交付后审计**（不改模型）。五个角色各写一份 JSON 到 `<out_dir>/role_review/`：
+   - `01_planner.json`：按设计单契约列验收点与期望值（板件几何项 + 交付物项 + 总重对账），附契约指纹；
+   - `02_geometry.json`：独立子进程重开下料 DXF 实测（复用 `contract_verify`）；给 `step_path` 则加 `solid_metrics` 实体数值门；
+   - `03_executor.json`：清点应交付产物（`report.json` + 3 件 DXF）的存在/字节/SHA256，另记可选产物（`cutlist.json`、`report.md`）；
+   - `04_repair_history.json`：问题单 + 逐轮修复历史。默认**只诊断不改产物**（每项给建议、动作记 `none`）；只有在 API 里传 `repair_hook(round, issues, out_dir)` 才调用并复测，钩子异常留 `hook_error`；`max_rounds` 0~3；
+   - `05_judge.json`：独立评判者只吃 `(out_dir, spec, step_path)`，不复用其它角色结果，自己重新起子进程重测并重算指纹，给 `pass/reject`。
+   - 汇总：`audit_report.md`（人读）+ `summary.json`，`audit_manifest` 列 6 个文件的 SHA256；结论以评判者为准，与前面角色不一致记 `disagreements`（`producers_pass_judge_reject` / `producers_issue_judge_pass` / `open_issues_but_judge_pass`）。不通过 `JUDGE_REJECTED`；评判者过但有未解决项 `AUDIT_UNRESOLVED`；输入缺 `NO_OUTPUT_DIR`/`NO_SPEC`/`CONTRACT_INCOMPLETE`/`BAD_ROUNDS`（`needs_input`）。
+
+**验收实测（2026-12-26，Python 3.13.14）**
+
+- 新增 `tests/test_v33_advisory_adapters.py`：**12 passed in 49.34s**；全量 **129 passed, 1 deselected in 89.77s**；可靠性场景 **43/43 pass**。
+- 能力矩阵：**30 项**（`verified 13 / stable 4 / pilot 6 / blocked 7`），工具 **23 个**，`capabilities.py check` 无问题；`review.visual_llm` 仍 blocked。
+- `solid_metrics`：100×80×10 盒子 STEP → 实体 1、面 6、边 12、顶点 8、bbox [100,80,10]、体积 80000、面积 19600、12/12 项通过；`faces 8`/`bbox 100×90×10` → 列失败项；未知期望键 `UNKNOWN_METRIC`；垃圾文件 `STEP_READ_FAILED`；缺 venv `BACKEND_UNAVAILABLE`。
+- `role_review`：真实历史输出 `D:\deliverables\接收项目\2026-12-23\pipeline_out\bracket_100x80_20261224_082136` 实跑 **通过**（22/22，5 角色 ok，0 分歧），审计产物落在该目录 `role_review\`（01~05 JSON + audit_report.md + summary.json）；篡改孔径 → 几何角色报 `C-01.hole_d_mm`、评判者 `JUDGE_REJECTED`；带 `repair_hook` 修回 → 1 轮修复历史、通过、记 1 条 `producers_issue_judge_pass` 分歧；钩子不修 → 2 轮仍未解决驳回；钩子抛异常 → 记 `hook_error`。
+- SOMA：`docs/SOMA_roadmap_功能路线图.md` 落盘；单测核对仓库源码无 `import soma`/`from soma`。
+
+**验证命令**
+
+```bat
+cd D:\deliverables\接收项目\2026-12-23\project\solidworks-copilot
+python pipeline\solid_metrics.py <某个.step> --expect-bbox 100,80,10 --faces 6
+python pipeline\role_review.py "D:\deliverables\接收项目\2026-12-23\pipeline_out\bracket_100x80_20261224_082136"
+python capabilities.py check
+python -m pytest tests\test_v33_advisory_adapters.py -q
+```
+
+边界见第 13 节「V3.3.0 接入边界（只借思路的 3 项）」。
+
 ---
 
 ## 9. 已交付工程项目记录（参数化建模模块）
@@ -480,26 +523,29 @@ solidworks-copilot/
 ├─ permissions.py         三级权限 + 禁止自授权
 ├─ verification.py        V-01..V-06 真机验收
 ├─ dfm.py                 GD&T 速查 + 防 NG 参数体检（V3.1 输出带 status + risk）
-├─ capabilities.yaml      能力矩阵登记源文件（V3.2：28 项四级标签，人读/评审版）
+├─ capabilities.yaml      能力矩阵登记源文件（V3.3：30 项四级标签，人读/评审版）
 ├─ capabilities.json      能力矩阵机器镜像（与 capabilities.yaml 同内容，export 同步）
 ├─ capabilities.py        能力矩阵加载（优先 YAML）/ 门禁 / 校验 / 导出 / 文本输出（V3.1）
 ├─ trust.py               统一状态词表 + 结构化 Trace + sha256 工具（V3.1）
 ├─ freshness.py           交付新鲜度门禁 + artifacts.json 清单与回读（V3.1）
 ├─ risk.py                0–100 交付风险分（V3.2 增契约复测扣分项）
 ├─ standards/             外部标准数据（V3.2：iso286-1-2010.json + 上游 MIT 许可全文）
+├─ docs/                  文档（V3.3：SOMA_roadmap_功能路线图.md，GPL 项目只作路线图、不含代码）
 ├─ pipeline/              V2 设计流水线
 │  ├─ spec.py / modeler.py / drafting.py / cutlist.py / nesting.py / planes.py
 │  ├─ runner.py           编排 + 审批核验 + 交付判定 + 落盘（V3.2 第 5.2 步契约复测）
 │  ├─ ai_bridge.py        V2.0 LLM 闭环（备用）
 │  ├─ materials.py + materials/gb_steel.sldmat
-│  ├─ agent.py            自建智能体：21 工具 + 离线路由 + OpenAI 兼容工具循环 + CLI
-│  ├─ agent_mcp.py        自建智能体 MCP 服务（stdio，SERVER_VERSION 3.2.0）
+│  ├─ agent.py            自建智能体：23 工具 + 离线路由 + OpenAI 兼容工具循环 + CLI
+│  ├─ agent_mcp.py        自建智能体 MCP 服务（stdio，SERVER_VERSION 3.3.0）
 │  ├─ tolerance_chain.py  尺寸链 / 公差累积 + MMC 奖励公差 + 蒙特卡洛 / 灵敏度（V3.2）
 │  ├─ fits_check.py       ISO 286-1:2010 孔轴配合查表 + 选配推荐（V3.2，数据在 standards/）
 │  ├─ step_verify.py      STEP 独立复测入口（子进程，V3.2）；_step_worker.py 隔离 venv 探针
 │  ├─ contract_verify.py  交付契约复测（子进程重开 DXF 按设计单契约量测，V3.2）
 │  ├─ _dxf_measure_worker.py  DXF 独立量测子进程（ezdxf 重开，V3.2）
 │  ├─ drawing_edit.py     图纸改图守卫：白名单计划改副本 + 受保护图层两级强制（V3.2）
+│  ├─ solid_metrics.py    实体数值硬校验：BREP/实体数/面数/包围盒/体积/面积，视觉评判前的数值门（V3.3）
+│  ├─ role_review.py      五角色评审链：规划/几何/实现/修复/独立评判 + 审计产物与修复历史（V3.3）
 │  ├─ brace_check.py      粮仓柱间支撑复核计算（V3.0 项目模块）
 │  ├─ grain_silo.py / gb_flat.py / gb_pants.py 等参数化几何核心
 │  └─ specs/              设计单（bracket_100x80.json）
@@ -510,7 +556,7 @@ solidworks-copilot/
 ├─ tools/nestbolt/        随附 Nestbolt v0.5.0 套料二进制（MIT）
 ├─ panel/                 index.html（现代浏览器）、ie.html（IE / TaskPane）
 ├─ addin_taskpane/        C# TaskPane 插件源码、编译与用户级挂载脚本
-├─ tests/                 18 个测试文件（含 test_v31_trust.py、test_v32_open_adapters.py、test_reliability.py）
+├─ tests/                 19 个测试文件（含 test_v31_trust.py、test_v32_open_adapters.py、test_v33_advisory_adapters.py、test_reliability.py）
 ├─ logs/                  运行期日志（不入库）
 └─ VERSION / CHANGELOG.md / README.md / requirements.txt
 ```
@@ -557,19 +603,20 @@ python tests\test_reliability.py
 | `tests/test_v31_trust.py`（22 项） | 能力矩阵登记与门禁、状态词表映射、Trace、新鲜度 ok/stale/空目录/旧 mtime、清单回读篡改/缺失、风险分、BOM-气泡/重复标注/越界/尺寸链、`drawing_check` 集成 extra、溯源篡改/审核、尺寸链极值/RSS/MMC、runner 交付落盘与阻断、dispatch 状态与能力、`run_pipeline` 审批/deck_only/fail、`read_report`；**补齐 3 项**：`capabilities.yaml` 为源且与 JSON 镜像一致（含 export 往返）、`dfm.check_params` 的 status + risk 分、`review` 的 status + risk（空日志 / 合成日志 / `review_status.json` / `api_summary`） |
 | `tests/test_reliability.py`（43 场景 = 12 正常 N01–N12 + 31 故障注入 F01–F31，4 个 pytest 用例） | 正常：能力矩阵、需求解析、DFM、干净 PDF 体检、追加检查、尺寸链、知识检索与预审、交付落盘；故障：未知工具 `CAPABILITY_GAP`、blocked 门禁、非对象参数、空问题、文件不存在/垃圾文件、气泡缺失/多余/无序号、重复标注、越界、尺寸链开口/闭合/非数值、公差链缺字段/负公差/公称≤0/空/非对象、旧文件/空目录/旧时间戳、清单篡改/缺件/缺失、知识篡改/未打标/审核异常、风险分阻断、`delivery_blocked.json`、未确认/deck_only/failed |
 | `tests/test_v32_open_adapters.py`（14 项，V3.2 新增） | 尺寸链蒙特卡洛均值/σ/合格率/Cpk 与灵敏度排序、正态分布缺 Cpk 判 `needs_input`；`fits_check` 已知 ISO 286 值（φ50 H7/g6 间隙 [9,50] µm、H7/k6 过渡 [−18,+23]、H7/p6 过盈 [−35,−1]、H7/s6 过盈 [−59,−18]）与闭世界拒绝（H13/g6、H7/z9、D=600）及选配推荐；能力矩阵 28 项登记与工具 21 个；隔离 venv 真生成 STEP → `step_verify` 通过/失配/闭世界失败；真实夹具输出 `contract_verify` 22/22 通过 → 篡改孔径/轮廓/标注即 `CONTRACT_FAILED`；契约失败接入风险分与 runner 落盘 `CONTRACT_FAILED`；改图守卫白名单改副本 + 受保护图层拒绝 + 拒绝覆盖原图/已存在文件；agent `dispatch` 四新工具；MCP 版本 3.2.0 |
+| `tests/test_v33_advisory_adapters.py`（12 项，V3.3 新增） | `solid_metrics`：真 STEP 硬规则 6 项与期望 5 项、允差边界、未知期望键 `UNKNOWN_METRIC`、格式错 `BAD_EXPECT`、垃圾文件/非 STEP/缺后端 fail-closed、`visual_layer` 固定 blocked；`role_review`：通过时 5 份角色 JSON + `audit_report.md` + `summary.json` + SHA256 清单与实际文件逐字节一致、规划验收点、实现产物清点、独立评判者 `received_only`、篡改孔径 → `JUDGE_REJECTED`、`repair_hook` 修回 → 1 轮修复历史 + 分歧记录、不修 → 2 轮未解决、钩子异常 → `hook_error`、`max_rounds=0` 只诊断、输入非法 `NO_OUTPUT_DIR`/`NO_SPEC`/`BAD_ROUNDS`/`CONTRACT_INCOMPLETE`、带 STEP 时数值门进几何角色、CLI 退出码 0/2；SOMA 路线图文档存在且仓库无 SOMA 代码引用；能力矩阵 30 项/工具 23 个；agent `dispatch` 两新工具；MCP/VERSION 3.3.0 |
 | 既有 15 个测试文件 | 面板建议卡（含属性页进行中）、规则引擎与本地化、交图体检与 DXF 几何、交付门禁/权限/验收/GD&T/DFM、T3/T4、流水线（材质/配合/尺寸/LLM stub）、智能体（需求解析/确认门禁/MCP stdio）、套料 Nestbolt、早绑定基准面、COM Worker、钣金/焊件识别 |
 
-2026-12-26 实测结果（V3.2.0）：
+2026-12-26 实测结果（V3.3.0）：
 
-- `pytest`（排除基线既有失败）：**117 passed, 1 deselected in 39.72s**；其中 `tests/test_v32_open_adapters.py` 单独跑 **14 passed in 15.00s**。
+- `pytest`（排除基线既有失败）：**129 passed, 1 deselected in 89.77s**；其中 `tests/test_v33_advisory_adapters.py` 单独跑 **12 passed in 49.34s**（含隔离 venv 真生成 STEP）。
 - `tests/test_reliability.py`：**`RELIABILITY: 43/43 pass, 0 fail`**。
-- 能力矩阵：`{'total': 28, 'verified': 13, 'stable': 4, 'pilot': 4, 'blocked': 7}`；`validate()` → `{"ok": true, "issues": [], "missing_tools": [], "unknown_tools": []}`；工具数 21。
+- 能力矩阵：`{'total': 30, 'verified': 13, 'stable': 4, 'pilot': 6, 'blocked': 7}`；`validate()` → `{"ok": true, "issues": [], "missing_tools": [], "unknown_tools": []}`；工具数 23。
 - 知识库：83 条全部打标；`reviewed 0 / pending 83 / revoked 0 / unstamped 0 / mismatch 0`。
 - 尺寸链样例：公称 66，极值 ±0.10（T 0.20），RSS T 0.123288；蒙特卡洛 20000 样本 σ 0.035419（理论 0.035590）；`spec 66±0.12` → 合格率 100%、Cpk 1.126。
-- 真实历史输出 `pipeline_out/bracket_100x80_20261224_082136` 契约复测：22/22 通过（C-01/02/03 三件 DXF 尺寸、面积、孔数孔径、标注文本、单重与下料单总重对账）。
-- 真实历史输出与本轮实测样本仍在 `D:\deliverables\接收项目\2026-12-23\pipeline_out\`（不入库），验证命令见 8.10 节。
-- **基线既有失败**：`tests/test_three_localized.py::test_sw_connection_self_heal` 自 V3.0 起失败（断言 `len(made)==2` 实得 3；`_state_safe` 重连路径差异），与 V3.1/V3.2 无关，未修改该测试，跑全量时显式 `--deselect`。
-- **基线既有失败**：`tests/test_three_localized.py::test_sw_connection_self_heal` 自 V3.0 起失败（断言 `len(made)==2` 实得 3；`_state_safe` 重连路径差异），与 V3.1 无关，未修改该测试，跑全量时显式 `--deselect`。
+- 真实历史输出 `pipeline_out/bracket_100x80_20261224_082136`：契约复测 22/22 通过；五角色评审 **verdict=pass**（5 角色 ok、22/22、0 分歧），审计产物在该目录 `role_review\`。
+- 实体数值门（100×80×10 盒子 STEP）：实体 1、面 6、边 12、顶点 8、体积 80000、面积 19600、12/12 项通过；`--faces 8 --expect-bbox 100,90,10` → 列失败项退出码 2。
+- 真实历史输出与本轮实测样本仍在 `D:\deliverables\接收项目\2026-12-23\pipeline_out\`（不入库），验证命令见 8.10、8.11 节。
+- **基线既有失败**：`tests/test_three_localized.py::test_sw_connection_self_heal` 自 V3.0 起失败（断言 `len(made)==2` 实得 3；`_state_safe` 重连路径差异），与 V3.1/V3.2/V3.3 无关，未修改该测试，跑全量时显式 `--deselect`。
 
 其他约定：测试在 `tests/_sample_pdf`、`tests/_sample_dxf` 重新生成样例；真实国标 PDF 校准仅在样例文件存在时执行；单测临时改日志目录，不写生产 `logs/`，跑完 `git status` 应干净（`kb.json` 与 `knowledge/backups/` 的变更除外）；面板 JS 语法可用 `node --check` 校验（需本机 Node.js）。
 
@@ -598,6 +645,15 @@ python tests\test_reliability.py
 7. SimpleCADAPI 为 Apache-2.0，单独装在 venvs（不在项目树内再分发）；datumguard 为 MIT，只借鉴 fail-closed 契约复测思路，未拷代码；cad-ai-agent 仓库许可证未标，本系统只借「白名单计划改副本 + 受保护图层」架构，代码为自写。
 8. 本轮未连接真机 SolidWorks；全部为离线单测 + 故障注入 + 真实历史输出回放（`D:\deliverables\接收项目\2026-12-23\pipeline_out\bracket_100x80_20261224_082136`）。
 
+**V3.3.0 接入边界（只借思路的 3 项）**
+
+1. `solid_metrics` 依赖同一个隔离 venv（`2026-12-23\venvs\simplecadapi`）；venv 缺 → `failed/BACKEND_UNAVAILABLE`，不降级成通过。硬规则只作底线（有效 BREP、≥1 实体、体积/面积/包围盒三向 >0、面数 ≥4），不是设计合规判定；未在真实 SolidWorks 导出的 STEP 上校准。
+2. 数值门通过 ≠ 视觉评审通过：`review.visual_llm` 仍为 blocked（无视觉模型 API key 与预算）；`solid_metrics` 只返回 `visual_layer{status:"blocked"}` 挂点，不调用任何视觉/LLM API，也不接 Anthropic。
+3. `role_review` 是**交付后审计链**，不是生成链：不改模型、不改 DXF；除 `<out_dir>/role_review/` 外不写任何文件。默认修复角色只诊断不改产物（每项给建议、动作记 `none`），要真正修复须调用方传 `repair_hook(round, issues, out_dir)`，是否动产物由调用方负责并复测；`max_rounds` 0~3（默认 2）。只做过 1 个真实历史输出回放 + 夹具测试，缺多项目校准。
+4. `role_review` 的评判者独立性靠「只传 `(out_dir, spec, step_path)`、自己重新起子进程重测并重算指纹」实现；它和几何/实现角色用的是同一套确定性检查（`contract_verify`/`solid_metrics`），不是另一个模型，所以它能抓「文件被改/漏件/算错」，抓不到「规则本身没想到的问题」。分歧时以评判者为准并写入 `disagreements`。
+5. SOMA（GPL-3.0）只有 `docs/SOMA_roadmap_功能路线图.md` 一份路线图文档，**没有任何 SOMA 代码/资源**；路线图里的功能均未实现，不得在对外材料里写成已有能力（`assembly.exploded_view` 等仍在能力矩阵里标 blocked）。
+6. CADSmith 许可证仍未核实：只借鉴「实体先量数值」这一思路，代码为自写，未拷 CADSmith 任何代码；Multi-Agent-CAD 为 MIT 但环境冲突（conda + Python 3.11 + build123d<0.13 + numpy 1.x），未装其依赖栈、未拷代码，只借鉴角色分工与审计产物做法。
+
 **通用边界**
 
 - 自动建模仍只支持「底板 + 立板 + 1~2 片三角筋板」一种拓扑；工程图只自动带驱动尺寸，形位公差/粗糙度/配合公差/焊接符号/倒角圆角需人工补；自动缩比时标题栏「比例」不自动改写；装配体图不带零件尺寸。
@@ -616,9 +672,10 @@ python tests\test_reliability.py
 - V2.3 搬运的 MIT 能力：Nestbolt v0.5.0（`tools/nestbolt/`，含 LICENSE/THIRD_PARTY_NOTICES）、ezdxf（DXF 几何体检与生成）、luckboy0214-tech/solidworks-mcp（早绑定缓存与基准面定位思路）、haunchen/solidworks-mcp（STA COM Worker 思路）。
 - V3.1 借鉴的 4 个项目：wzyn20051216/solidworks-automation-skill（MIT）、Haruhi764/OmniSolidWorks-Skill（MIT）、vanyu0710/Varen-AI-CAD（AGPL，仅借设计思路未拷代码）、almightyshui/Mechanical-AI-Skill（MIT）。四份调研记录见 `D:/deliverables/solidworks-copilot优化参考/2026-12-26/`。
 - V3.2 借鉴/接入的 4 个项目：RamunasSab/cad-design-review（MIT，`standards/iso286-1-2010.json` 及其 LICENSE 原样保留；蒙特卡洛 + 灵敏度 + 配合查表思路）、SimpleCADAPI（Apache-2.0，独立 venv 安装，经其 `inspect.brep.inspect_step_rbrepinspection` 与 OCP 做 STEP 只读复测）、datumguard（MIT，仅借鉴 fail-closed 契约复测做法）、cad-ai-agent（仓库许可证未标注，仅借鉴架构，未拷贝任何代码）。评估记录见 `D:/deliverables/solidworks-copilot优化参考/2026-12-26/第二梯队开源项目评估.md` 与 `V3.2.0_融合交付报告.md`。
+- V3.3 只借思路、不接代码的 3 个项目：CADSmith（许可证未核实 → 不拷代码，只借鉴「实体生成后先量数值」，自写 `pipeline/solid_metrics.py`）、Multi-Agent-CAD（MIT，但 conda + Python 3.11 + build123d<0.13 + numpy 1.x 与主环境冲突 → 不装其依赖不拷代码，只借鉴五角色分工/独立评判者/可审计中间产物，自写 `pipeline/role_review.py`）、SOMA（GPL-3.0 传染 → 绝不拷代码，只留 `docs/SOMA_roadmap_功能路线图.md` 当功能路线图）。评估记录见 `D:/deliverables/solidworks-copilot优化参考/2026-12-26/第二梯队开源项目评估.md` 与 `V3.3.0_融合交付报告.md`。
 
 ---
 
 ## 15. 版本
 
-当前版本 `3.2.0`。逐版变更见 `CHANGELOG.md`（V3.2.0 → V3.1.0 → V3.0.0 → V2.9.0 → … → V1.0.0）。
+当前版本 `3.3.0`。逐版变更见 `CHANGELOG.md`（V3.3.0 → V3.2.0 → V3.1.0 → V3.0.0 → V2.9.0 → … → V1.0.0）。

@@ -1,4 +1,4 @@
-version: '1.1'
+version: '1.2'
 updated: '2026-12-26'
 policy: Tool success != Task success：每个能力必须标明证据等级；blocked 一律返回 CAPABILITY_GAP，不谎报成功；没有真机/实测证据的能力不得标 verified。
 levels:
@@ -133,6 +133,18 @@ entries:
   title: 图纸改图守卫（白名单计划 + 受保护图层两级强制 + 副本与修订对比）
   evidence: tests/test_v32_open_adapters.py：受保护图层 TITLE/SEAL/REVISION 的写入/移动/删除全部 PROTECTED_LAYER；只写 _revN 副本、原图 SHA256 不变、修订对比计数正确
   limitation: 仅 DXF 白名单操作（add_text/add_line/move_entity/delete_entity）；不支持 DWG/PDF、不自动新建图层；不接 LLM
+- id: solid_metrics
+  kind: tool
+  level: pilot
+  title: 实体数值硬校验（STEP：包围盒/体积/面数/实体有效性，视觉评审前的数值门）
+  evidence: 借鉴 CADSmith「实体生成后先量数值」自写；隔离 venv 实跑 100×80×10 盒子 STEP → 6 面 12 边 8 顶点、体积 80000、面积 19600、硬规则 6 项全过；tests/test_v33_advisory_adapters.py 覆盖合格/期望不符/未知期望键/非 STEP/缺后端；视觉层挂点 review.visual_llm 仍 blocked
+  limitation: 需隔离 venv（缺后端 BACKEND_UNAVAILABLE，不降级成通过）；只做数值硬校验，不做视觉评判（无视觉模型 API key 与预算）；未在真实 SolidWorks 导出的 STEP 上校准；阈值（最少 4 面、体积>0）只作底线
+- id: role_review
+  kind: tool
+  level: pilot
+  title: 五角色交付评审链（规划/几何/实现/修复/独立评判者 + 可审计中间产物 + 修复历史）
+  evidence: 借鉴 Multi-Agent-CAD 的角色分工/独立评判者/可审计报告自写；真实历史输出 pipeline_out/bracket_100x80_20261224_082136 实跑通过，role_review/ 落 5 个角色 JSON + audit_report.md + SHA256 清单；tests/test_v33_advisory_adapters.py 覆盖通过/篡改驳回/修复历史/分歧记录/未给钩子只诊断
+  limitation: 是交付后审计链不是生成链（不改模型）；默认修复角色只诊断不改产物，要调用方给 repair_hook 才尝试修复；需输出目录已有 cutlist/*.dxf 与 report.json；只做过 1 个真实历史输出回放，缺多项目校准；不调用 LLM/视觉模型
 - id: model.general_topology
   kind: capability
   level: blocked
@@ -173,5 +185,5 @@ entries:
   kind: capability
   level: blocked
   title: 多智能体视觉复核
-  evidence: V3.1 无视觉模型凭证
-  limitation: 无反查截图/渲染图的视觉模型接入；图纸复核走 drawing_check 确定性规则 + 人工目检
+  evidence: V3.1 无视觉模型凭证；V3.3 已建数值门前置（solid_metrics：数值不过不许进视觉层）+ 五角色评审（role_review）挂点，视觉层本身仍未接入
+  limitation: 无视觉模型 API key 与调用预算，不接 Anthropic/视觉 API；solid_metrics 的 visual_layer 只输出 blocked；图纸复核走 drawing_check 确定性规则 + 人工目检
