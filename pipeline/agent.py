@@ -512,12 +512,13 @@ def dfm_check(params):
         try:
             params = json.loads(params)
         except Exception:
-            return {"ok": False, "text": "params 需要 JSON 对象，如 {\"wall_mm\": 3, \"hole_d_mm\": 9, \"edge_dist_mm\": 12, \"hole_pitch_mm\": 76}"}
+            return {"ok": False, "status": "needs_input",
+                    "text": "params 需要 JSON 对象，如 {\"wall_mm\": 3, \"hole_d_mm\": 9, \"edge_dist_mm\": 12, \"hole_pitch_mm\": 76}"}
     if not isinstance(params, dict):
         return {"ok": False, "status": "needs_input", "text": "params 需要 dict"}
     rep = dfm_mod.check_params(params)
     return {"ok": "error" not in rep, "status": rep.get("status", "ok" if "error" not in rep else "needs_input"),
-            "report": rep, "text": dfm_mod.render_md(rep)}
+            "risk": rep.get("risk"), "report": rep, "text": dfm_mod.render_md(rep)}
 
 
 def gdt_lookup(query=""):

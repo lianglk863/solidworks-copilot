@@ -3,3 +3,4 @@ pywin32>=306; sys_platform == "win32"
 pypdf>=4.0
 ezdxf>=1.1  # 交图体检 DXF 文本层读回
 reportlab>=4.0  # 仅单测生成样例 PDF 用
+pyyaml>=6.0  # 能力矩阵 capabilities.yaml 读取（V3.1）

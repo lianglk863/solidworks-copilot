@@ -21,7 +21,7 @@
 
 | # | 机制 | 模块 | 一句话 |
 |---|---|---|---|
-| 1 | 能力矩阵（四级标签） | `capabilities.json` / `capabilities.py` | 24 项 = 17 工具（verified 13 / stable 3 / pilot 1）+ 7 项 blocked；未登记或 blocked → `CAPABILITY_GAP` |
+| 1 | 能力矩阵（四级标签） | `capabilities.yaml` / `capabilities.py`（`capabilities.json` 镜像） | 24 项 = 17 工具（verified 13 / stable 3 / pilot 1）+ 7 项 blocked；未登记或 blocked → `CAPABILITY_GAP` |
 | 2 | 统一状态词表 | `trust.py` | 所有结果归到 `ok / needs_input / deck_only / failed` 四态 |
 | 3 | 结构化 Trace | `trust.py` + `pipeline/runner.py` | 每步记 name/status/耗时/输入指纹，落 `trace.json` |
 | 4 | 交付新鲜度门禁 | `freshness.py` | 本轮没重写的旧文件 → `STALE_ARTIFACT` 拒绝交付；空目录 `NO_ARTIFACTS` |
@@ -32,7 +32,7 @@
 | 9 | 尺寸链 / 公差累积 | `pipeline/tolerance_chain.py` | 极值法 + 均方根法（±3σ 假设）+ MMC 位置度奖励公差 |
 | 10 | 审批审计链 + 失败报告 | `pipeline/runner.py`、`pipeline/agent.py` | 确认后先落 `approval.json` 绑定设计单指纹；失败落 `delivery_blocked.json` |
 
-实跑验收（2026-12-26，Python 3.13.14）：`pytest` **100 passed, 1 deselected**；可靠性场景 **43/43**（12 正常 + 31 故障注入）；能力矩阵自校验 `ok`；知识库 `pending 83 / reviewed 0 / mismatch 0`。详见第 12 节。
+实跑验收（2026-12-26，Python 3.13.14）：`pytest` **103 passed, 1 deselected**；可靠性场景 **43/43**（12 正常 + 31 故障注入）；能力矩阵自校验 `ok`；知识库 `pending 83 / reviewed 0 / mismatch 0`。详见第 12 节。
 
 ---
 
@@ -225,13 +225,14 @@ V3.1 约定：`dispatch()` 对任何工具结果统一附 `status`（`ok/needs_i
 | vanyu0710/Varen-AI-CAD（67★ AGPL，只学思路） | 审批才动几何、门禁不过拒绝交付并出结构化失败报告、知识库原件 SHA256 + 人工审核 | `approval.json`、`delivery_blocked.json`、`knowledge/provenance.py` |
 | almightyshui/Mechanical-AI-Skill（45★ MIT） | 统一状态词表、0–100 风险分、降级 `deck_only`、公差链 | `trust.py`、`risk.py`、`pipeline/tolerance_chain.py` |
 
-### 8.1 能力矩阵（`capabilities.json` + `capabilities.py`）
+### 8.1 能力矩阵（`capabilities.yaml` 源 + `capabilities.json` 镜像 + `capabilities.py`）
 
+- 源文件为 **`capabilities.yaml`**（人读/评审版，需 PyYAML，已写入 `requirements.txt`）；`capabilities.json` 是同内容机器镜像，由 `python capabilities.py export` 同步，单测断言两份内容一致。`capabilities.load()` 默认读 YAML，YAML 缺失时回落 JSON。
 - 当前登记 **24 项**：17 个工具（**verified 13 / stable 3 / pilot 1**）+ 7 项 blocked 能力。
 - 等级定义：`verified` 有离线确定性测试 + 真机/实跑日志证据；`stable` 有离线测试未真机全链路复核；`pilot` 逻辑与单测通过但缺真实项目样本校准；`blocked` 明确不支持，调用返回 `CAPABILITY_GAP` 并给替代路径。
 - 每条带 `evidence`（依据）与 `limitation`（限制）；`capabilities.validate(tool_names)` 双向核对「工具 ↔ 登记」；`gate(id)` 判定是否放行。
 - `Agent.dispatch()` 对未知工具返回 `{"ok": false, "status": "failed", "code": "CAPABILITY_GAP", …}`；每个结果附 `capability.level`。
-- 命令：`python capabilities.py`（全量矩阵）、`python capabilities.py 尺寸链`（过滤）。
+- 命令：`python capabilities.py`（全量矩阵）、`python capabilities.py 尺寸链`（过滤）、`python capabilities.py export`（重写 YAML + JSON 镜像）、`python capabilities.py check`（自校验 JSON 输出）。
 
 7 项 blocked（明确不做）：
 
@@ -255,7 +256,7 @@ V3.1 约定：`dispatch()` 对任何工具结果统一附 `status`（`ok/needs_i
 | `failed` | 有阻断性错误（校验失败/门禁不过/产物过期/干涉/工具异常） |
 
 - 映射函数：`from_overall()`（pass→ok、warn/manual/partial→needs_input、fail/ng→failed）、`from_bool()`、`from_legacy()`、`normalize()`、`is_sw_unavailable(exc)`。
-- 已接入：`dispatch` 全部结果、`dfm.check_params`、`delivery_gates.evaluate`、`drawing_check.check`、`run_pipeline`、`runner` 报告。
+- 已接入：`dispatch` 全部结果、`dfm.check_params`（含 `risk`）、`review.weekly_stats / hit_rate_compare / build_report / api_summary`（含 `risk`）、`delivery_gates.evaluate`、`drawing_check.check`、`run_pipeline`、`runner` 报告。
 - `Trace`：`run_id / producer / started_at / total_ms / total_steps / failed_steps / status / steps[]`，每步 `seq / name / status / elapsed_ms / inputs_sha256 / detail`；支持 `span()` 上下文管理器（不吞异常）；`write()` 落 JSON。
 - `run_pipeline` 降级：SolidWorks 连不上 → 返回 `status=deck_only, code=SW_UNAVAILABLE` + `manual_plan` 手动步骤文本，并注明「未建模、未出图、未伪造成功」；其他异常 `failed`。
 
@@ -287,6 +288,9 @@ V3.1 约定：`dispatch()` 对任何工具结果统一附 `status`（`ok/needs_i
 - 等级：`low` 0–19 / `medium` 20–49 / `high` 50–79 / `critical` 80–100。
 - 任一阻断因子命中 → `status=failed`；无阻断但总分 > 0 → `needs_input`；0 分 → `ok`。
 - 报告与 `delivery_status.json` 都带 `risk{score, level, status, blocking, factors}`。
+- 风险分与统一状态已接入两个非交付入口：
+  - `dfm.check_params()`：返回 `status` + `risk`（NG 每条 10 分，如 4 条 NG → 40 分 / `medium` / `needs_input`；全合格 0 分 `ok`；只填部分参数 `partial` → `needs_input` 但 0 分，不把「未评」当通过）；`render_md` 首屏带「交付状态｜风险分」行。
+  - `review.py`（T4 复盘）：`weekly_stats()` 失败记录按错因计警示（每类 +2 分，最多 10 类）、无数据 → `needs_input` 不编造；`hit_rate_compare()` 命中率倒退或未满命中 → `needs_input` + 警示分；`build_report()` / `api_summary()` 汇总为统一 `status` + `risk`，并落 `review_status.json`；两份 Markdown 末尾带状态与风险分行。
 
 ### 8.5 图纸追加 4 项确定性检查（`drawing_check.drawing_extra()`）
 
@@ -358,8 +362,10 @@ python pipeline\tolerance_chain.py chain.json         REM 算自己的链
 ### 8.9 V3.1 命令速查
 
 ```bat
-python capabilities.py                              REM 能力矩阵全量（24 项）
+python capabilities.py                              REM 能力矩阵全量（24 项，读 capabilities.yaml）
 python capabilities.py 尺寸链                        REM 过滤查询
+python capabilities.py export                       REM 重写 capabilities.yaml + capabilities.json 镜像
+python capabilities.py check                        REM 能力矩阵自校验（verify/missing/unknown）
 python pipeline\tolerance_chain.py                  REM 尺寸链样例
 python drawing_check.py 图.pdf --extra extra.json   REM 图纸加 4 项检查
 python knowledge\provenance.py verify               REM 83 条指纹与审核状态
@@ -408,14 +414,15 @@ solidworks-copilot/
 ├─ rule_engine.py         本地规则引擎（建议卡、报错速查）
 ├─ drawing_check.py       交图体检（PDF/DXF 文本层 + ezdxf 几何层 + V3.1 追加 4 项）
 ├─ selftest.py            一键诊断
-├─ review.py              T4 复盘周表与命中率
+├─ review.py              T4 复盘周表与命中率（V3.1 输出带 status + risk，落 review_status.json）
 ├─ drills/                T3 题库 bank.json + drill_engine.py 批改与薄弱项
 ├─ delivery_gates.py      G1–G8 交付门禁（V3.1 输出带 status）
 ├─ permissions.py         三级权限 + 禁止自授权
 ├─ verification.py        V-01..V-06 真机验收
-├─ dfm.py                 GD&T 速查 + 防 NG 参数体检（V3.1 输出带 status）
-├─ capabilities.json      能力矩阵登记（V3.1：24 项四级标签）
-├─ capabilities.py        能力矩阵加载 / 门禁 / 校验 / 文本输出（V3.1）
+├─ dfm.py                 GD&T 速查 + 防 NG 参数体检（V3.1 输出带 status + risk）
+├─ capabilities.yaml      能力矩阵登记源文件（V3.1：24 项四级标签，人读/评审版）
+├─ capabilities.json      能力矩阵机器镜像（与 capabilities.yaml 同内容，export 同步）
+├─ capabilities.py        能力矩阵加载（优先 YAML）/ 门禁 / 校验 / 导出 / 文本输出（V3.1）
 ├─ trust.py               统一状态词表 + 结构化 Trace + sha256 工具（V3.1）
 ├─ freshness.py           交付新鲜度门禁 + artifacts.json 清单与回读（V3.1）
 ├─ risk.py                0–100 交付风险分（V3.1）
@@ -481,13 +488,13 @@ python tests\test_reliability.py
 
 | 测试文件 | 覆盖 |
 |---|---|
-| `tests/test_v31_trust.py`（19 项） | 能力矩阵登记与门禁、状态词表映射、Trace、新鲜度 ok/stale/空目录/旧 mtime、清单回读篡改/缺失、风险分、BOM-气泡/重复标注/越界/尺寸链、`drawing_check` 集成 extra、溯源篡改/审核、尺寸链极值/RSS/MMC、runner 交付落盘与阻断、dispatch 状态与能力、`run_pipeline` 审批/deck_only/fail、`read_report` |
+| `tests/test_v31_trust.py`（22 项） | 能力矩阵登记与门禁、状态词表映射、Trace、新鲜度 ok/stale/空目录/旧 mtime、清单回读篡改/缺失、风险分、BOM-气泡/重复标注/越界/尺寸链、`drawing_check` 集成 extra、溯源篡改/审核、尺寸链极值/RSS/MMC、runner 交付落盘与阻断、dispatch 状态与能力、`run_pipeline` 审批/deck_only/fail、`read_report`；**补齐 3 项**：`capabilities.yaml` 为源且与 JSON 镜像一致（含 export 往返）、`dfm.check_params` 的 status + risk 分、`review` 的 status + risk（空日志 / 合成日志 / `review_status.json` / `api_summary`） |
 | `tests/test_reliability.py`（43 场景 = 12 正常 N01–N12 + 31 故障注入 F01–F31，4 个 pytest 用例） | 正常：能力矩阵、需求解析、DFM、干净 PDF 体检、追加检查、尺寸链、知识检索与预审、交付落盘；故障：未知工具 `CAPABILITY_GAP`、blocked 门禁、非对象参数、空问题、文件不存在/垃圾文件、气泡缺失/多余/无序号、重复标注、越界、尺寸链开口/闭合/非数值、公差链缺字段/负公差/公称≤0/空/非对象、旧文件/空目录/旧时间戳、清单篡改/缺件/缺失、知识篡改/未打标/审核异常、风险分阻断、`delivery_blocked.json`、未确认/deck_only/failed |
 | 既有 15 个测试文件 | 面板建议卡（含属性页进行中）、规则引擎与本地化、交图体检与 DXF 几何、交付门禁/权限/验收/GD&T/DFM、T3/T4、流水线（材质/配合/尺寸/LLM stub）、智能体（需求解析/确认门禁/MCP stdio）、套料 Nestbolt、早绑定基准面、COM Worker、钣金/焊件识别 |
 
 2026-12-26 实测结果：
 
-- `pytest`（排除基线既有失败）：**100 passed, 1 deselected in 22.93s**。
+- `pytest`（排除基线既有失败）：**103 passed, 1 deselected in 25.97s**。
 - `tests/test_reliability.py`：**`RELIABILITY: 43/43 pass, 0 fail`**。
 - 能力矩阵：`{'total': 24, 'verified': 13, 'stable': 3, 'pilot': 1, 'blocked': 7}`；`validate()` → `{"ok": true, "issues": [], "missing_tools": [], "unknown_tools": []}`；工具数 17。
 - 知识库：83 条全部打标；`reviewed 0 / pending 83 / revoked 0 / unstamped 0 / mismatch 0`。
@@ -502,7 +509,7 @@ python tests\test_reliability.py
 
 **V3.1 可信交付层边界**
 
-1. 能力等级按 `capabilities.json` 登记（`evidence` 写依据）；blocked 7 项只返回 `CAPABILITY_GAP` 与替代路径，未实现。
+1. 能力等级按 `capabilities.yaml` 登记（`capabilities.json` 为同内容镜像，`export` 同步）；blocked 7 项只返回 `CAPABILITY_GAP` 与替代路径，未实现。
 2. 新鲜度门禁靠「本轮是否重写 + 时间戳」判定：能识别「旧文件根本没动」和「时间戳早于本轮」，**识别不了「重写了但里面还是旧数据」**。
 3. 风险分是确定性加权（`risk.py WEIGHTS`），不是统计模型；权重可按项目经验调，但调了要重跑测试。
 4. 尺寸链 RSS 按 ±3σ、各环对称独立分布假设，未乘分布系数；量产前须用实测数据校准。

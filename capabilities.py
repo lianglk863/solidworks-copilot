@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""能力矩阵（capabilities.json）的确定性读写与门禁。
+"""能力矩阵（capabilities.yaml，capabilities.json 为同内容机器镜像）的确定性读写与门禁。
 
 借鉴 wzyn20051216/solidworks-automation-skill 的 capabilities.yaml 四级标签：
     verified / stable / pilot / blocked
@@ -7,21 +7,63 @@
 - 每个对外工具必须在本文件登记，未登记 = 能力缺口（CAPABILITY_GAP），不谎报成功；
 - blocked 能力一律拒绝，返回替代路径，不假装能做；
 - 四级标签只是登记，不代替实测证据（evidence 字段写清依据）。
+- 源文件为 capabilities.yaml（人读/评审）；capabilities.json 由 `python capabilities.py export` 同步为镜像，
+  两者内容一致（tests/test_v31_trust.py 有同步断言）。
 """
 import json
 import os
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-PATH = os.path.join(ROOT, "capabilities.json")
+PATH_YAML = os.path.join(ROOT, "capabilities.yaml")
+PATH = os.path.join(ROOT, "capabilities.json")   # 兼容旧引用：JSON 镜像路径
 LEVELS = ("verified", "stable", "pilot", "blocked")
 LEVEL_CN = {"verified": "已验证", "stable": "稳定", "pilot": "试点", "blocked": "不支持"}
 
 
+def _load_yaml(path):
+    try:
+        import yaml
+    except Exception as e:  # pragma: no cover - 依赖缺失时的明确报错
+        raise RuntimeError("读取 %s 需要 PyYAML（pip install pyyaml）：%s" % (path, e))
+    with open(path, "r", encoding="utf-8") as f:
+        reg = yaml.safe_load(f) or {}
+    if not isinstance(reg, dict):
+        raise ValueError("能力矩阵 YAML 顶层必须是映射：%s" % path)
+    return reg
+
+
+def _load_json(path):
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
 def load(path=None):
-    with open(path or PATH, "r", encoding="utf-8") as f:
-        reg = json.load(f)
+    """加载能力矩阵。path 指定时按扩展名读 yaml/json；否则优先 capabilities.yaml，缺失回落 capabilities.json。"""
+    if path:
+        reg = _load_yaml(path) if str(path).lower().endswith((".yaml", ".yml")) else _load_json(path)
+    elif os.path.isfile(PATH_YAML):
+        reg = _load_yaml(PATH_YAML)
+    else:
+        reg = _load_json(PATH)
     reg.setdefault("entries", [])
     return reg
+
+
+def export(yaml_path=None, json_path=None):
+    """把当前能力矩阵同时写成 capabilities.yaml（源）与 capabilities.json（镜像），返回两路径与条数。"""
+    reg = load()
+    yp = yaml_path or PATH_YAML
+    jp = json_path or PATH
+    try:
+        import yaml
+    except Exception as e:  # pragma: no cover
+        raise RuntimeError("写 %s 需要 PyYAML（pip install pyyaml）：%s" % (yp, e))
+    with open(yp, "w", encoding="utf-8", newline="\n") as f:
+        f.write(yaml.safe_dump(reg, allow_unicode=True, sort_keys=False, default_flow_style=False, width=1000))
+    with open(jp, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(reg, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    return {"yaml": yp, "json": jp, "entries": len(reg.get("entries") or [])}
 
 
 def entries(reg=None):
@@ -111,6 +153,7 @@ def render_text(m=None, query=""):
                  m["counts"]["total"], m["counts"]["verified"], m["counts"]["stable"],
                  m["counts"]["pilot"], m["counts"]["blocked"]),
              "说明：Tool success != Task success；blocked 能力调用会返回 CAPABILITY_GAP，不谎报成功。",
+             "源文件：capabilities.yaml（capabilities.json 为同内容镜像）。",
              "", "## 工具"]
     for e in m["entries"]:
         if e["kind"] != "tool":
@@ -134,4 +177,11 @@ def render_text(m=None, query=""):
 
 if __name__ == "__main__":
     import sys
-    print(render_text(query=" ".join(sys.argv[1:])))
+    args = sys.argv[1:]
+    if args and args[0] == "export":
+        print("exported:", export())
+    elif args and args[0] == "check":
+        import json as _json
+        print(_json.dumps(validate(), ensure_ascii=False))
+    else:
+        print(render_text(query=" ".join(args)))

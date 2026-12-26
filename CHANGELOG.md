@@ -36,7 +36,7 @@
 
 | # | 机制 | 模块 | 要点 |
 |---|---|---|---|
-| 1 | 能力矩阵（四级标签） | `capabilities.json` / `capabilities.py` | 24 项 = 17 工具（verified 13 / stable 3 / pilot 1）+ 7 项 blocked；未登记或 blocked → `CAPABILITY_GAP` |
+| 1 | 能力矩阵（四级标签） | `capabilities.yaml` / `capabilities.py`（`capabilities.json` 镜像） | 24 项 = 17 工具（verified 13 / stable 3 / pilot 1）+ 7 项 blocked；未登记或 blocked → `CAPABILITY_GAP` |
 | 2 | 统一状态词表 | `trust.py` | `ok / needs_input / deck_only / failed`，全部工具与体检结果统一带 `status` |
 | 3 | 结构化 Trace | `trust.py` + `pipeline/runner.py` | 每步 name/status/耗时/输入指纹，落 `trace.json` |
 | 4 | 交付新鲜度门禁 | `freshness.py` | 本轮未重写的旧文件 → `STALE_ARTIFACT` 拒绝交付；空目录 `NO_ARTIFACTS`；缺目录 `NO_OUTPUT_DIR` |
@@ -51,14 +51,15 @@
 
 | 文件 | 作用 |
 |---|---|
-| `capabilities.json` | 能力矩阵登记：v1.0，24 项（17 工具 + 7 blocked），每条带 `kind / level / title / evidence / limitation`；顶部 `policy` 写明「Tool success != Task success」 |
-| `capabilities.py` | 矩阵加载、`gate(id)` 门禁、`validate(tool_names)` 工具↔登记双向校验、`matrix()`、`render_text()`；CLI 可过滤查询 |
+| `capabilities.yaml` | 能力矩阵**源文件**（人读/评审版，PyYAML）：v1.0，24 项（17 工具 + 7 blocked），每条带 `kind / level / title / evidence / limitation`；顶部 `policy` 写明「Tool success != Task success」 |
+| `capabilities.json` | 能力矩阵**机器镜像**（与 YAML 同内容，由 `python capabilities.py export` 同步，单测断言一致） |
+| `capabilities.py` | 矩阵加载（优先 YAML、缺失回落 JSON）、`gate(id)` 门禁、`validate(tool_names)` 工具↔登记双向校验、`matrix()`、`render_text()`、`export()`；CLI：全量/过滤查询、`export`、`check` |
 | `trust.py` | `STATUSES` 四态、`from_bool / from_overall / from_legacy / normalize`、`sha256_text / sha256_obj / sha256_file`、`is_sw_unavailable(exc)`、`Trace`（`add / span / to_dict / write / summary`） |
 | `freshness.py` | `snapshot()`、`manifest()`、`write_manifest()`、`check()`、`verify_manifest()`；CLI `verify <out_dir>` |
 | `risk.py` | `WEIGHTS`、`BLOCKING`、`LEVEL_BOUNDS`、`level_of()`、`score()`、`render_text()` |
 | `pipeline/tolerance_chain.py` | 尺寸链 `check(chain)`（极值法 + RSS + 各环贡献比）、`position_bonus()`（MMC）；CLI 读 JSON 或内置样例 |
 | `knowledge/provenance.py` | `content_hash()`、`stamp()`、`verify()`、`approve()`、`revoke()`、`_backup()`；CLI `verify / stamp / approve / revoke` |
-| `tests/test_v31_trust.py` | 19 项单测：覆盖 V3.1 全部新增模块与集成点 |
+| `tests/test_v31_trust.py` | 22 项单测：覆盖 V3.1 全部新增模块与集成点（含 3 项缺口收尾：YAML 源与 JSON 镜像一致、dfm 的 status+risk、review 的 status+risk） |
 | `tests/test_reliability.py` | 43 个可靠性场景（12 正常 N01–N12 + 31 故障注入 F01–F31），4 个 pytest 汇总用例 |
 | `knowledge/backups/kb_20261226_105847.json` | 首次给 kb.json 打指纹前的自动备份（原件 55 KB） |
 
@@ -68,9 +69,11 @@
 |---|---|
 | `drawing_check.py`（+210 行） | 抽取尺寸时保留文本坐标 `xp/yp`；新增 `drawing_extra()` 与 4 项检查；`check(pdf, truth, tol, extra)` 增 `extra` 参数、返回 `status` 与 `extra_checks`；`render_md` 追加「图纸追加检查（V3.1）」表；CLI 增 `--extra` |
 | `pipeline/runner.py`（+162 行） | 开头 `before = freshness.snapshot(out_dir)` 与 `run_start`；建 `trust.Trace`；审批核验；新增「5.1 交图体检」步骤（每张 PDF 跑 `drawing_check.check` 并落 `drawing_checks/<label>.json`）；`compute_delivery()`；`write_delivery_files()`；报告头新增交付状态/风险分/新鲜度 |
-| `pipeline/agent.py`（+159 行） | 新增工具 `capability_matrix` / `tolerance_chain_check` / `kb_provenance`（12→14→17 个）；`dispatch` 统一附 `status` 与 `capability`、未知工具 `CAPABILITY_GAP`、异常分 `deck_only`/`failed`；`run_pipeline` 确认后写 `approval.json`、SW 不可用降级 `deck_only`；`parse_requirement / check_drawing / dfm_check / preflight_check / kb_search / read_report` 补 `status`；`result_summary` 增交付状态与风险分 |
+| `pipeline/agent.py`（+159 行） | 新增工具 `capability_matrix` / `tolerance_chain_check` / `kb_provenance`（12→14→17 个）；`dispatch` 统一附 `status` 与 `capability`、未知工具 `CAPABILITY_GAP`、异常分 `deck_only`/`failed`；`run_pipeline` 确认后写 `approval.json`、SW 不可用降级 `deck_only`；`parse_requirement / check_drawing / dfm_check / preflight_check / kb_search / read_report` 补 `status`；`result_summary` 增交付状态与风险分；`dfm_check` 透传 `risk`、JSON 解析失败补 `status` |
 | `pipeline/agent_mcp.py` | `SERVER_VERSION` 2.1.0 → 3.1.0；`INSTRUCTIONS` 补 3 个新工具与状态词表说明 |
-| `dfm.py` | `check_params()` 返回增 `status`（overall=pass → ok，否则 needs_input） |
+| `dfm.py` | `check_params()` 返回增 `status` + `risk`（NG 每条 10 分；全合格 `ok`/0 分；部分未评 `needs_input` 且不把「未评」当通过）；`render_md` 首屏加「交付状态｜风险分」行 |
+| `review.py` | `weekly_stats()` / `hit_rate_compare()` / `build_report()` / `api_summary()` 增统一 `status` + `risk`：失败记录按错因计警示（每类 +2 分，最多 10 类）；无数据 `needs_input` 不编造；命中率倒退或未满命中记警示；`build_report` 落 `review_status.json`；两份 Markdown 末尾带状态/风险分行 |
+| `requirements.txt` | 新增 `pyyaml>=6.0`（读 `capabilities.yaml`） |
 | `delivery_gates.py` | `evaluate()` 返回增 `status`（pass → ok，fail → failed，其余 needs_input） |
 | `knowledge/kb.json` | 83 条全部追加 `content_sha256 / review_status="pending_human_review" / reviewed_by=null / reviewed_at=null`，顶层加 `provenance` 元块；条目内容未改 |
 | `knowledge/kb_search.py` | `format_entry` 显示审核状态与内容指纹前 16 位；`--verify` 调 `provenance.verify` |
@@ -79,12 +82,13 @@
 
 ### 新增
 
-#### 1) 能力矩阵（四级标签）`capabilities.json` + `capabilities.py`
+#### 1) 能力矩阵（四级标签）`capabilities.yaml` 源 + `capabilities.json` 镜像 + `capabilities.py`
 - 24 项能力：17 个工具 = **verified 13**（agent_help / sw_status / manual_guide / manual_plan / parse_requirement / run_pipeline / check_drawing / dfm_check / gdt_lookup / kb_search / preflight_check / read_report / list_outputs）+ **stable 3**（install_material_lib / capability_matrix / kb_provenance）+ **pilot 1**（tolerance_chain_check）+ **blocked 7**（model.general_topology、model.sheetmetal_auto、model.weldment_auto、drawing.gdt_auto_annotate、assembly.exploded_view、assembly.motion_simulation、review.visual_llm）。
 - 等级定义写入文件：verified = 有离线确定性测试 + 真机/实跑日志证据；stable = 有离线测试未真机全链路复核；pilot = 逻辑与单测通过但缺真实项目样本校准；blocked = 明确不支持，返回 `CAPABILITY_GAP` 并给替代路径。
 - `validate(tool_names)` 双向核对「工具 ↔ 登记」：登记了但不存在的工具、存在但未登记的工具都列出；`gate(id)` 对 blocked/未登记返回 `{"allowed": false, "code": "CAPABILITY_GAP", "reason", "alternative"}`。
 - 智能体新工具 `capability_matrix(query)`；`dispatch` 对未知工具返回 `code=CAPABILITY_GAP`（不谎报成功），每个结果附 `capability: {id, level}`。
-- 修正 `capabilities.json` 中 `manual_guide` 的证据文案：实际操作步骤库为 `GUIDE_LIBRARY` 14 主题（含钣金/焊件）+ 报错速查 10 条 + GB 孔规格 + GD&T，原文误写 17 主题。
+- 修正能力矩阵中 `manual_guide` 的证据文案：实际操作步骤库为 `GUIDE_LIBRARY` 14 主题（含钣金/焊件）+ 报错速查 10 条 + GB 孔规格 + GD&T，原文误写 17 主题。
+- 源文件落地为 `capabilities.yaml`（与 `capabilities.json` 内容一致）：`load()` 优先读 YAML、缺失回落 JSON；`export()` 同步写两份；CLI 增 `export` / `check`；新增依赖 `pyyaml>=6.0`。
 
 #### 2) 统一状态词表 + 结构化 Trace `trust.py`
 - `STATUSES = ("ok", "needs_input", "deck_only", "failed")`；`from_overall`（pass/ok/all_passed→ok，fail/failed/ng→failed，warn/manual/partial/needs_input→needs_input）、`from_bool`、`from_legacy`（need_confirm→needs_input；ok→ok 否则 failed）、`normalize`。
@@ -128,6 +132,11 @@
 - `run_pipeline(confirmed=True)` 先落 `approval.json`（`mode=chat_confirmed`、`confirmed=True`、`confirmed_by=user_chat`、`confirmed_at`、`spec_sha256`、`spec_path`），写入失败直接 `failed` 不建模。
 - `runner` 读已有审批记录核验 `spec_sha256 == sha256(设计单)`，不一致或记录损坏 → 记入 `report.errors` 拒绝交付；无审批记录的 CLI 直跑记 `mode=cli_direct, confirmed_by=human_cli`。
 
+#### 9) 缺口收尾补丁（同日）：`capabilities.yaml`、`dfm.py` 与 `review.py` 接入状态词表与风险分
+- 能力矩阵补齐用户点名的 YAML 文件：`capabilities.yaml` 为源，`capabilities.json` 为镜像，`export` 同步，单测断言两份相等。
+- `dfm.check_params()` 接入 `risk.score(dfm=...)`：每条 NG +10 分（如 4 条 NG → 40 分 / `medium` / `needs_input`）；全合格 0 分 `ok`；只填部分参数（`partial`，NG=0，skip>0）→ 0 分但 `status=needs_input`（未评≠通过）；入参非对象 → `needs_input`；`render_md` 与智能体 `dfm_check` 透传 `risk`。
+- `review.py` 接入 `risk.score`：周表失败记录按错因计警示（每类 +2 分，最多 10 类；如 2 类失败 → 4 分 / `low` / `needs_input`）；空日志 `needs_input` 且 0 分；命中率对比在「改后低于改前」或「改后仍有未命中」时记警示，当前 18/18 全命中 → `ok` / 0 分；`build_report()` 合并两份结果为总 `status` + `risk` 并落 `review_status.json`；`api_summary()` 返回 `status` 与 `risk`；两份 Markdown 末尾加状态/风险分行。
+
 ### 变更
 
 - `pipeline/agent.py` 工具数 14 → 17；`agent_mcp.py` `SERVER_VERSION` 2.1.0 → 3.1.0。
@@ -135,11 +144,12 @@
 - `runner` 报告头新增「交付状态」「风险分」「交付新鲜度」行；`read_report` 读到 `delivery_status.json` 时追加交付状态与风险分。
 - `kb_search` 输出新增审核状态与内容指纹行；`kb.json` 只追加字段，不改条目内容。
 - `README.md`、`CHANGELOG.md` 由累积式补丁重写为完整文档；旧版原件已备份。
-- 无新增第三方依赖。
+- 新增第三方依赖 `pyyaml>=6.0`（仅用于读能力矩阵 `capabilities.yaml`；YAML 缺失时自动回落 `capabilities.json`，无 PyYAML 也可跑）。
 
 ### 测试与验收（2026-12-26，Python 3.13.14 全依赖环境）
 
-- `python -m pytest -q --deselect tests/test_three_localized.py::test_sw_connection_self_heal` → **100 passed, 1 deselected in 22.93s**（既有 77 + `test_v31_trust.py` 19 + `test_reliability.py` 4 个汇总用例）。
+- `python -m pytest -q --deselect tests/test_three_localized.py::test_sw_connection_self_heal` → **103 passed, 1 deselected in 25.97s**（既有 77 + `test_v31_trust.py` 22 + `test_reliability.py` 4 个汇总用例）。
+- 缺口收尾实测：`dfm.check_params` 合规 → `/100 0 分 ok`，4 条 NG → `40/100 medium needs_input`，只填 wall_mm → `needs_input` 0 分；`review.weekly_stats` 空日志 → `needs_input` 0 分，2 类失败合成日志 → `4/100 low needs_input`；`hit_rate_compare` 18/18 → `ok` 0 分；`build_report` 产出 `review_status.json`。
 - `python tests/test_reliability.py` → **`RELIABILITY: 43/43 pass, 0 fail`**（12 正常 + 31 故障注入）。
 - 能力矩阵：`{'total': 24, 'verified': 13, 'stable': 3, 'pilot': 1, 'blocked': 7}`；`validate()` → `{"ok": True, "issues": [], "missing_tools": [], "unknown_tools": []}`；`python capabilities.py` 可读全量清单。
 - 知识库溯源：`python knowledge/provenance.py verify` → 83 条全部打标；`reviewed 0 / pending 83 / revoked 0 / unstamped 0 / mismatch 0`（默认不冒充已审核）。
@@ -155,6 +165,7 @@
 - 图纸追加 4 项检查只在调用方提供 BOM/气泡/尺寸链数据时生效，否则标 `manual`；依赖 PDF 文本层坐标，扫描件无效。
 - 知识库 83 条默认全部 `pending_human_review`，须人工 `approve` 才算已审核依据。
 - V3.1 全部为离线单测 + 故障注入验收，未连接真机 SolidWorks 实跑；`deck_only` 降级路径由单测覆盖。
+- `dfm` 与 `review` 的风险分是同一套 `risk.WEIGHTS` 的确定性映射：DFM 的 NG 不阻断交付（只 +10 分/条 → `needs_input`）；复盘失败按错因每类 +2 分，不代表质量统计显著性。
 
 ---
 

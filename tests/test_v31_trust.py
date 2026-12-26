@@ -482,3 +482,86 @@ def test_read_report_exposes_status_and_risk():
         assert "交付状态" in r["text"]
     finally:
         shutil.rmtree(td, ignore_errors=True)
+
+
+def test_capabilities_yaml_is_source_and_json_mirror():
+    yml = os.path.join(ROOT, "capabilities.yaml")
+    js = os.path.join(ROOT, "capabilities.json")
+    assert os.path.isfile(yml) and os.path.isfile(js)
+    import yaml
+    with io.open(yml, encoding="utf-8") as f:
+        y = yaml.safe_load(f)
+    with io.open(js, encoding="utf-8") as f:
+        j = json.load(f)
+    assert y == j, "capabilities.yaml 与 capabilities.json 不一致（改完跑 python capabilities.py export）"
+    assert capabilities.load() == capabilities.load(yml) == capabilities.load(js)
+    assert capabilities.matrix()["counts"] == {"total": 24, "verified": 13, "stable": 3, "pilot": 1, "blocked": 7}
+    assert capabilities.validate()["ok"] is True
+    td = _tmp()
+    try:
+        out = capabilities.export(yaml_path=os.path.join(td, "c.yaml"), json_path=os.path.join(td, "c.json"))
+        assert out["entries"] == 24
+        with io.open(out["yaml"], encoding="utf-8") as f:
+            assert yaml.safe_load(f) == y
+        with io.open(out["json"], encoding="utf-8") as f:
+            assert json.load(f) == j
+    finally:
+        shutil.rmtree(td, ignore_errors=True)
+
+
+def test_dfm_check_has_status_and_risk():
+    import dfm
+    good = dfm.check_params({"wall_mm": 2, "edge_dist_mm": 10, "hole_pitch_mm": 20,
+                             "fillet_r_mm": 1, "hole_d_mm": 6})
+    assert good["overall"] == "pass" and good["status"] == "ok" and good["risk"]["score"] == 0
+    bad = dfm.check_params({"wall_mm": 1.0, "edge_dist_mm": 5, "hole_pitch_mm": 8,
+                            "fillet_r_mm": 0.2, "hole_d_mm": 6})
+    ng = bad["count"]["ng"]
+    assert ng >= 4 and bad["overall"] == "ng" and bad["status"] == "needs_input"
+    assert bad["risk"]["score"] == min(100, 10 * ng) and bad["risk"]["level"] == "medium"
+    assert bad["risk"]["blocking"] is False and bad["risk"]["status"] == "needs_input"
+    assert any(f["code"] == "dfm_ng" for f in bad["risk"]["factors"])
+    partial = dfm.check_params({"wall_mm": 2})
+    assert partial["overall"] == "partial" and partial["status"] == "needs_input"
+    assert partial["risk"]["score"] == 0 and partial["risk"]["status"] == "needs_input"   # 未评 ≠ 通过
+    md = dfm.render_md(bad)
+    assert "风险分：%d/100" % bad["risk"]["score"] in md and "交付状态：needs_input" in md
+    err = dfm.check_params("not-a-dict")
+    assert err["status"] == "needs_input" and err["risk"]["status"] == "needs_input"
+    r = agent.dispatch("dfm_check", {"params": {"wall_mm": 1.0, "edge_dist_mm": 5, "hole_pitch_mm": 8,
+                                                 "fillet_r_mm": 0.2, "hole_d_mm": 6}})
+    assert r["status"] == "needs_input" and r["risk"]["score"] == bad["risk"]["score"]
+
+
+def test_review_report_has_status_and_risk():
+    import review
+    empty = review.weekly_stats(log_path=os.path.join(ROOT, "logs", "__no_such_apply__.log"))
+    assert empty["has_data"] is False and empty["status"] == "needs_input"
+    assert empty["risk"]["status"] == "needs_input" and empty["risk"]["score"] == 0
+    assert "交付状态：needs_input" in review.render_weekly_md(empty)
+    td = _tmp()
+    try:
+        path = os.path.join(td, "apply.log")
+        with io.open(path, "w", encoding="utf-8") as f:
+            for r in (
+                {"time": "2026-12-23T10:00:00", "action": {"type": "sketch_relation"}, "result": {"ok": True, "msg": "ok"}},
+                {"time": "2026-12-23T10:01:00", "action": {"type": "rename_feature"}, "result": {"ok": False, "msg": "缺少 name / new_name"}},
+                {"time": "2026-12-23T10:02:00", "action": {"type": "sketch_relation"}, "result": {"ok": False, "msg": "必须由人确认（confirm=true）才执行"}},
+            ):
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        st = review.weekly_stats(log_path=path)
+        assert st["total"] == 3 and st["fail"] == 2 and st["status"] == "needs_input"
+        assert st["risk"]["score"] == 4 and [f["code"] for f in st["risk"]["factors"]] == ["warning", "warning"]
+        assert "风险分：4/100" in review.render_weekly_md(st)
+        cmp = review.hit_rate_compare()
+        assert cmp["status"] == "ok" and cmp["risk"]["score"] == 0 and cmp["after"]["hit"] == 18
+        assert "风险分：0/100" in review.render_compare_md(cmp)
+        rep = review.build_report(out_dir=os.path.join(td, "out"), log_path=path)
+        assert rep["status"] == "needs_input" and rep["risk"]["score"] == 4
+        with io.open(os.path.join(rep["out_dir"], "review_status.json"), encoding="utf-8") as f:
+            js = json.load(f)
+        assert js["status"] == "needs_input" and js["weekly_status"] == "needs_input" and js["compare_status"] == "ok"
+        api = review.api_summary(log_path=path)
+        assert api["status"] == "needs_input" and api["risk"]["score"] == 4 and api["weekly"]["status"] == "needs_input"
+    finally:
+        shutil.rmtree(td, ignore_errors=True)

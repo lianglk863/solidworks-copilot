@@ -8,6 +8,9 @@ import os
 import re
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+if ROOT not in __import__("sys").path:
+    __import__("sys").path.insert(0, ROOT)
+import risk as risk_mod  # noqa: E402  V3.1 统一风险分（与 runner/图纸体检同一套权重）
 
 
 def _doc():
@@ -63,7 +66,9 @@ def _process_items(params, data):
 def check_params(params):
     """输入参数字典，逐条按 dfm_rules 判定；返回 items + 汇总。缺项标 skip，不臆断。"""
     if not isinstance(params, dict):
-        return {"error": "params 必须是对象", "status": "needs_input"}
+        rk = risk_mod.score()
+        rk["status"] = "needs_input"   # 入参错误 = 缺信息，不代表体检通过
+        return {"error": "params 必须是对象", "status": "needs_input", "risk": rk}
     full = _doc()
     data = (full.get("dfm_rules") or {})
     items = []
@@ -98,9 +103,11 @@ def check_params(params):
     items += _process_items(params, full)
     cnt = {k: sum(1 for i in items if i["status"] == k) for k in ("pass", "ng", "skip")}
     overall = "ng" if cnt["ng"] else ("partial" if cnt["skip"] else "pass")
-    # V3.1 统一状态词表：pass→ok；NG 或缺参数需补信息→needs_input
-    status = "ok" if overall == "pass" else "needs_input"
-    return {"overall": overall, "status": status, "count": cnt, "items": items,
+    # V3.1 统一状态词表 + 0–100 风险分：pass→ok；NG / 缺参数需补信息→needs_input（NG 每 10 分，不阻断交付）
+    rk = risk_mod.score(dfm={"count": cnt})
+    status = "ok" if overall == "pass" else ("failed" if rk["blocking"] else "needs_input")
+    rk["status"] = status
+    return {"overall": overall, "status": status, "risk": rk, "count": cnt, "items": items,
             "note": data.get("note", ""), "disclaimer": "提示值仅作入门参考，须按实际工艺与标准原文复核"}
 
 
@@ -123,8 +130,15 @@ def render_md(rep):
     lines = ["# 防 NG 设计参数体检", "",
              "结论：**%s**　|　合格 %d · NG %d · 未评 %d" % (
                  {"pass": "全部合格", "ng": "存在 NG 风险", "partial": "部分参数未评"}[rep["overall"]],
-                 c["pass"], c["ng"], c["skip"]), "",
-             "| 编号 | 检查项 | 状态 | 说明 | 规则 |", "|---|---|---|---|---|"]
+                 c["pass"], c["ng"], c["skip"])]
+    rk = rep.get("risk")
+    if rk:
+        lines.append("交付状态：%s　|　风险分：%d/100（%s）%s" % (
+            rep.get("status", rk.get("status")), rk.get("score", 0),
+            risk_mod.LEVEL_CN.get(rk.get("level"), rk.get("level") or "-"),
+            "　｜阻断交付" if rk.get("blocking") else ""))
+    lines += ["",
+              "| 编号 | 检查项 | 状态 | 说明 | 规则 |", "|---|---|---|---|---|"]
     label = {"pass": "合格", "ng": "NG", "skip": "未评"}
     for i in rep["items"]:
         lines.append("| %s | %s | %s | %s | %s |" % (

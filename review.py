@@ -10,8 +10,12 @@ import datetime
 import json
 import os
 import re
+import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+import risk as risk_mod  # noqa: E402  V3.1 统一状态词表 + 0–100 风险分（与 dfm/runner 同一套权重）
 PROJECT = os.path.dirname(ROOT)          # .../2026-12-23/project
 DELIVER_ROOT = os.path.dirname(PROJECT)  # .../2026-12-23
 APPLY_LOG = os.path.join(ROOT, "logs", "apply.log")
@@ -76,9 +80,12 @@ def weekly_stats(log_path=None, week=None):
                     continue
     weeks = sorted(set(w for r in recs if (w := _iso_week(r.get("time")))))
     if not weeks:
+        rk = risk_mod.score()
+        rk["status"] = "needs_input"   # 无真实数据 = 缺信息，不等于「复盘通过」
         return {"week": week or "无数据", "total": 0, "ok": 0, "fail": 0,
                 "ok_rate": 0.0, "by_cause": {}, "by_action": {}, "by_day": {},
                 "weeks_available": [], "has_data": False,
+                "status": "needs_input", "risk": rk,
                 "note": "logs/apply.log 暂无真实记录；周表留空，不编造数据。"}
     target = week if week else weeks[-1]
     sel = recs if target == "ALL" else [r for r in recs if _iso_week(r.get("time")) == target]
@@ -102,12 +109,16 @@ def weekly_stats(log_path=None, week=None):
     total = len(sel)
     top = sorted([(k, v["count"]) for k, v in by_cause.items() if k != "成功"],
                  key=lambda x: -x[1])
+    # V3.1 统一状态词表 + 风险分：失败记录按错因计警示（每类 +2 分，最多 10 类）；无失败=ok
+    warns = ["采纳失败/拒绝 %d 次（%s）" % (n, k) for k, n in top[:10]]
+    rk = risk_mod.score(warnings=warns)
     return {
         "week": target, "weeks_available": weeks, "has_data": True,
         "total": total, "ok": ok_n, "fail": fail_n,
         "ok_rate": round(ok_n / total, 4) if total else 0.0,
         "by_cause": by_cause, "by_action": by_action, "by_day": by_day,
         "top_causes": [{"cause": k, "count": n} for k, n in top],
+        "status": rk["status"], "risk": rk,
         "note": "来源：logs/apply.log（真实采纳/拒绝审计，只读统计）。",
     }
 
@@ -153,12 +164,20 @@ def hit_rate_compare(before_path=None, after_path=None):
     after_doc = _load_json(after_path or RULES_PATH, {})
     b = _eval_rules(before_doc)
     a = _eval_rules(after_doc)
+    # V3.1 统一状态词表 + 风险分：改后命中率倒退或仍有未命中 → 警示 → needs_input；全命中=ok
+    warns = []
+    if a["rate"] < b["rate"]:
+        warns.append("改后规则命中率低于改前 %.1f 个百分点" % ((b["rate"] - a["rate"]) * 100))
+    if a["hit"] < a["total"]:
+        warns.append("改后规则仍有 %d/%d 项未命中" % (a["total"] - a["hit"], a["total"]))
+    rk = risk_mod.score(warnings=warns)
     return {
         "before_source": os.path.relpath(before_path or BEFORE_RULES, PROJECT).replace("\\", "/"),
         "after_source": os.path.relpath(after_path or RULES_PATH, PROJECT).replace("\\", "/"),
         "before": b, "after": a,
         "delta_rate": round(a["rate"] - b["rate"], 4),
         "delta_hit": a["hit"] - b["hit"],
+        "status": rk["status"], "risk": rk,
         "note": "同一组确定性测试输入（5 约束状态 + 10 报错症状 + 3 GB 孔规格 = 18 项）；改前为 T0 前存档规则，改后为当前生效规则。",
     }
 
@@ -168,7 +187,8 @@ def render_weekly_md(st):
     lines.append("> %s" % st.get("note", ""))
     lines.append("")
     if not st.get("has_data"):
-        lines += ["本周暂无真实采纳/拒绝记录，统计留空。", ""]
+        lines += ["本周暂无真实采纳/拒绝记录，统计留空。", "",
+                  "交付状态：%s（无真实数据，不编造复盘结论）" % st.get("status", "needs_input"), ""]
         return "\n".join(lines)
     lines += [
         "- 记录总数：%d（成功 %d / 失败 %d，成功率 %.1f%%）" % (
@@ -189,6 +209,11 @@ def render_weekly_md(st):
                 c["cause"], c["count"]))
     else:
         lines.append("- 暂无失败错因，保持现有白名单与门禁。")
+    rk = st.get("risk")
+    if rk:
+        lines += ["", "---", "交付状态：%s　|　风险分：%d/100（%s）" % (
+            st.get("status", rk.get("status", "-")), rk.get("score", 0),
+            risk_mod.LEVEL_CN.get(rk.get("level"), rk.get("level") or "-"))]
     lines.append("")
     return "\n".join(lines)
 
@@ -204,16 +229,41 @@ def render_compare_md(cmp):
     for k, g in cmp["after"]["groups"].items():
         bg = cmp["before"]["groups"].get(k, {"hit": 0, "total": g["total"]})
         lines.append("| %s | %d/%d | %d/%d |" % (k, bg["hit"], bg["total"], g["hit"], g["total"]))
+    rk = cmp.get("risk")
+    if rk:
+        lines += ["", "---", "交付状态：%s　|　风险分：%d/100（%s）" % (
+            cmp.get("status", rk.get("status", "-")), rk.get("score", 0),
+            risk_mod.LEVEL_CN.get(rk.get("level"), rk.get("level") or "-"))]
     lines.append("")
     return "\n".join(lines)
 
 
+def _combine(st, cmp):
+    """把周表与命中率对比的 status/risk 合并成复盘总状态（任一 failed→failed；任一 needs_input→needs_input）。"""
+    factors = []
+    for name, x in (("weekly", st), ("compare", cmp)):
+        for f in ((x.get("risk") or {}).get("factors") or []):
+            factors.append(dict(f, source=name))
+    score_total = min(100, sum(f["points"] for f in factors))
+    blocking = any(f["code"] in risk_mod.BLOCKING for f in factors)
+    statuses = [st.get("status"), cmp.get("status")]
+    if blocking or "failed" in statuses:
+        status = "failed"
+    elif "needs_input" in statuses:
+        status = "needs_input"
+    else:
+        status = "ok"
+    return {"score": score_total, "level": risk_mod.level_of(score_total), "status": status,
+            "blocking": blocking, "factors": factors, "max": 100}
+
+
 def build_report(out_dir=None, log_path=None, week=None):
-    """产出周表与命中率对比（json + md），返回汇总对象。"""
+    """产出周表与命中率对比（json + md）+ review_status.json，返回汇总对象（含 status/risk）。"""
     out = out_dir or os.path.join(DELIVER_ROOT, "review")
     os.makedirs(out, exist_ok=True)
     st = weekly_stats(log_path=log_path, week=week)
     cmp = hit_rate_compare()
+    rk = _combine(st, cmp)
     with open(os.path.join(out, "weekly_report.json"), "w", encoding="utf-8") as f:
         json.dump(st, f, ensure_ascii=False, indent=2)
     with open(os.path.join(out, "weekly_report.md"), "w", encoding="utf-8") as f:
@@ -222,13 +272,20 @@ def build_report(out_dir=None, log_path=None, week=None):
         json.dump(cmp, f, ensure_ascii=False, indent=2)
     with open(os.path.join(out, "hit_rate_compare.md"), "w", encoding="utf-8") as f:
         f.write(render_compare_md(cmp))
-    return {"weekly": st, "compare": cmp, "out_dir": out}
+    with open(os.path.join(out, "review_status.json"), "w", encoding="utf-8") as f:
+        json.dump({"status": rk["status"], "risk": rk,
+                   "weekly_status": st.get("status"), "compare_status": cmp.get("status"),
+                   "note": "V3.1 统一状态词表（ok/needs_input/failed）+ 0–100 风险分；只读 apply.log 与存档规则，不改任何数据。"},
+                  f, ensure_ascii=False, indent=2)
+    return {"weekly": st, "compare": cmp, "out_dir": out, "status": rk["status"], "risk": rk}
 
 
 def api_summary(log_path=None):
-    """供 /api/review 返回：周表 + 改前改后命中率对比（只读）。"""
-    return {"weekly": weekly_stats(log_path=log_path),
-            "compare": hit_rate_compare()}
+    """供 /api/review 返回：周表 + 改前改后命中率对比 + 统一 status/risk（只读）。"""
+    st = weekly_stats(log_path=log_path)
+    cmp = hit_rate_compare()
+    rk = _combine(st, cmp)
+    return {"weekly": st, "compare": cmp, "status": rk["status"], "risk": rk}
 
 
 if __name__ == "__main__":

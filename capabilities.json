@@ -9,56 +9,197 @@
     "blocked": "明确不支持或未实现：调用返回 CAPABILITY_GAP，并给出可用替代路径"
   },
   "entries": [
-    {"id": "agent_help", "kind": "tool", "level": "verified", "title": "能力清单与提问指南",
-     "evidence": "tests/test_agent.py::test_dispatch_unknown_and_help", "limitation": "仅文字说明，不执行操作"},
-    {"id": "sw_status", "kind": "tool", "level": "verified", "title": "SolidWorks 当前状态只读采集",
-     "evidence": "selftest.py 真机只读 7 类 + tests/test_selftest.py", "limitation": "需要 SolidWorks 在线；不修改模型"},
-    {"id": "manual_guide", "kind": "tool", "level": "verified", "title": "手动操作步骤/报错速查/GD&T",
-     "evidence": "GUIDE_LIBRARY 14 主题（含钣金/焊件）+ 报错速查 10 条 + GB 孔规格 + GD&T + tests/test_agent.py", "limitation": "通用步骤，具体模型仍需按设计单 manual_plan"},
-    {"id": "manual_plan", "kind": "tool", "level": "verified", "title": "按设计单生成带数值的手动步骤",
-     "evidence": "tests/test_agent.py 孔距/尺寸逐项断言", "limitation": "仅板式支架一种构型"},
-    {"id": "parse_requirement", "kind": "tool", "level": "verified", "title": "口语需求解析为设计单（不编数）",
-     "evidence": "tests/test_agent.py 全量/缺项/缺边距用例", "limitation": "缺项只列清单不猜值"},
-    {"id": "run_pipeline", "kind": "tool", "level": "verified", "title": "支架自动建模→装配→工程图→下料→报告",
-     "evidence": "logs/agent_demo_20261224.log 实测 54.2 s：配合 6/6、干涉 0、自动尺寸 [1,8,0]/[2,1,0]/[0,1,2]、下料 1.4460 kg",
-     "limitation": "拓扑仅「底板+立板+1~2 片三角筋板」；默认需用户确认；V3.1 兑现审批记录/新鲜度门禁/风险分"},
-    {"id": "check_drawing", "kind": "tool", "level": "verified", "title": "PDF/DXF 交图体检（12 项+几何层+V3.1 四项追加）",
-     "evidence": "tests/test_drawing_check.py 校准样本 + tests/test_dxf_geometry.py + tests/test_v31_trust.py",
-     "limitation": "读文本层/几何层；扫描图片 PDF 无效；追加检查依赖调用方给 BOM/气泡/尺寸链数据"},
-    {"id": "dfm_check", "kind": "tool", "level": "verified", "title": "防 NG 设计参数体检",
-     "evidence": "tests/test_five_ports.py + tests/test_sheetmetal_weldment_20261224.py", "limitation": "阈值仅作入门提示，须按工艺复核"},
-    {"id": "gdt_lookup", "kind": "tool", "level": "verified", "title": "形位公差速查",
-     "evidence": "rules/sop_rules.json gdt_checks + tests/test_five_ports.py", "limitation": "速查提示，不做自动标注"},
-    {"id": "kb_search", "kind": "tool", "level": "verified", "title": "机械制图知识库检索（83 条/11 类）",
-     "evidence": "knowledge/kb_search.py --stats 实跑 total=83；tests/test_v31_trust.py", "limitation": "条目须经人工审核（provenance approve）才算已审核依据"},
-    {"id": "preflight_check", "kind": "tool", "level": "verified", "title": "出图前合规预检（28 项门禁）",
-     "evidence": "knowledge/preflight.py --demo 实跑 PASS；tests/test_v31_trust.py", "limitation": "只做参数校验，不改模型"},
-    {"id": "read_report", "kind": "tool", "level": "verified", "title": "读流水线报告摘要",
-     "evidence": "tests/test_agent.py 离线路由 + V3.1 返回含 status/risk", "limitation": "只读已落盘 report"},
-    {"id": "list_outputs", "kind": "tool", "level": "verified", "title": "列出已有输出目录",
-     "evidence": "tests/test_agent.py", "limitation": "只读目录列表"},
-    {"id": "install_material_lib", "kind": "tool", "level": "stable", "title": "安装 gb_steel 材质库到 SW 自定义材料目录",
-     "evidence": "本机实装记录 + tests/test_pipeline.py 材质映射", "limitation": "仅 Windows + SolidWorks 环境；覆盖前自动备份"},
-    {"id": "capability_matrix", "kind": "tool", "level": "stable", "title": "能力矩阵查询（四级标签）",
-     "evidence": "capabilities.py::validate 自校验 + tests/test_v31_trust.py（全部工具须登记）", "limitation": "标签来自 capabilities.json 登记，不代替实测"},
-    {"id": "kb_provenance", "kind": "tool", "level": "stable", "title": "知识库来源哈希与人工审核状态核验",
-     "evidence": "knowledge/provenance.py + tests/test_v31_trust.py", "limitation": "默认全部「待人工复核」，须人工 approve 才标已审核"},
-    {"id": "tolerance_chain_check", "kind": "tool", "level": "pilot", "title": "尺寸链/公差累积计算（极值法+均方根法）",
-     "evidence": "pipeline/tolerance_chain.py 确定性数学 + tests/test_v31_trust.py 数值断言", "limitation": "RSS 按 ±3σ 对称分布假设；尚未用真实产品尺寸链校准"},
-
-    {"id": "model.general_topology", "kind": "capability", "level": "blocked", "title": "任意拓扑零件自动建模",
-     "evidence": "README 能力边界", "limitation": "自动建模仅支持「底板+立板+1~2 片三角筋板」板式支架；其他构型请走手动步骤（manual_plan）"},
-    {"id": "model.sheetmetal_auto", "kind": "capability", "level": "blocked", "title": "钣金件自动建模",
-     "evidence": "tests/test_sheetmetal_weldment_20261224.py 仅识别/带教/参数体检", "limitation": "W6 只做状态识别、手动指导、dfm_check 工艺规则，不自动建模"},
-    {"id": "model.weldment_auto", "kind": "capability", "level": "blocked", "title": "焊件自动建模",
-     "evidence": "tests/test_sheetmetal_weldment_20261224.py 仅识别/带教/参数体检", "limitation": "W7 只做状态识别、手动指导、dfm_check 工艺规则，不自动建模"},
-    {"id": "drawing.gdt_auto_annotate", "kind": "capability", "level": "blocked", "title": "形位公差/粗糙度/配合公差自动标注",
-     "evidence": "README 已知边界", "limitation": "自动工程图仅带驱动尺寸；形位公差/粗糙度/配合公差/焊接符号需人工补标（可用 gdt_lookup 速查）"},
-    {"id": "assembly.exploded_view", "kind": "capability", "level": "blocked", "title": "SolidWorks 原生爆炸视图",
-     "evidence": "V3.1 未实现", "limitation": "未实现原生爆炸步骤；交互预览的「爆炸滑块」是 Three.js 网页演示，不是 SLDASM 特征"},
-    {"id": "assembly.motion_simulation", "kind": "capability", "level": "blocked", "title": "运动仿真/动态干涉",
-     "evidence": "README 已知边界", "limitation": "干涉检查仅 InterferenceDetectionMgr 静态几何重叠，不查运动/装配工艺"},
-    {"id": "review.visual_llm", "kind": "capability", "level": "blocked", "title": "多智能体视觉复核",
-     "evidence": "V3.1 无视觉模型凭证", "limitation": "无反查截图/渲染图的视觉模型接入；图纸复核走 drawing_check 确定性规则 + 人工目检"}
+    {
+      "id": "agent_help",
+      "kind": "tool",
+      "level": "verified",
+      "title": "能力清单与提问指南",
+      "evidence": "tests/test_agent.py::test_dispatch_unknown_and_help",
+      "limitation": "仅文字说明，不执行操作"
+    },
+    {
+      "id": "sw_status",
+      "kind": "tool",
+      "level": "verified",
+      "title": "SolidWorks 当前状态只读采集",
+      "evidence": "selftest.py 真机只读 7 类 + tests/test_selftest.py",
+      "limitation": "需要 SolidWorks 在线；不修改模型"
+    },
+    {
+      "id": "manual_guide",
+      "kind": "tool",
+      "level": "verified",
+      "title": "手动操作步骤/报错速查/GD&T",
+      "evidence": "GUIDE_LIBRARY 14 主题（含钣金/焊件）+ 报错速查 10 条 + GB 孔规格 + GD&T + tests/test_agent.py",
+      "limitation": "通用步骤，具体模型仍需按设计单 manual_plan"
+    },
+    {
+      "id": "manual_plan",
+      "kind": "tool",
+      "level": "verified",
+      "title": "按设计单生成带数值的手动步骤",
+      "evidence": "tests/test_agent.py 孔距/尺寸逐项断言",
+      "limitation": "仅板式支架一种构型"
+    },
+    {
+      "id": "parse_requirement",
+      "kind": "tool",
+      "level": "verified",
+      "title": "口语需求解析为设计单（不编数）",
+      "evidence": "tests/test_agent.py 全量/缺项/缺边距用例",
+      "limitation": "缺项只列清单不猜值"
+    },
+    {
+      "id": "run_pipeline",
+      "kind": "tool",
+      "level": "verified",
+      "title": "支架自动建模→装配→工程图→下料→报告",
+      "evidence": "logs/agent_demo_20261224.log 实测 54.2 s：配合 6/6、干涉 0、自动尺寸 [1,8,0]/[2,1,0]/[0,1,2]、下料 1.4460 kg",
+      "limitation": "拓扑仅「底板+立板+1~2 片三角筋板」；默认需用户确认；V3.1 兑现审批记录/新鲜度门禁/风险分"
+    },
+    {
+      "id": "check_drawing",
+      "kind": "tool",
+      "level": "verified",
+      "title": "PDF/DXF 交图体检（12 项+几何层+V3.1 四项追加）",
+      "evidence": "tests/test_drawing_check.py 校准样本 + tests/test_dxf_geometry.py + tests/test_v31_trust.py",
+      "limitation": "读文本层/几何层；扫描图片 PDF 无效；追加检查依赖调用方给 BOM/气泡/尺寸链数据"
+    },
+    {
+      "id": "dfm_check",
+      "kind": "tool",
+      "level": "verified",
+      "title": "防 NG 设计参数体检",
+      "evidence": "tests/test_five_ports.py + tests/test_sheetmetal_weldment_20261224.py",
+      "limitation": "阈值仅作入门提示，须按工艺复核"
+    },
+    {
+      "id": "gdt_lookup",
+      "kind": "tool",
+      "level": "verified",
+      "title": "形位公差速查",
+      "evidence": "rules/sop_rules.json gdt_checks + tests/test_five_ports.py",
+      "limitation": "速查提示，不做自动标注"
+    },
+    {
+      "id": "kb_search",
+      "kind": "tool",
+      "level": "verified",
+      "title": "机械制图知识库检索（83 条/11 类）",
+      "evidence": "knowledge/kb_search.py --stats 实跑 total=83；tests/test_v31_trust.py",
+      "limitation": "条目须经人工审核（provenance approve）才算已审核依据"
+    },
+    {
+      "id": "preflight_check",
+      "kind": "tool",
+      "level": "verified",
+      "title": "出图前合规预检（28 项门禁）",
+      "evidence": "knowledge/preflight.py --demo 实跑 PASS；tests/test_v31_trust.py",
+      "limitation": "只做参数校验，不改模型"
+    },
+    {
+      "id": "read_report",
+      "kind": "tool",
+      "level": "verified",
+      "title": "读流水线报告摘要",
+      "evidence": "tests/test_agent.py 离线路由 + V3.1 返回含 status/risk",
+      "limitation": "只读已落盘 report"
+    },
+    {
+      "id": "list_outputs",
+      "kind": "tool",
+      "level": "verified",
+      "title": "列出已有输出目录",
+      "evidence": "tests/test_agent.py",
+      "limitation": "只读目录列表"
+    },
+    {
+      "id": "install_material_lib",
+      "kind": "tool",
+      "level": "stable",
+      "title": "安装 gb_steel 材质库到 SW 自定义材料目录",
+      "evidence": "本机实装记录 + tests/test_pipeline.py 材质映射",
+      "limitation": "仅 Windows + SolidWorks 环境；覆盖前自动备份"
+    },
+    {
+      "id": "capability_matrix",
+      "kind": "tool",
+      "level": "stable",
+      "title": "能力矩阵查询（四级标签）",
+      "evidence": "capabilities.py::validate 自校验 + tests/test_v31_trust.py（全部工具须登记）",
+      "limitation": "标签来自 capabilities.json 登记，不代替实测"
+    },
+    {
+      "id": "kb_provenance",
+      "kind": "tool",
+      "level": "stable",
+      "title": "知识库来源哈希与人工审核状态核验",
+      "evidence": "knowledge/provenance.py + tests/test_v31_trust.py",
+      "limitation": "默认全部「待人工复核」，须人工 approve 才标已审核"
+    },
+    {
+      "id": "tolerance_chain_check",
+      "kind": "tool",
+      "level": "pilot",
+      "title": "尺寸链/公差累积计算（极值法+均方根法）",
+      "evidence": "pipeline/tolerance_chain.py 确定性数学 + tests/test_v31_trust.py 数值断言",
+      "limitation": "RSS 按 ±3σ 对称分布假设；尚未用真实产品尺寸链校准"
+    },
+    {
+      "id": "model.general_topology",
+      "kind": "capability",
+      "level": "blocked",
+      "title": "任意拓扑零件自动建模",
+      "evidence": "README 能力边界",
+      "limitation": "自动建模仅支持「底板+立板+1~2 片三角筋板」板式支架；其他构型请走手动步骤（manual_plan）"
+    },
+    {
+      "id": "model.sheetmetal_auto",
+      "kind": "capability",
+      "level": "blocked",
+      "title": "钣金件自动建模",
+      "evidence": "tests/test_sheetmetal_weldment_20261224.py 仅识别/带教/参数体检",
+      "limitation": "W6 只做状态识别、手动指导、dfm_check 工艺规则，不自动建模"
+    },
+    {
+      "id": "model.weldment_auto",
+      "kind": "capability",
+      "level": "blocked",
+      "title": "焊件自动建模",
+      "evidence": "tests/test_sheetmetal_weldment_20261224.py 仅识别/带教/参数体检",
+      "limitation": "W7 只做状态识别、手动指导、dfm_check 工艺规则，不自动建模"
+    },
+    {
+      "id": "drawing.gdt_auto_annotate",
+      "kind": "capability",
+      "level": "blocked",
+      "title": "形位公差/粗糙度/配合公差自动标注",
+      "evidence": "README 已知边界",
+      "limitation": "自动工程图仅带驱动尺寸；形位公差/粗糙度/配合公差/焊接符号需人工补标（可用 gdt_lookup 速查）"
+    },
+    {
+      "id": "assembly.exploded_view",
+      "kind": "capability",
+      "level": "blocked",
+      "title": "SolidWorks 原生爆炸视图",
+      "evidence": "V3.1 未实现",
+      "limitation": "未实现原生爆炸步骤；交互预览的「爆炸滑块」是 Three.js 网页演示，不是 SLDASM 特征"
+    },
+    {
+      "id": "assembly.motion_simulation",
+      "kind": "capability",
+      "level": "blocked",
+      "title": "运动仿真/动态干涉",
+      "evidence": "README 已知边界",
+      "limitation": "干涉检查仅 InterferenceDetectionMgr 静态几何重叠，不查运动/装配工艺"
+    },
+    {
+      "id": "review.visual_llm",
+      "kind": "capability",
+      "level": "blocked",
+      "title": "多智能体视觉复核",
+      "evidence": "V3.1 无视觉模型凭证",
+      "limitation": "无反查截图/渲染图的视觉模型接入；图纸复核走 drawing_check 确定性规则 + 人工目检"
+    }
   ]
 }
