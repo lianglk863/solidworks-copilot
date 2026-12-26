@@ -14,7 +14,7 @@
     {"id": "sw_status", "kind": "tool", "level": "verified", "title": "SolidWorks 当前状态只读采集",
      "evidence": "selftest.py 真机只读 7 类 + tests/test_selftest.py", "limitation": "需要 SolidWorks 在线；不修改模型"},
     {"id": "manual_guide", "kind": "tool", "level": "verified", "title": "手动操作步骤/报错速查/GD&T",
-     "evidence": "GUIDE_LIBRARY 17 主题 + rules/sop_rules.json + tests/test_agent.py", "limitation": "通用步骤，具体模型仍需按设计单 manual_plan"},
+     "evidence": "GUIDE_LIBRARY 14 主题（含钣金/焊件）+ 报错速查 10 条 + GB 孔规格 + GD&T + tests/test_agent.py", "limitation": "通用步骤，具体模型仍需按设计单 manual_plan"},
     {"id": "manual_plan", "kind": "tool", "level": "verified", "title": "按设计单生成带数值的手动步骤",
      "evidence": "tests/test_agent.py 孔距/尺寸逐项断言", "limitation": "仅板式支架一种构型"},
     {"id": "parse_requirement", "kind": "tool", "level": "verified", "title": "口语需求解析为设计单（不编数）",
