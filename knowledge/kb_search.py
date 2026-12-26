@@ -74,6 +74,12 @@ def format_entry(e):
     lines.append("  详见: %s" % e["file"])
     if e.get("source"):
         lines.append("  来源: %s" % e["source"])
+    # V3.1：来源溯源与人工审核状态（不谎称已审核）
+    rs = e.get("review_status")
+    if rs:
+        label = {"reviewed": "已人工审核（%s %s）" % (e.get("reviewed_by") or "-", e.get("reviewed_at") or ""),
+                 "revoked": "审核已撤销", "pending_human_review": "待人工复核"}.get(rs, rs)
+        lines.append("  审核: %s｜内容指纹: %s" % (label, (e.get("content_sha256") or "-")[:16]))
     return "\n".join(lines)
 
 
@@ -85,10 +91,15 @@ def main():
     ap.add_argument("--id", default="")
     ap.add_argument("--file", default="", help="按来源文件名过滤")
     ap.add_argument("--stats", action="store_true", help="显示知识库统计")
+    ap.add_argument("--verify", action="store_true", help="V3.1 来源指纹与审核状态核验")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     kb = load()
+    if a.verify:
+        import provenance
+        print(json.dumps(provenance.verify(kb), ensure_ascii=False, indent=2))
+        return
     if a.stats:
         print(json.dumps(stats(kb), ensure_ascii=False, indent=2))
         return

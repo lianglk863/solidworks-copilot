@@ -31,7 +31,11 @@
       ],
       "summary": "A0 1189x841、A1 841x594、A2 594x420、A3 420x297、A4 210x297；图框粗实线；标题栏在右下角；本项目 DXF 统一 A1 841x594。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://www.tup.tsinghua.edu.cn/upload/books/yz/061621-01.pdf"
+      "source": "https://www.tup.tsinghua.edu.cn/upload/books/yz/061621-01.pdf",
+      "content_sha256": "a0ffa43902a4acf18a3fe991a97ad7440a3011db56a9843a45610e4e1a78cf05",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-14690",
@@ -49,7 +53,11 @@
       ],
       "summary": "原值 1:1、放大 5:1/2:1、缩小 1:2/1:5/1:10；同一机件各视图同比例，尺寸按原值注，标题栏标比例。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://www.tup.tsinghua.edu.cn/upload/books/yz/061621-01.pdf（详见 knowledge/01_机械制图国标.md 来源索引）"
+      "source": "https://www.tup.tsinghua.edu.cn/upload/books/yz/061621-01.pdf（详见 knowledge/01_机械制图国标.md 来源索引）",
+      "content_sha256": "6975265b884a5c75853574a9d13cf23cbc5b880a79d4cf10b4e63b2fb8356d0f",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-14691",
@@ -64,7 +72,11 @@
       ],
       "summary": "字高公称系列 1.8/2.5/3.5/5/7/10/14/20 mm；汉字长仿宋体；斜体字头右倾 75 度。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://www.tup.tsinghua.edu.cn/upload/books/yz/061621-01.pdf（详见 knowledge/01_机械制图国标.md 来源索引）"
+      "source": "https://www.tup.tsinghua.edu.cn/upload/books/yz/061621-01.pdf（详见 knowledge/01_机械制图国标.md 来源索引）",
+      "content_sha256": "d9b2967cc59d3bec9607802b411360a785506ee274b9dff0c341e4b134de2a0c",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-10609",
@@ -81,7 +93,11 @@
       ],
       "summary": "标题栏基本要求、内容与格式；每张图右下角标图名/图号/比例/材料/重量/设计/审核。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://www.tup.tsinghua.edu.cn/upload/books/yz/061621-01.pdf（详见 knowledge/01_机械制图国标.md 来源索引）"
+      "source": "https://www.tup.tsinghua.edu.cn/upload/books/yz/061621-01.pdf（详见 knowledge/01_机械制图国标.md 来源索引）",
+      "content_sha256": "5d2e1e3d1451733c9d6a871e6364e0b91a686c58076bf8f1f98e3c5e6559c821",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-14692",
@@ -96,7 +112,11 @@
       ],
       "summary": "中国采用第一角画法；SW Create1stAngleViews2 为第一角，Create3rdAngleViews2 为第三角。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://www.tup.tsinghua.edu.cn/upload/books/yz/061621-01.pdf（详见 knowledge/01_机械制图国标.md 来源索引）"
+      "source": "https://www.tup.tsinghua.edu.cn/upload/books/yz/061621-01.pdf（详见 knowledge/01_机械制图国标.md 来源索引）",
+      "content_sha256": "eec0d9461747934cc40ab75b918c77fb0836c9875358bc94ac9a1a2329ddd598",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-4457-4",
@@ -114,7 +134,11 @@
       ],
       "summary": "粗实线 d、细线 0.5d；d 优先 0.5/0.7 mm；粗细比 2:1；平行线最小间隙 0.7 mm；避免小于 0.18 mm。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://www.tup.tsinghua.edu.cn/upload/books/yz/061621-01.pdf（详见 knowledge/01_机械制图国标.md 来源索引）"
+      "source": "https://www.tup.tsinghua.edu.cn/upload/books/yz/061621-01.pdf（详见 knowledge/01_机械制图国标.md 来源索引）",
+      "content_sha256": "1197ed25e2b166dd10faad19163f24968fadf0d40a81032addd621f42a1d5b19",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-17450",
@@ -127,7 +151,11 @@
       ],
       "summary": "规定 15 种基本线型；GB/T 4457.4 选其中 9 种用于机械制图。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://www.tup.tsinghua.edu.cn/upload/books/yz/061621-01.pdf（详见 knowledge/01_机械制图国标.md 来源索引）"
+      "source": "https://www.tup.tsinghua.edu.cn/upload/books/yz/061621-01.pdf（详见 knowledge/01_机械制图国标.md 来源索引）",
+      "content_sha256": "83cfa73e82b9962eb5e62aaf30c80acffd68fcbe717aeb8dee1f8f4f421b90a0",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-4458-4",
@@ -144,7 +172,11 @@
       ],
       "summary": "尺寸数字真值与图形大小/比例无关；mm 不注单位；一个尺寸一般只标一次；尺寸线细实线、箭头为主。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://openstd.samr.gov.cn/bzgk/gb/newGbInfo?hcno=08588A5F3FE19F16B9EE8D5D87E064D5"
+      "source": "https://openstd.samr.gov.cn/bzgk/gb/newGbInfo?hcno=08588A5F3FE19F16B9EE8D5D87E064D5",
+      "content_sha256": "a8c77587d70a9019c6e67590812a6ab6edbc160f18a3c178b94a7e6dcc0899e2",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-1800",
@@ -164,7 +196,11 @@
       ],
       "summary": "配合分间隙/过盈/过渡；优先基孔制减少定尺寸刀量具；标法如 Φ50H7/f6；标准公差 IT01~IT18。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://www.tup.tsinghua.edu.cn/upload/books/yz/061621-01.pdf（详见 knowledge/01_机械制图国标.md 来源索引）"
+      "source": "https://www.tup.tsinghua.edu.cn/upload/books/yz/061621-01.pdf（详见 knowledge/01_机械制图国标.md 来源索引）",
+      "content_sha256": "4dd964f321d4c0ce2a6574e2490acadfd1311cec7e58097e3c345fb039a4da7b",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-1804",
@@ -181,7 +217,11 @@
       ],
       "summary": "未注线性和角度尺寸公差分 f/m/c/v 四级；技术要求注明等级如 GB/T 1804-m。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://std.samr.gov.cn/gb/search/gbDetailed?id=71F772D783B2D3A7E05397BE0A0AB82A"
+      "source": "https://std.samr.gov.cn/gb/search/gbDetailed?id=71F772D783B2D3A7E05397BE0A0AB82A",
+      "content_sha256": "708724628a716c927355d61f0015d89912a86cf4ecc970db18ad64c197b2582a",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-1182",
@@ -206,7 +246,11 @@
       ],
       "summary": "14 项特征符号；公差框格从左到右=符号→公差值→基准字母；功能驱动、与尺寸公差/粗糙度协调。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://baike.baidu.com/item/形位公差/6121547"
+      "source": "https://baike.baidu.com/item/形位公差/6121547",
+      "content_sha256": "2536c54ca2036ba33d44d8431b756e56d417f0f7c2da4bf2ff50dcf865282061",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-1184",
@@ -221,7 +265,11 @@
       ],
       "summary": "未注形状和位置公差值分 H/K/L 级；技术要求注明等级。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://baike.so.com/doc/2373810-2509953.html"
+      "source": "https://baike.so.com/doc/2373810-2509953.html",
+      "content_sha256": "578cae91f3a5e6a261eb95039f9b72abc0c88d08a8a150a96f2b1ab5c87f778c",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-131",
@@ -237,7 +285,11 @@
       ],
       "summary": "基本符号对勾形；Ra 单位 μm、数值前不写 Ra；加小圆=全周、双圆=全表面；尖端从材料外指向表面。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://www.jlcfa.com/mcbook/new02226.htm"
+      "source": "https://www.jlcfa.com/mcbook/new02226.htm",
+      "content_sha256": "6469b72dcb9e1233b99f1765147e6af89270b263ec5ae0de785641c72486929b",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-4459-1",
@@ -257,7 +309,11 @@
       ],
       "summary": "牙顶粗实线、牙底细实线(小径≈0.85d)；端视牙底细实线圆只画约 3/4 圈；旋合剖视按外螺纹画；沿轴剖切螺栓螺母按不剖；粗牙不注螺距、右旋不注、左旋 LH。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://mechtool.cn/drawingandaccuracy/drawingandaccuracy_componentrepresentation.html"
+      "source": "https://mechtool.cn/drawingandaccuracy/drawingandaccuracy_componentrepresentation.html",
+      "content_sha256": "38cb89e31103485ebf5a18916de2c75e22bdf0b94935408923b084449d589817",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-324",
@@ -281,7 +337,11 @@
       ],
       "summary": "实线侧=箭头侧焊缝、虚线侧=非箭头侧；角焊标焊脚 K（有效厚度 a=0.7K）；断续 n×l(e)；周围焊圆圈、现场焊小旗；横截面尺寸在左、长度在右、坡口角在上/下、方法代号在尾部。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://std.samr.gov.cn/gb/search/gbDetailed?id=nyAS79cFDfA%3D&mode=p"
+      "source": "https://std.samr.gov.cn/gb/search/gbDetailed?id=nyAS79cFDfA%3D&mode=p",
+      "content_sha256": "98b1b061dfb23e84c6db11fd6c27fd24df5cc1084700e167007c658bb79e513a",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-12212",
@@ -294,7 +354,11 @@
       ],
       "summary": "焊缝符号比例、尺寸与简化表示法。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://www.mechtool.cn/boltsandnuts/boltsandnuts_methodforrepresentingweldseamsymbols.html"
+      "source": "https://www.mechtool.cn/boltsandnuts/boltsandnuts_methodforrepresentingweldseamsymbols.html",
+      "content_sha256": "ca0cc51da9f1314e63038c20e9b4be8bd99c01095b43660d419ab2a7172adf07",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-985-1",
@@ -313,7 +377,11 @@
       ],
       "summary": "I 型≤6mm；V 型 6–25mm 60°±5°；X 型 12–60mm；U 型 20–60mm；K 型 10–40mm。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://www.engstudy.top/questions/articles/焊缝符号完全指南gbt-324-角焊对焊坡口符号解读"
+      "source": "https://www.engstudy.top/questions/articles/焊缝符号完全指南gbt-324-角焊对焊坡口符号解读",
+      "content_sha256": "993eadb50759d956630ccda4b233f02fcc41616ae24ad2eaf1e4a4b37216af18",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-5185",
@@ -332,7 +400,11 @@
       ],
       "summary": "111 焊条电弧焊、135 MAG(CO2气保)、141 TIG、121 埋弧焊；须与 PQR/WPS 一致。",
       "file": "knowledge/01_机械制图国标.md",
-      "source": "https://s.jianbiaoku.com/webarbs/book/198/3733757.shtml"
+      "source": "https://s.jianbiaoku.com/webarbs/book/198/3733757.shtml",
+      "content_sha256": "a2174463096816cca5d388c0e6dc38acd4fed3cc52a178aac22a0ae17a0851ab",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "SW-PRODUCTS",
@@ -351,7 +423,11 @@
       ],
       "summary": "设计(Design/xDesign/3D Sculptor/DraftSight/Electrical)、数据管理(PDM/3DEXPERIENCE)、仿真(Simulation/Flow/Plastics)、制造(CAM/Inspection)、可视化(Composer/Visualize)。",
       "file": "knowledge/02_SOLIDWORKS官网功能与API.md",
-      "source": "https://www.solidworks.com/products"
+      "source": "https://www.solidworks.com/products",
+      "content_sha256": "761a78014e0b5cd507ea2ae45d375658caad1475076edc35239b9b3716a4cea0",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "SW-DESIGN",
@@ -373,7 +449,11 @@
       ],
       "summary": "零件/装配/关联工程图、钣金/焊件/模具专用工具、Toolbox 标准件、配置与设计表、仿真、AI Virtual Companion、云协同；按 Standard/Professional/Premium 分级。",
       "file": "knowledge/02_SOLIDWORKS官网功能与API.md",
-      "source": "https://www.solidworks.com/product/solidworks-design"
+      "source": "https://www.solidworks.com/product/solidworks-design",
+      "content_sha256": "a3110070f82d3ff0bdbb5298cfde38c2641287a8abb9b5c286c85e6615b59a6b",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "SW-API",
@@ -391,7 +471,11 @@
       ],
       "summary": "面向 SOLIDWORKS Design 的 COM 编程接口，数百函数可由 VB/VBA/VB.NET/C++/C#/宏及 Python win32com 调用；官方 API Help 与示例。",
       "file": "knowledge/02_SOLIDWORKS官网功能与API.md",
-      "source": "https://www.solidworks.com/sw/support/api-support.htm"
+      "source": "https://www.solidworks.com/sw/support/api-support.htm",
+      "content_sha256": "840913f3bfa3874f890702bfb39dc2e6c5ec4b1ba4a3709aa3cff58d967aed86",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "SW-EXPORT-DWG2",
@@ -409,7 +493,11 @@
       ],
       "summary": "钣金平板/面/环/注解视图导 DXF/DWG；SheetMetalOptions 位：1 平板几何、2 隐藏边、4 折弯线、8 草图、12 包围盒、13 装饰螺纹；1+4+8=13，仅包围盒=2048。",
       "file": "knowledge/02_SOLIDWORKS官网功能与API.md",
-      "source": "https://help.solidworks.com/2027/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IPartDoc~ExportToDWG2.html"
+      "source": "https://help.solidworks.com/2027/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IPartDoc~ExportToDWG2.html",
+      "content_sha256": "9cbfe79e0abb89a52b733c82148946297134856b3f176987f1d7326802478dac",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "SW-DRAW-VIEW",
@@ -425,7 +513,11 @@
       ],
       "summary": "按模型视图建工程图视图，ViewName 含星号如 *Front，坐标单位米；第一角 Create1stAngleViews2、第三角 Create3rdAngleViews2。",
       "file": "knowledge/02_SOLIDWORKS官网功能与API.md",
-      "source": "https://help.solidworks.com/2027/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SOLIDWORKS.Interop.sldworks.IDrawingDoc~CreateDrawViewFromModelView3.html"
+      "source": "https://help.solidworks.com/2027/english/api/sldworksapi/SOLIDWORKS.Interop.sldworks~SOLIDWORKS.Interop.sldworks.IDrawingDoc~CreateDrawViewFromModelView3.html",
+      "content_sha256": "cda6b3627d1878af3f05fe9a8ae28e10d210ff925c779c77203f96c6b3b83e90",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "SW-WELDMENT",
@@ -444,7 +536,11 @@
       ],
       "summary": "2D/3D 草图→结构构件；自动建「默认[按加工]」「默认[按焊接]」派生配置；焊件切割清单；详细切割清单可整合到装配体 BOM。",
       "file": "knowledge/02_SOLIDWORKS官网功能与API.md",
-      "source": "https://help.solidworks.com/2015/Chinese-simplified/SolidWorks/Sldworks/c_Weldments_Overview.htm"
+      "source": "https://help.solidworks.com/2015/Chinese-simplified/SolidWorks/Sldworks/c_Weldments_Overview.htm",
+      "content_sha256": "7699e9480b7d1ad2f63fcbc17d7734e29fd2d6b82ac7e02054fe01ebbf0c430e",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "SW-SHEETMETAL",
@@ -461,7 +557,11 @@
       ],
       "summary": "钣金工程图自动生成平板型式与折弯注释；可不生成工程图直接导平板型式 DXF 供激光下料；折弯线可切换显示。",
       "file": "knowledge/02_SOLIDWORKS官网功能与API.md",
-      "source": "https://help.solidworks.com/2012/Chinese-simplified/SolidWorks/Sldworks/Creating_Drawings_of_Sheet_Metal_Parts.htm"
+      "source": "https://help.solidworks.com/2012/Chinese-simplified/SolidWorks/Sldworks/Creating_Drawings_of_Sheet_Metal_Parts.htm",
+      "content_sha256": "c45da61502c45fc580c180a7bc2d6b4a0bf271194517cdb4ee6a5b5f2f568422",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "LESSON-HOLE",
@@ -479,7 +579,11 @@
       ],
       "summary": "同草图外轮廓+内环孔→平面曲面(带内环)→一次加厚成真实通孔，体积差 0.0；CreateCircle 3D 草图面环失败、多轮廓只出 1 实体；2 孔板 78 面、4 孔板 151 面。",
       "file": "knowledge/03_出图规范与自查清单.md",
-      "source": "D:/workbuddy_memory/lessons.md"
+      "source": "D:/workbuddy_memory/lessons.md",
+      "content_sha256": "7cb2d8f6e65c3306ee5e39b413af0bb1f96c7308db36f6cb5393c80ea858b21a",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "LESSON-SHOT",
@@ -497,7 +601,11 @@
       ],
       "summary": "SW 窗口若最小化到 (-25600,-25600)，SaveAs 仅 1502x763 导致固定聚焦框裁偏；先 ShowWindow(SW_MAXIMIZE) 得 2032x1194 再拍。",
       "file": "knowledge/03_出图规范与自查清单.md",
-      "source": "D:/workbuddy_memory/lessons.md"
+      "source": "D:/workbuddy_memory/lessons.md",
+      "content_sha256": "221ada46455876908dbbd478bc60baa76c0211a181586749d947a445409eb38a",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "LESSON-ANN",
@@ -512,7 +620,11 @@
       ],
       "summary": "InsertModelAnnotations3 实测仅 Types=65535 能带出尺寸；IView.Position 必须 VARIANT(VT_ARRAY|VT_R8)，传 tuple 会丢 x。",
       "file": "knowledge/03_出图规范与自查清单.md",
-      "source": "D:/workbuddy_memory/lessons.md"
+      "source": "D:/workbuddy_memory/lessons.md",
+      "content_sha256": "499d9dbc62c9cbed1029cd515ac46d148fa9420ee38f497ff3504ed288bf0f44",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "LESSON-BRACE",
@@ -531,7 +643,11 @@
       ],
       "summary": "每跨上/下 2 道横撑 + 1 根斜撑 + 竖节点板插板 + M16×110 穿螺栓，节点板与支腿围焊 hf6；斜撑与横撑净距 13.85 mm。",
       "file": "knowledge/03_出图规范与自查清单.md",
-      "source": "D:/workbuddy_memory/lessons.md"
+      "source": "D:/workbuddy_memory/lessons.md",
+      "content_sha256": "28fc2c93c7ee9df7e43d75c5df839fb9bd9ef29937430f310231d8bf6a10e8d5",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "LESSON-CHECKS",
@@ -550,7 +666,11 @@
       ],
       "summary": "只读验收脚本出 VERIFY_Vx: PASS；selftest 真连 COM；DXF 渲染审图 0 越界/0 文字问题；交付前备份、测试目录空跑、闸门全空。",
       "file": "knowledge/03_出图规范与自查清单.md",
-      "source": "D:/workbuddy_memory/lessons.md"
+      "source": "D:/workbuddy_memory/lessons.md",
+      "content_sha256": "9efd5acea62d8e95ad34ad0bc956574d210a25f32b370c73db996264c57ef1b2",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-1800-1",
@@ -568,7 +688,11 @@
       ],
       "summary": "代号=基本偏差字母(定位置)+IT等级(定宽度)，孔大写轴小写；基孔制 H 的 EI=0，基轴制 h 的 es=0。",
       "file": "knowledge/04_公差配合与形位公差.md",
-      "source": "https://hdyn.gov.cn/uploadfiles/202508/29/2025082911050672226306.pdf"
+      "source": "https://hdyn.gov.cn/uploadfiles/202508/29/2025082911050672226306.pdf",
+      "content_sha256": "4397dc3c278d23248968825a977ca4833012b75288db6b6e0eee689d9d6cd33b",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-1800-IT",
@@ -588,7 +712,11 @@
       ],
       "summary": "常用段(μm)：>6~10 为 6/9/15/22/36/58/90；>18~30 为 9/13/21/33/52/84/130；>30~50 为 11/16/25/39/62/100/160；尺寸段含上端值。",
       "file": "knowledge/04_公差配合与形位公差.md",
-      "source": "https://hdyn.gov.cn/uploadfiles/202508/29/2025082911050672226306.pdf"
+      "source": "https://hdyn.gov.cn/uploadfiles/202508/29/2025082911050672226306.pdf",
+      "content_sha256": "a0d5e90bb4d1739352a01f77fa1c27ca7c3983940e4bcc75ea8034d76a6e1e23",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-1800-DEV",
@@ -606,7 +734,11 @@
       ],
       "summary": "孔 A~H 基本偏差 EI(H=0)，ES=EI+IT；孔 K~ZC 为 ES，EI=ES-IT；轴 a~h 为 es(h=0)，ei=es-IT；轴 k~zc 为 ei，es=ei+IT；JS/js=±IT/2。",
       "file": "knowledge/04_公差配合与形位公差.md",
-      "source": "https://kelibron.com/zh/guide/tolerance/tolerance-grades-and-deviations"
+      "source": "https://kelibron.com/zh/guide/tolerance/tolerance-grades-and-deviations",
+      "content_sha256": "58ccfacc044f54eeab1dccde63d14026734fc81d45fac7f7025b17fc2ee6cef1",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-1800-FIT",
@@ -624,7 +756,11 @@
       ],
       "summary": "H11/c11 大间隙→H7/h6 定位间隙→H7/k6 过渡→H7/p6 小过盈→H7/u6 大过盈；基轴制为 H↔h 对换。",
       "file": "knowledge/04_公差配合与形位公差.md",
-      "source": "https://csmfg.com/Search-tolerance.html"
+      "source": "https://csmfg.com/Search-tolerance.html",
+      "content_sha256": "971ff887d7642595f0937c9d70d787a723754a8c6e7f0bf223bdef384034dc5e",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-1804-PROC",
@@ -642,7 +778,11 @@
       ],
       "summary": "铸件 CT、锻件 F/E、冲裁 ST、成形 FT、注塑 MT 互不相通；标注必须带标准号如 GB/T 6414-CT12，只写等级数字不成立。",
       "file": "knowledge/04_公差配合与形位公差.md",
-      "source": "https://csmfg.com/Search-tolerance.html"
+      "source": "https://csmfg.com/Search-tolerance.html",
+      "content_sha256": "8f04c9a1d32546e39d16270b80f56d43a7e86ac9ed66d68119cc7e905c07e519",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-4458-5",
@@ -659,7 +799,11 @@
       ],
       "summary": "公差带代号注基本尺寸右；上偏差注右上、下偏差同底线且字号小一号；小数点对齐、0 须写出；对称用 ± 同高；单向极限加 max/min。",
       "file": "knowledge/04_公差配合与形位公差.md",
-      "source": "https://openstd.samr.gov.cn/bzgk/gb/newGbInfo?hcno=B3D186FBD9E19A097724C5BB61AB2C4C"
+      "source": "https://openstd.samr.gov.cn/bzgk/gb/newGbInfo?hcno=B3D186FBD9E19A097724C5BB61AB2C4C",
+      "content_sha256": "18a169f4985b819cbb4e4b910a5cdad834c9ca232b80eaed7f84307a5ddfd861",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-1182-14",
@@ -684,7 +828,11 @@
       ],
       "summary": "形状4项无基准；轮廓度2项有或无；方向3项、位置3项、跳动2项需基准（位置度可有可无）。",
       "file": "knowledge/04_公差配合与形位公差.md",
-      "source": "https://www.kepuchina.cn/article/articleinfo?ar_id=710121&business_type=100"
+      "source": "https://www.kepuchina.cn/article/articleinfo?ar_id=710121&business_type=100",
+      "content_sha256": "6132ebff190a06847daef35c5cd54fd70eb4f699ed1ad9cb5f4086cf6b3004d3",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-1182-PRIN",
@@ -702,7 +850,11 @@
       ],
       "summary": "独立为基本原则；Ⓜ 仅用于尺寸要素，偏离最大实体尺寸可获等量奖励公差；理论正确尺寸须加方框。",
       "file": "knowledge/04_公差配合与形位公差.md",
-      "source": "http://s.cmpedu.com/book/upload/2022/10/2/1669690579163.pdf"
+      "source": "http://s.cmpedu.com/book/upload/2022/10/2/1669690579163.pdf",
+      "content_sha256": "8ee318070504d0b3aea51cdf7ccfd03acfbb44602750bd4e9fd111cfdff59272",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-1182-DATUM",
@@ -717,7 +869,11 @@
       ],
       "summary": "框格自左向右：特征符号→公差值→基准字母；基准禁用 E/F/I/J/L/M/O/P/R 九字母；方框字母水平书写，涂黑与空白三角形同义。",
       "file": "knowledge/04_公差配合与形位公差.md",
-      "source": "https://www.hxedu.com.cn/hxeduRes/simplecharacter/1726295147545.pdf"
+      "source": "https://www.hxedu.com.cn/hxeduRes/simplecharacter/1726295147545.pdf",
+      "content_sha256": "d75e06b593dfb84990c9352345395a6c0b93e8ff500620cb3226bb8c84ba1b20",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-131-SYM",
@@ -736,7 +892,11 @@
       ],
       "summary": "基本/扩展/完整三类；文本用 APA 允许任何工艺、MRR 去除材料、NMR 不去除材料；必须写参数代号不可省 Ra。",
       "file": "knowledge/04_公差配合与形位公差.md",
-      "source": "https://www.jlcfa.com/mcbook/new02226.htm"
+      "source": "https://www.jlcfa.com/mcbook/new02226.htm",
+      "content_sha256": "640a75e405c1f40a3ea18b87e352cddad5a5f5b9a48516d18e5f36a3fbafc065",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-131-RULE",
@@ -753,7 +913,11 @@
       ],
       "summary": "默认 16% 规则，加 max 为最大规则；默认 ln=5lr；Rz=轮廓最大高度(旧 Ry)，十点高度已取消；Ra 优先值 0.012~100 μm。",
       "file": "knowledge/04_公差配合与形位公差.md",
-      "source": "http://www.jsgctxxh.com/ShowNews.aspx?N_Id=1977&TypeNum=4&NewsType=4"
+      "source": "http://www.jsgctxxh.com/ShowNews.aspx?N_Id=1977&TypeNum=4&NewsType=4",
+      "content_sha256": "6bfc9a8384fe9423daa6465dce9a27ef231b75b0445fc0b4ca61ef966ad27d9b",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-131-POS",
@@ -769,7 +933,11 @@
       ],
       "summary": "标在轮廓线/尺寸界线/特征尺寸尺寸线/公差框格上方；不倒置、不指向左侧；圆柱棱柱只标一次；a~e 位置注参数/附加参数/工艺/纹理/余量。",
       "file": "knowledge/04_公差配合与形位公差.md",
-      "source": "https://www.jlcfa.com/mcbook/new02226.htm"
+      "source": "https://www.jlcfa.com/mcbook/new02226.htm",
+      "content_sha256": "d6948b2704c10fbb3c402c67472c8d4564f2de1a2ac075a4504d9a73338cefe9",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-7-2",
@@ -786,7 +954,11 @@
       ],
       "summary": "N/(φAf)≤1.0；φ 取两主轴较小者按附录 D；Q235B 板厚≤16 时 f=215 N/mm²；毛截面 σ=N/A≤f。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "http://s.cmpedu.com/book/upload/2024/5/2/1717464985218.pdf"
+      "source": "http://s.cmpedu.com/book/upload/2024/5/2/1717464985218.pdf",
+      "content_sha256": "fd1690de45e69e7230189fad381cb9c5250f9a7ef82bb57ab0652cd49250c3c1",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-APP-D",
@@ -804,7 +976,11 @@
       ],
       "summary": "冷弯高频焊方矩管属 b 类：α1=0.65、α2=0.965、α3=0.300，λn=(λ/π)√(fy/E)，φ 由 D.0.5-3 求出。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "http://www.hfgt.cc/news/fang-ju-guan-huo-jia-xuan"
+      "source": "http://www.hfgt.cc/news/fang-ju-guan-huo-jia-xuan",
+      "content_sha256": "78d66566a5a3ab9e9eb40496b8e6ad4e3344e8365d2617ee95ffb3bb6f9298b6",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-7-4",
@@ -821,7 +997,11 @@
       ],
       "summary": "轴心受压柱/桁架压件 ≤150；柱间支撑/缀条/减小长细比杆件 ≤200；内力≤承载力50%可取200；加横向支撑减计算长度最有效。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "http://s.cmpedu.com/book/upload/2024/5/2/1717464985218.pdf"
+      "source": "http://s.cmpedu.com/book/upload/2024/5/2/1717464985218.pdf",
+      "content_sha256": "fef7fdf84c387e3734732c4192b54d894e21c0551c812a6c03b7b931f7b03aae",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-WB",
@@ -837,7 +1017,11 @@
       ],
       "summary": "箱形/方管 b1/t≤(10+0.1λ)εk；腹板 h0/t≤(25+0.5λ)εk；圆管 d/t≤100εk²；εk=√(235/fy)。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "http://s.cmpedu.com/book/upload/2024/5/2/1717464985218.pdf"
+      "source": "http://s.cmpedu.com/book/upload/2024/5/2/1717464985218.pdf",
+      "content_sha256": "cad4fd5be9392de64a48bef439ec2f7ca0e186ef35106cfcfbcb38c5ec1b9999",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-11-3",
@@ -855,7 +1039,11 @@
       ],
       "summary": "hf≥1.5√t(较厚件，低氢/预热取较薄件)、≤1.2t(较薄件，钢管除外)；计算长度≥8hf且≥40；搭接≥5t且≥25；绕焊≥2hf。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://s.jianbiaoku.com/webarbs/book/198/3733757.shtml"
+      "source": "https://s.jianbiaoku.com/webarbs/book/198/3733757.shtml",
+      "content_sha256": "189d81b766051bd8292e4930406e5dfff429c23a731a4152d4fafaa5a24a74a4",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-FFW",
@@ -871,7 +1059,11 @@
       ],
       "summary": "角焊缝简化按剪切破坏，拉/压/剪同值 f_fw；Q235+E43 取 160 N/mm²；对接焊缝抗拉抗压通常同母材、抗剪低于角焊缝。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://baike.baidu.com/item/焊缝强度/55594124"
+      "source": "https://baike.baidu.com/item/焊缝强度/55594124",
+      "content_sha256": "c0880fe292618677916455068d02d9c3d5f7d115658530b546cdb5996787c5e6",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-324-W",
@@ -888,7 +1080,11 @@
       ],
       "summary": "实线侧=箭头侧，虚线侧=非箭头侧；双面角焊缝两侧均标；焊脚 hf 写基本符号左侧，长度/间距写右侧。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "knowledge/01_机械制图国标.md"
+      "source": "knowledge/01_机械制图国标.md",
+      "content_sha256": "fdac25dd7e4c33eb608af4775c0b04439c34c02daba5edcf27d2cf271081ea72",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-5185-W",
@@ -907,7 +1103,11 @@
       ],
       "summary": "111 手工电弧焊、135 MAG、136、141 TIG、72/73 气保护焊、781；标注在焊缝符号尾部。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://s.jianbiaoku.com/webarbs/book/198/3733757.shtml"
+      "source": "https://s.jianbiaoku.com/webarbs/book/198/3733757.shtml",
+      "content_sha256": "4987b1bc236362684e9a375ce638e1e24e5cbd622268904fb341f0cc34f8b02a",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-BOLT",
@@ -926,7 +1126,11 @@
       ],
       "summary": "普通 C 级 M16 4.8 配 φ18 孔；f_vb=140、Q235 承压 f_cb=305 N/mm²；端距≥2d0、受力边距≥1.5d0、垂直边距≥1.2d0。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "http://s.cmpedu.com/book/upload/2024/5/2/1717464985218.pdf"
+      "source": "http://s.cmpedu.com/book/upload/2024/5/2/1717464985218.pdf",
+      "content_sha256": "a88817cb24426f6015b479ed7610a988d6efa473a83d25adcbe37feb294069df",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-T-13912",
@@ -943,7 +1147,11 @@
       ],
       "summary": "t≥6mm 平均锌层≥85μm、局部≥70μm；GB/T 6728-2025 闭口型钢内外表面均≥200 g/m²；镀锌层不计入结构自重。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "http://www.hfgt.cc/news/fang-ju-guan-huo-jia-xuan"
+      "source": "http://www.hfgt.cc/news/fang-ju-guan-huo-jia-xuan",
+      "content_sha256": "28e4bdf42e1f9fa83ba0a25295081dc89a2b3dadc07cc276b1e4c4a5345483df",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "SW-AI-2024",
@@ -960,7 +1168,11 @@
       ],
       "summary": "AI Virtual Companions AURA/LEO 辅助工程图与装配；CAD-aware 云存储与浏览器 3D 批注；Standard/Professional/Premium 分级。",
       "file": "knowledge/06_SOLIDWORKS工程图与自动化进阶.md",
-      "source": "https://www.solidworks.com/product/solidworks-design"
+      "source": "https://www.solidworks.com/product/solidworks-design",
+      "content_sha256": "e6833f452414114cb284ac2a79196baa7d3b777725b4bd044a5b8256732f877d",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "SW-API-VIEW3",
@@ -976,7 +1188,11 @@
       ],
       "summary": "签名(ModelName,ViewName,LocX,LocY,LocZ)→IView；视图名须含星号如 *Front；Loc 单位米；中国第一角用 Create1stAngleViews2。",
       "file": "knowledge/06_SOLIDWORKS工程图与自动化进阶.md",
-      "source": "https://help.solidworks.com/2024/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IDrawingDoc~CreateDrawViewFromModelView3.html"
+      "source": "https://help.solidworks.com/2024/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IDrawingDoc~CreateDrawViewFromModelView3.html",
+      "content_sha256": "a54dc442e6353b60afb5c9c9c36b57ff88ceead78a49a418cef804deeb42b551",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "SW-API-BOM",
@@ -992,7 +1208,11 @@
       ],
       "summary": "2024 rev32；模板 .sldbomtbt 在 lang\\<语言>；ConfigurationName 不可空；DetailedCutList=true 出详细切割清单。",
       "file": "knowledge/06_SOLIDWORKS工程图与自动化进阶.md",
-      "source": "https://help.solidworks.com/2024/English/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IModelDocExtension~InsertBomTable4.html"
+      "source": "https://help.solidworks.com/2024/English/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IModelDocExtension~InsertBomTable4.html",
+      "content_sha256": "a45be8b6357d6093da95ca2e623a98503a38a8317577468e437e784cbae9348c",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "SW-API-DWG2",
@@ -1011,7 +1231,11 @@
       ],
       "summary": "Alignment 为 12 double(原点3+x向3+y向3+法向3)；SheetMetalOptions 按位：1平板几何/2隐藏边/4折弯线/8草图/16合并共面/2048包围盒；几何+折弯线+草图=13；多平板须先选中。",
       "file": "knowledge/06_SOLIDWORKS工程图与自动化进阶.md",
-      "source": "https://help.solidworks.com/2024/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IPartDoc~ExportToDWG2.html"
+      "source": "https://help.solidworks.com/2024/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IPartDoc~ExportToDWG2.html",
+      "content_sha256": "4336d06426a80a2ce53a525ee9c1c697470e05df4841cb4a29a4028ddaf3c0d0",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "SW-API-BBOX",
@@ -1027,7 +1251,11 @@
       ],
       "summary": "先 SelectByID2(\"Cut-List-Item5\",\"SUBWELDFOLDER\",...) 再调 Create3DBoundingBox，供焊件下料包围盒。",
       "file": "knowledge/06_SOLIDWORKS工程图与自动化进阶.md",
-      "source": "https://help.solidworks.com/2019/English/api/sldworksapi/Create_3D_Bounding_Box_Example_CSharp.htm"
+      "source": "https://help.solidworks.com/2019/English/api/sldworksapi/Create_3D_Bounding_Box_Example_CSharp.htm",
+      "content_sha256": "ee546a8f4bde0b4cab61128e9837e980dc5c9b2605891ec7a29f7b9f46b07321",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "SW-API-ANNO",
@@ -1042,7 +1270,11 @@
       ],
       "summary": "官方示例 Insert Model Annotations；本项目实测单次上限 65535，超量须分批。",
       "file": "knowledge/06_SOLIDWORKS工程图与自动化进阶.md",
-      "source": "https://help.solidworks.com/2024/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IDrawingDoc~CreateDrawViewFromModelView3.html"
+      "source": "https://help.solidworks.com/2024/english/api/sldworksapi/SolidWorks.Interop.sldworks~SolidWorks.Interop.sldworks.IDrawingDoc~CreateDrawViewFromModelView3.html",
+      "content_sha256": "c7332bdfd78d6e414c330248db27b4fb82f0d724e89d86f1b057cfd5fdc7fade",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "SW-COM-PIT",
@@ -1059,7 +1291,11 @@
       ],
       "summary": "VBA 弹窗阻塞 COM 用 _sw_watch.py 点确定；抓屏前 ShowWindow(SW_MAXIMIZE) 否则裁偏；doc.GetTitle 是属性；selftest 须 run_selftest(connect_fn=sw_conn.connect)；CloseDoc 后清 ~$ 锁。",
       "file": "knowledge/06_SOLIDWORKS工程图与自动化进阶.md",
-      "source": "D:/workbuddy_memory/lessons.md"
+      "source": "D:/workbuddy_memory/lessons.md",
+      "content_sha256": "89799ef3ea898165ed6fec83551020cdee708849c46f0eb51fa47f90156f49c3",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "CHECK-TOP10",
@@ -1079,7 +1315,11 @@
       ],
       "summary": "尺寸过约束/越界/焊缝实虚线反/孔与模型不符/未注公差无标准号/M16配φ17/焊脚超1.2t/长细比超150/镀锌档位错/明细重量不一致。",
       "file": "knowledge/07_出图合规检查清单.md",
-      "source": "knowledge/07_出图合规检查清单.md"
+      "source": "knowledge/07_出图合规检查清单.md",
+      "content_sha256": "375908ba57cec3b6985ae23dec26b770ecd957201431b18e350c4133a70d483f",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "CHECK-GATE",
@@ -1096,7 +1336,11 @@
       ],
       "summary": "出图前 preflight 校验参数→出图后 DXF 0 越界/0 文字问题+模型 VERIFY_Vx PASS+效果图目视→交付前占位回填/哈希/闸门快照。",
       "file": "knowledge/07_出图合规检查清单.md",
-      "source": "knowledge/07_出图合规检查清单.md"
+      "source": "knowledge/07_出图合规检查清单.md",
+      "content_sha256": "e3dfab90a417e5eed5da8c23f87e5e43c5f6a57651d7cabdefe86f1a901d85f9",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-6-1",
@@ -1117,7 +1361,11 @@
       ],
       "summary": "抗弯 Mx/(γxWnx)+My/(γyWny)≤f，工字形γx=1.05/γy=1.20、箱形γx=γy=1.05，疲劳梁γ取1.0；抗剪 τ=VS/(Itw)≤fv，Q235B fv=125 N/mm²；S5 级取有效截面模量；β1=1.2(异号)/1.1(同号或σc=0)。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://gf.cabr-fire.com/article-13548.htm"
+      "source": "https://gf.cabr-fire.com/article-13548.htm",
+      "content_sha256": "ada321debe9209585f5cff769da71c20325367b4447523dc20b9955ae941388c",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-8-1",
@@ -1136,7 +1384,11 @@
       ],
       "summary": "N/An ± Mx/(γxWnx) ± My/(γyWny) ≤ f；圆管 γm 实腹圆形 1.2、满足 S3 圆管 1.15、否则 1.0；需疲劳验算取 1.0；压弯另需验算 8.2 平面内外整体稳定。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://gf.cabr-fire.com/article-34504.htm"
+      "source": "https://gf.cabr-fire.com/article-34504.htm",
+      "content_sha256": "73735dcbbe7355a5acdb018cb24e3b4453f2195957c3dc7b8f8d57091a36de6c",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-55006-4-2-4",
@@ -1153,7 +1405,11 @@
       ],
       "summary": "经退火、焊接和热镀锌等热处理的冷弯型钢构件不应采用考虑冷弯效应的强度设计值；本项目热镀锌方管/波纹板按母材 Q235B f=215 取值，不叠冷弯强化。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://www.mohurd.gov.cn/file/2021/20210714/c3df8efaa423dec7302cf71582425adf.pdf"
+      "source": "https://www.mohurd.gov.cn/file/2021/20210714/c3df8efaa423dec7302cf71582425adf.pdf",
+      "content_sha256": "49a0bae6db5cb6ba583335df8e0c82a877b43c56ae5d125539fb4e909c907167",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-7-4-7",
@@ -1172,7 +1428,11 @@
       ],
       "summary": "一般受拉支撑 ≤400；吊车桁架下弦 ≤200；硬钩起重机支撑 ≤300；永久+风组合下受压 ≤250；≥60m 桁架受拉弦杆/腹杆 300(静)/250(动)；张紧圆钢或钢索不受限；柱间支撑按拉杆设计时柱轴力按无支撑考虑。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://www.gdgooven.com/document9/1324.html"
+      "source": "https://www.gdgooven.com/document9/1324.html",
+      "content_sha256": "03d7359ef0927913de9975adefbe4ca20f50b2f27dd43f047fe2192295a6db87",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-17-3-13",
@@ -1190,7 +1450,11 @@
       ],
       "summary": "交叉支撑及成对单斜杆支撑斜杆长细比 >130 时内力计算可不计压杆作用、仅按受拉斜杆计算；结构超过两层时长细比不应大于 180。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "http://tuzhi.jianbiaoku.com/webarbs/book/198/3733796.shtml"
+      "source": "http://tuzhi.jianbiaoku.com/webarbs/book/198/3733796.shtml",
+      "content_sha256": "f90aac436022f6810dd04be3fd02705d9c03cdb11faa0739bca9d9e7a9c710b4",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-7-4-2",
@@ -1207,7 +1471,11 @@
       ],
       "summary": "交叉腹杆平面内 l0 取节点中心到交叉点距离；拉杆平面外 l0=l；压杆按相交另一杆拉/压及交叉点是否中断分情况折减。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://www.gdgooven.com/document9/1324.html"
+      "source": "https://www.gdgooven.com/document9/1324.html",
+      "content_sha256": "f2d7fe4e4d02e5380a1115eae4c1ddc412a4c37cfc6c1119b3046136942abd36",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-11-2-1",
@@ -1225,7 +1493,11 @@
       ],
       "summary": "σ=N/(lw·he)≤ft^w 或 fc^w，he 取较薄件厚（T 形取腹板厚）；弯剪处 √(σ²+3τ²)≤1.1·ft^w；三级对接焊缝抗拉折减；动载疲劳且拉应力垂直焊缝轴线时严禁部分焊透。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://gf.cabr-fire.com/article-34529.htm"
+      "source": "https://gf.cabr-fire.com/article-34529.htm",
+      "content_sha256": "b2cbd67387f0ac745093718a073fcb4ff060305f4ee7c4a454d2c145f5fd17e1",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-11-2-2",
@@ -1243,7 +1515,11 @@
       ],
       "summary": "正面 σf=N/(he·lw)≤βf·ff^w（静力/间接动力 βf=1.22，直接动力 1.0）；侧面 τf≤ff^w；综合 √[(σf/βf)²+τf²]≤ff^w；he=0.7hf(b≤1.5) 或 0.7(hf−b)；lw=实长−2hf。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://gf.cabr-fire.com/article-34529.htm"
+      "source": "https://gf.cabr-fire.com/article-34529.htm",
+      "content_sha256": "c5ac031c22aae4d2f8e57bf4a65a25679d794330c7d1ea683120fadf17b1f4f1",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-11-2-6",
@@ -1259,7 +1535,11 @@
       ],
       "summary": "角焊缝长度超过 60·hf 后内力分布不均，超过部分可不计入或全长承载力折减，有效计算长度不应超过 180·hf。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://gf.cabr-fire.com/article-34529.htm"
+      "source": "https://gf.cabr-fire.com/article-34529.htm",
+      "content_sha256": "5976055bb1366e5d2a6f53d50bd14b769174f58e76858ae25cec117e1d00f7b4",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-FFW-TAB",
@@ -1280,7 +1560,11 @@
       ],
       "summary": "ff^w：E43=160、E50=200、E55=220、E60=240 N/mm²；按较弱板件 fu 选焊条：<470→E43、470~520→E50、≥520→E55；Q235B 配 E43 焊条/ER50-6 焊丝。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://www.ideastatica.com/zh/support-center/theoretical-background/check-of-components-according-to-chinese-standard-gb"
+      "source": "https://www.ideastatica.com/zh/support-center/theoretical-background/check-of-components-according-to-chinese-standard-gb",
+      "content_sha256": "b4e151336e01e4ac23da1ead53b52e25db42057293a236cbb30fd1639a926d48",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-11-4-2",
@@ -1302,7 +1586,11 @@
       ],
       "summary": "单栓抗剪 Nv^b=0.9·k·nf·μ·P（k 孔型系数 1.0/0.85/0.7/0.6）；抗拉 Nt^b=0.8P；拉剪 Nv/Nv^b+Nt/Nt^b≤1.0；10.9S M16 P=100kN、μ=0.35 单剪≈31.5kN。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://gf.cabr-fire.com/article-34548.htm"
+      "source": "https://gf.cabr-fire.com/article-34548.htm",
+      "content_sha256": "796bffe5df2bff108982fdd05a4dee094943e030bb0fb84e9c1635e3404f0c04",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-MU-P",
@@ -1324,7 +1612,11 @@
       ],
       "summary": "Q235 μ：喷硬质石英砂/铸钢棱角砂 0.45、抛丸喷砂 0.40、钢丝刷/干净轧制面 0.30，μ≤0.45；P(kN) 8.8级 M16=80/M20=125/M24=175，10.9级 M16=100/M20=155/M22=190/M24=225；大六角 GB/T 1228+1231、扭剪型 GB/T 3632。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "http://www.hfgt.cc/news/fang-ju-guan-jie-dian-neng"
+      "source": "http://www.hfgt.cc/news/fang-ju-guan-jie-dian-neng",
+      "content_sha256": "ebc4a70cdebb9bfc97e11fdb347c351bd3ba1b1fc7ffa03414582ba5f0c25441",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50661-8-2-3",
@@ -1344,7 +1636,11 @@
       ],
       "summary": "一级焊缝 100% 无损检测、二级 ≥20% 抽检、三级外观检查；仅全焊透可评一/二级，质量等级≠强度等级；UT 按 GB/T 11345 B 级 Ⅱ 级合格、RT 按 GB/T 3323 B 级；C/D 级焊后 24h、≥690MPa 或调质 48h 后验收。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "http://3.jianbiaoku.com/webarbs/book/12098/315323.shtml"
+      "source": "http://3.jianbiaoku.com/webarbs/book/12098/315323.shtml",
+      "content_sha256": "cc1ef8bdafa8bda7e0e9c84374910e5ca6913ed9d9dd285abad61154cbcb4b90",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50205-5-2",
@@ -1365,7 +1661,11 @@
       ],
       "summary": "5.2.4 一/二级焊缝无损检测为强条；组合焊缝加强焊脚 hk≥t/4 且≤10mm(偏差0~+4)；有疲劳要求角焊缝 hf −1~+2mm、手工焊 10% 可 −1~+3mm；坡口角度 ±5°、钝边 ±1.0mm；钢管对接 t≤6 宜 I 形坡口加垫板单面全焊透、t>6 宜 V 形。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://www.gdgooven.com/document9/13306.html"
+      "source": "https://www.gdgooven.com/document9/13306.html",
+      "content_sha256": "7d3539f0e96e23bf1296f60c3bf76c78c367382c0907b24a3206644a5b9e1775",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-55006-7-2",
@@ -1385,7 +1685,11 @@
       ],
       "summary": "首次采用的钢材/焊材/方法/接头/位置/热处理组合须做焊接工艺评定并编制作业指导书；抽样除裂纹外不合格率<2%合格、>5%不合格、2~5%加检≤3%合格，有裂纹加倍抽查；动载疲劳严禁塞焊槽焊电渣焊气电立焊（4.4.6）。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://www.mohurd.gov.cn/file/2021/20210714/c3df8efaa423dec7302cf71582425adf.pdf"
+      "source": "https://www.mohurd.gov.cn/file/2021/20210714/c3df8efaa423dec7302cf71582425adf.pdf",
+      "content_sha256": "844c7584597eaaf9b7e15830d7b1d67da72cd3bf1c3bbf996485629d4ae9482a",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-1142-K",
@@ -1407,7 +1711,11 @@
       ],
       "summary": "k：标准孔1.0/大圆孔0.85/槽孔垂直长向0.7/平行长向0.6；0.9=1/1.111 抗力分项系数；板束总厚>10d 宜试验定施工参数与受剪承载力；P=(0.9³/1.2)·fu·Ae（8.8级 fu=830、10.9级1040 N/mm²），表值取5kN整倍。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://gf.cabr-fire.com/article-34548.htm"
+      "source": "https://gf.cabr-fire.com/article-34548.htm",
+      "content_sha256": "60cbecabf8ab3046b5fe9afd5e5408db8f959bc63196ef3ef8f0f2bb3fe5853a",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-1142-NT",
@@ -1426,7 +1734,11 @@
       ],
       "summary": "杆轴受拉 Nt^b=0.8P（防螺栓松弛）；剪拉同时作用 Nv/Nv^b+Nt/Nt^b≤1.0（直线相关）；推导 Nv=0.9knfμ(P−Nt)=Nv^b(1−0.8Nt/Nt^b)。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://gf.cabr-fire.com/article-34548.htm"
+      "source": "https://gf.cabr-fire.com/article-34548.htm",
+      "content_sha256": "1c7043dbcdb3ff8e26aa585b8d050afab6321fa1e8fd0f2730776b465e00b595",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-1142-NET",
@@ -1445,7 +1757,11 @@
       ],
       "summary": "主板1-1：N'=N(1−0.5n1/n)、An=(b−n1d0)t、σ=N'/An≤f；拼接板2-2：N'=0.5N(1−0.5n2/n)；净截面断裂 σ=(1−0.5n1/n)N/An≤0.7fu；承压型与普通螺栓同、不折减。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://cdnvideo.stdu.edu.cn/cemsvideo/wl044/ziyuan/4-14.pdf"
+      "source": "https://cdnvideo.stdu.edu.cn/cemsvideo/wl044/ziyuan/4-14.pdf",
+      "content_sha256": "287302be4982392388d4ad22aff1d44231393a024ad276238baa291e73b07502",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-1143",
@@ -1463,7 +1779,11 @@
       ],
       "summary": "预拉力施拧同摩擦型；抗剪/抗拉按普通螺栓（剪切面在螺纹处取 Ae），ftb≈0.48fub；剪拉 √[(Nv/Nvb)²+(Nt/Ntb)²]≤1.0 且 Nv≤Nc^b/1.2（1.2 为外拉力下承压降低系数）。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://gf.cabr-fire.com/article-34548.htm"
+      "source": "https://gf.cabr-fire.com/article-34548.htm",
+      "content_sha256": "96ce9728df7fd7471844d8e510cd3c8c41d07cbf9c357e789f1500f3211b14b3",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-1153-4",
@@ -1482,7 +1802,11 @@
       ],
       "summary": "直接承受动力荷载的抗剪连接应采用摩擦型；承压型不得用于直接承受动力荷载结构、不宜用于反向内力，且抗剪承压型正常使用极限状态应符合摩擦型要求；环境温度100~150℃承载力降低10%；仅受拉承压型不要求摩擦面抗滑移处理。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://gf.cabr-fire.com/m/article-34549.htm"
+      "source": "https://gf.cabr-fire.com/m/article-34549.htm",
+      "content_sha256": "f6370396f8de682d21d04fd94875eeebe5f35201b7acfdd1eb3df968bc88d02b",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50017-1152",
@@ -1506,7 +1830,11 @@
       ],
       "summary": "钻成孔；摩擦型孔径比d大1.5~2.0mm（承压型1.0~1.5mm），截面削弱取d+4与d0较大者；最小中心距3d0、顺内力边距2d0、垂直剪切边1.5d0、轧制/自动气割边高强螺栓1.2d0；最大中心距外排8d0或12t、中间排垂直16d0或24t。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://gf.cabr-fire.com/article-13801.htm"
+      "source": "https://gf.cabr-fire.com/article-13801.htm",
+      "content_sha256": "665b55afec8590829e608946fafb79fc4a1ce51aa63ea083b5efa52ee7602267",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     },
     {
       "id": "GB-50205-63",
@@ -1533,7 +1861,28 @@
       ],
       "summary": "扭矩系数0.110~0.150(标准差≤0.010)、终拧扭矩Tc=k·Pc·d、初拧≈0.5Tc且当天完成；强条6.3.1摩擦面抗滑移系数试验与复验(每2000t一批3组试件)；终拧完成1h后48h内检查(节点10%≥10个、每节点螺栓10%≥2个)；扭剪型梅花头未拧掉≤5%；丝扣外露2~3扣(允许10%为1或4扣)；严禁气割扩孔、扩后≤1.2d；镀锌高强螺栓镀层≥40μm。",
       "file": "knowledge/05_钢结构焊接与表面处理.md",
-      "source": "https://gf.cabr-fire.com/article-1999.htm"
+      "source": "https://gf.cabr-fire.com/article-1999.htm",
+      "content_sha256": "0d953c162a779e084ab38687f25363a06c039cc66b2d8c331ea49ed5c45af96f",
+      "review_status": "pending_human_review",
+      "reviewed_by": null,
+      "reviewed_at": null
     }
-  ]
+  ],
+  "provenance": {
+    "version": "1.0",
+    "hash_algo": "sha256",
+    "stamped_at": "2026-12-26T10:58:47",
+    "fields": [
+      "id",
+      "cat",
+      "standard",
+      "title",
+      "summary",
+      "keywords",
+      "file",
+      "source"
+    ],
+    "default_status": "pending_human_review",
+    "policy": "条目须经人工 approve 方为 reviewed；篡改内容会使 content_sha256 不符"
+  }
 }

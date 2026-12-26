@@ -40,7 +40,9 @@ for _p in (ROOT, HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+import capabilities  # noqa: E402
 import spec as spec_mod  # noqa: E402
+import trust  # noqa: E402
 
 DEFAULT_OUT_ROOT = r"D:\deliverables\接收项目\2026-12-23\pipeline_out"
 AGENT_SPEC_PATH = os.path.join(HERE, "specs", "agent_last_spec.json")
@@ -512,9 +514,10 @@ def dfm_check(params):
         except Exception:
             return {"ok": False, "text": "params 需要 JSON 对象，如 {\"wall_mm\": 3, \"hole_d_mm\": 9, \"edge_dist_mm\": 12, \"hole_pitch_mm\": 76}"}
     if not isinstance(params, dict):
-        return {"ok": False, "text": "params 需要 dict"}
+        return {"ok": False, "status": "needs_input", "text": "params 需要 dict"}
     rep = dfm_mod.check_params(params)
-    return {"ok": "error" not in rep, "report": rep, "text": dfm_mod.render_md(rep)}
+    return {"ok": "error" not in rep, "status": rep.get("status", "ok" if "error" not in rep else "needs_input"),
+            "report": rep, "text": dfm_mod.render_md(rep)}
 
 
 def gdt_lookup(query=""):
@@ -545,11 +548,16 @@ def kb_search(query="", standard="", cat="", entry_id="", limit=8):
     rows = _kb.search(data, query, standard, cat, entry_id)
     total = len(rows)
     rows = rows[:max(1, int(limit or 8))]
-    lines = ["# 知识库检索：命中 %d 条（显示 %d 条）" % (total, len(rows)), ""]
+    ents = data.get("entries") or []
+    rev = sum(1 for e in ents if e.get("review_status") == "reviewed")
+    pend = sum(1 for e in ents if e.get("review_status") not in ("reviewed", "revoked"))
+    lines = ["# 知识库检索：命中 %d 条（显示 %d 条）" % (total, len(rows)),
+             "（知识库审核状态：已人工审核 %d / 待人工复核 %d；待复核条目仅作参考，不算已审核依据）" % (rev, pend), ""]
     for e in rows:
         lines.append(_kb.format_entry(e))
         lines.append("")
     return {"ok": True, "total": total, "entries": rows,
+            "review_status": {"reviewed": rev, "pending": pend},
             "text": "\n".join(lines) if rows else "未命中；可试试 --list 或更短的关键词。"}
 
 
@@ -565,17 +573,62 @@ def preflight_check(params=None):
     for c in r["checks"]:
         lines.append("- %s %s [%s] %s" % (
             "PASS" if c["ok"] else "FAIL", c["code"], c["std"], c["detail"]))
-    return dict(r, text="\n".join(lines))
+    return dict(r, status="ok" if r["ok"] else "needs_input", text="\n".join(lines))
 
 
-def check_drawing(file_path, truth=None):
+def capability_matrix(query=""):
+    """查能力矩阵：每个工具的 verified/stable/pilot/blocked 等级与证据、明确不支持的边界。"""
+    m = capabilities.matrix()
+    return {"ok": True, "status": "ok", "counts": m["counts"], "blocked": m["blocked"],
+            "text": capabilities.render_text(m, query)}
+
+
+def tolerance_chain_check(chain=None):
+    """尺寸链/公差累积计算（极值法 + 均方根法，确定性数学）。"""
+    import tolerance_chain as tc
+    if isinstance(chain, str):
+        try:
+            chain = json.loads(chain)
+        except Exception as e:
+            return {"ok": False, "status": "needs_input", "text": "尺寸链 JSON 解析失败：%s" % e}
+    if chain is None:
+        return {"ok": False, "status": "needs_input",
+                "text": "需要尺寸链对象：{\"name\":\"...\",\"links\":[{\"name\":\"A\",\"nominal\":40,\"tol_plus\":0.05,\"tol_minus\":0.05,\"dir\":1}],\"total\":可选}"}
+    r = tc.check(chain)
+    return dict(r, text=tc.render_text(r))
+
+
+def kb_provenance(entry_id=""):
+    """知识库来源指纹与人工审核状态核验（V3.1）。"""
+    kb_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "knowledge")
+    if kb_dir not in sys.path:
+        sys.path.insert(0, kb_dir)
+    import provenance
+    r = provenance.verify()
+    if entry_id:
+        kb = provenance._load()
+        e = next((x for x in kb.get("entries") or [] if x.get("id") == entry_id), None)
+        r["entry"] = e
+    r.setdefault("status", "ok" if r.get("ok") else "failed")
+    text = "# 知识库来源核验：%s\n%s" % ("通过" if r.get("ok") else "不通过", r.get("detail"))
+    if r.get("mismatch"):
+        text += "\n指纹不符（内容被改过）：%s" % "、".join(r["mismatch"][:10])
+    if r.get("unstamped"):
+        text += "\n未打标条目：%s" % "、".join(str(x) for x in r["unstamped"][:10])
+    text += "\n人工审核：python knowledge/provenance.py approve <条目id> --by <审核人>（未审核条目只作参考）"
+    r["text"] = text
+    return r
+
+
+def check_drawing(file_path, truth=None, extra=None):
     if not file_path or not os.path.isfile(file_path):
-        return {"ok": False, "text": "文件不存在：%s（给 PDF 或 DXF 的完整路径）" % file_path}
+        return {"ok": False, "status": "needs_input", "text": "文件不存在：%s（给 PDF 或 DXF 的完整路径）" % file_path}
     import drawing_check
-    rep = drawing_check.check(file_path, truth)
+    rep = drawing_check.check(file_path, truth, extra=extra)
     md = drawing_check.render_md(rep)
-    cnt = rep.get("count") or {}
-    return {"ok": True, "overall": rep.get("overall"), "count": cnt, "text": md[:6000]}
+    cnt = rep.get("summary") or {}
+    return {"ok": True, "status": rep.get("status", "ok"), "overall": rep.get("summary", {}).get("status"),
+            "count": cnt, "extra": (rep.get("extra_checks") or {}).get("status"), "text": md[:6000]}
 
 
 def install_material_lib():
@@ -600,8 +653,20 @@ def read_report(out_dir):
     with open(pj, "r", encoding="utf-8") as f:
         rep = json.load(f)
     import ai_bridge
-    return {"ok": True, "digest": ai_bridge._digest(rep), "report_md": pm,
-            "text": result_summary(rep) + "\n\n完整报告：%s" % pm}
+    ds = None
+    dsp = os.path.join(out_dir, "delivery_status.json")
+    if os.path.isfile(dsp):
+        try:
+            ds = json.load(open(dsp, "r", encoding="utf-8"))
+        except Exception:
+            ds = None
+    txt = result_summary(rep) + "\n\n完整报告：%s" % pm
+    if ds:
+        txt += "\n交付状态：%s%s｜风险分 %s/100（%s）" % (
+            ds.get("status"), ("（%s）" % ds.get("code")) if ds.get("code") else "",
+            (ds.get("risk") or {}).get("score"), (ds.get("risk") or {}).get("level"))
+    return {"ok": True, "status": rep.get("status") or (ds or {}).get("status") or "ok",
+            "digest": ai_bridge._digest(rep), "report_md": pm, "delivery": ds, "text": txt}
 
 
 def list_outputs(root=None):
@@ -624,6 +689,10 @@ def result_summary(report):
     lines = []
     ok = not (report.get("errors") or [])
     lines.append("流水线结果：%s（耗时 %.1f s）" % ("全部通过，0 错误" if ok else "有 %d 个错误" % len(report["errors"]), report.get("elapsed_s") or 0))
+    if report.get("status"):
+        rk = report.get("risk") or {}
+        lines.append("交付状态：%s%s" % (report["status"], (
+            "｜风险分 %s/100（%s）" % (rk.get("score"), rk.get("level"))) if rk else ""))
     lines.append("设计单：%s，材料 %s" % (s.get("title"), s.get("material")))
     parts = report.get("parts") or {}
     for k, label in (("base", "底板"), ("upright", "立板"), ("gusset", "筋板")):
@@ -680,18 +749,18 @@ def run_pipeline(spec=None, spec_path=None, out_dir=None, do_drawings=True, conf
         try:
             sp, warns = spec_mod.validate(spec)
         except spec_mod.SpecError as e:
-            return {"ok": False, "stage": "validate", "text": "设计单校验不通过，未建模：" + "；".join(e.errors)}
+            return {"ok": False, "status": "needs_input", "stage": "validate", "text": "设计单校验不通过，未建模：" + "；".join(e.errors)}
     elif spec_path:
         if not os.path.isfile(spec_path):
-            return {"ok": False, "stage": "validate", "text": "设计单文件不存在：%s" % spec_path}
+            return {"ok": False, "status": "needs_input", "stage": "validate", "text": "设计单文件不存在：%s" % spec_path}
         try:
             sp, warns = spec_mod.load(spec_path)
         except Exception as e:
-            return {"ok": False, "stage": "validate", "text": "设计单校验不通过，未建模：%s" % e}
+            return {"ok": False, "status": "needs_input", "stage": "validate", "text": "设计单校验不通过，未建模：%s" % e}
     else:
-        return {"ok": False, "stage": "validate", "text": "需要 design spec 或 spec_path"}
+        return {"ok": False, "status": "needs_input", "stage": "validate", "text": "需要 design spec 或 spec_path"}
     if not confirmed:
-        return {"ok": False, "stage": "confirm", "need_confirm": True, "spec": sp,
+        return {"ok": False, "status": "needs_input", "stage": "confirm", "need_confirm": True, "spec": sp,
                 "text": "这一步会在 SolidWorks 里真实建模出图，需要你本人确认后才执行。\n" + spec_summary(sp) +
                         "\n确认请明确回复「确认」（工具侧传 confirmed=true）；不确认就什么都不动。"}
     if spec is not None:
@@ -701,6 +770,17 @@ def run_pipeline(spec=None, spec_path=None, out_dir=None, do_drawings=True, conf
         spec_path = os.path.abspath(AGENT_SPEC_PATH)
     ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     out_dir = os.path.abspath(out_dir or os.path.join(DEFAULT_OUT_ROOT, "%s_%s" % (sp["name"], ts)))
+    # V3.1 审批审计链：用户明确确认后先落 approval.json（绑定设计单指纹），runner 会复核指纹
+    try:
+        os.makedirs(out_dir, exist_ok=True)
+        with open(os.path.join(out_dir, "approval.json"), "w", encoding="utf-8", newline="\n") as f:
+            json.dump({"mode": "chat_confirmed", "confirmed": True, "confirmed_by": "user_chat",
+                       "confirmed_at": datetime.datetime.now().isoformat(timespec="seconds"),
+                       "spec_sha256": trust.sha256_obj(sp),
+                       "spec_path": os.path.abspath(spec_path) if spec_path else None},
+                      f, ensure_ascii=False, indent=1)
+    except Exception as e:
+        return {"ok": False, "status": "failed", "stage": "approval", "text": "审批记录写入失败：%r" % (e,)}
     if runner_fn is None:
         import runner as runner_mod
         runner_fn = runner_mod.run
@@ -709,16 +789,29 @@ def run_pipeline(spec=None, spec_path=None, out_dir=None, do_drawings=True, conf
         report = runner_fn(spec_path, out_dir, do_drawings=do_drawings)
     except Exception as e:
         traceback.print_exc()
-        return {"ok": False, "stage": "run", "text": "流水线执行异常：%r" % (e,)}
+        if trust.is_sw_unavailable(e):
+            # deck_only 降级：SW 不在线 → 只给手动步骤，不建模不出图，不伪造通过
+            try:
+                mp = manual_plan(spec=sp)
+                steps = mp.get("text") or ""
+            except Exception:
+                steps = ""
+            return {"ok": False, "status": "deck_only", "code": "SW_UNAVAILABLE", "stage": "run",
+                    "out_dir": out_dir,
+                    "text": "连不上 SolidWorks，本次降级为 deck_only（只给手动步骤，未建模、未出图、未伪造成功）：%s\n%s" % (e, steps)}
+        return {"ok": False, "status": "failed", "stage": "run", "text": "流水线执行异常：%r" % (e,)}
     import ai_bridge
     try:
         digest = ai_bridge._digest(report)
     except Exception:
         digest = {}
     ok = not (report.get("errors") or [])
-    return {"ok": ok, "stage": "done", "out_dir": report.get("out_dir") or out_dir,
+    rk = report.get("risk") or {}
+    return {"ok": ok, "status": report.get("status") or trust.from_bool(ok), "stage": "done",
+            "out_dir": report.get("out_dir") or out_dir,
             "report_md": os.path.join(report.get("out_dir") or out_dir, "report.md"),
             "digest": digest, "errors": report.get("errors") or [], "warnings": report.get("warnings") or [],
+            "risk": {"score": rk.get("score"), "level": rk.get("level"), "blocking": rk.get("blocking")} if rk else None,
             "elapsed_s": round(time.time() - t0, 1), "text": result_summary(report)}
 
 
@@ -732,6 +825,8 @@ def agent_help(args=None):
         "5) 要体检：把 PDF/DXF 路径发我「帮我检查这张图」，或给 DFM 参数（壁厚/孔径/边距/孔距）查防 NG。",
         "6) 查产物：「有哪些输出」「读一下某某目录的报告」。",
         "7) 查制图标准与知识库：「焊缝符号怎么标」「GB/T 324」「孔边距要求」→ kb_search；给参数做出图前合规预检 → preflight_check。",
+        "8) 查能力等级与边界：「这个系统能做什么/哪些不能做」→ capability_matrix（verified/stable/pilot/blocked 四级标签；blocked 能力返回 CAPABILITY_GAP，不谎报成功）。",
+        "9) 算公差链：「A 40±0.05、B 30±0.03、槽宽 4±0.02 减环，总长公差多少」→ tolerance_chain_check（极值法+均方根法）；查知识库来源指纹与人工审核状态 → kb_provenance。",
         "未确认前不会动 SolidWorks；自动建模范围目前是「底板+立板+1~2 片三角筋板」这一种板式支架。",
     ])}
 
@@ -751,7 +846,7 @@ TOOL_SPECS = [
     {"name": "manual_plan", "fn": lambda spec=None, text=None: manual_plan(spec, text),
      "description": "按具体设计单或口语需求，生成带数值的手把手手动制作步骤（底板/孔/立板/筋板/装配/工程图）。",
      "parameters": {"type": "object", "properties": {"text": {"type": "string", "description": "口语需求原文"}, "spec": {"type": "object", "description": "设计单对象（可选）"}}}},
-    {"name": "parse_requirement", "fn": lambda text="": (lambda r: dict(r, ok=r.get("ok"), text=(spec_summary(r["spec"]) + ("\n提醒：" + "；".join((r.get("warnings") or []) + (r.get("notes") or [])) if (r.get("warnings") or r.get("notes")) else "") if r.get("ok") else "需求还缺信息，请补充：" + "；".join(r.get("missing") or r.get("errors") or []))))(parse_requirement(text)),
+    {"name": "parse_requirement", "fn": lambda text="": (lambda r: dict(r, ok=r.get("ok"), status=("ok" if r.get("ok") else "needs_input"), text=(spec_summary(r["spec"]) + ("\n提醒：" + "；".join((r.get("warnings") or []) + (r.get("notes") or [])) if (r.get("warnings") or r.get("notes")) else "") if r.get("ok") else "需求还缺信息，请补充：" + "；".join(r.get("missing") or r.get("errors") or []))))(parse_requirement(text)),
      "description": "把用户口语需求解析成板式支架设计单（确定性解析，不编数）：返回是否完整、缺什么、设计单摘要。只草拟，不建模。",
      "parameters": {"type": "object", "properties": {"text": {"type": "string", "description": "用户的原始需求描述"}}, "required": ["text"]}},
     {"name": "run_pipeline", "fn": run_pipeline,
@@ -792,6 +887,15 @@ TOOL_SPECS = [
     {"name": "install_material_lib", "fn": lambda: install_material_lib(),
      "description": "把随附 gb_steel.sldmat 材质库安装到 SolidWorks 自定义材料目录（覆盖前备份）。",
      "parameters": {"type": "object", "properties": {}}},
+    {"name": "capability_matrix", "fn": lambda query="": capability_matrix(query),
+     "description": "能力矩阵：列出每个工具的证据等级（verified/stable/pilot/blocked）与限制，以及明确不支持的 blocked 能力（返回 CAPABILITY_GAP，不谎报成功）。",
+     "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "关键词过滤（可选）"}}}},
+    {"name": "tolerance_chain_check", "fn": lambda chain=None: tolerance_chain_check(chain),
+     "description": "尺寸链/公差累积计算：极值法与均方根法，输入 {name, links:[{name, nominal, tol_plus, tol_minus, dir(1增环/-1减环)}]}，缺字段列清单不编数。",
+     "parameters": {"type": "object", "properties": {"chain": {"type": "object", "description": "尺寸链对象"}}}},
+    {"name": "kb_provenance", "fn": lambda entry_id="": kb_provenance(entry_id),
+     "description": "知识库来源核验：每条国标条目的内容 SHA256 指纹与人工审核状态（已审核/待人工复核/被改过）。",
+     "parameters": {"type": "object", "properties": {"entry_id": {"type": "string", "description": "可选：看某条详情"}}}},
 ]
 
 _TOOLS = {t["name"]: t for t in TOOL_SPECS}
@@ -808,13 +912,19 @@ def tool_schemas(names=None):
 
 
 def dispatch(name, args=None):
-    """执行工具，返回 dict；工具内的 print 一律进 stderr，避免污染 MCP/CLI 输出。"""
+    """执行工具，返回 dict；工具内的 print 一律进 stderr，避免污染 MCP/CLI 输出。
+
+    V3.1：未登记/未知工具返回 CAPABILITY_GAP（不谎报成功）；每个结果都带统一 status 词表
+    （ok / needs_input / deck_only / failed）与 capability 等级。
+    """
     t = _TOOLS.get(name)
     if not t:
-        return {"ok": False, "text": "没有这个工具：%s（可用：%s）" % (name, "、".join(_TOOLS))}
+        return {"ok": False, "status": "failed", "code": "CAPABILITY_GAP", "tool": name,
+                "text": "CAPABILITY_GAP：没有这个工具（不具备该能力）：%s（可用：%s）。"
+                        "可用 capability_matrix 查已登记能力与边界。" % (name, "、".join(_TOOLS))}
     args = args or {}
     if not isinstance(args, dict):
-        return {"ok": False, "text": "参数必须是 JSON 对象"}
+        return {"ok": False, "status": "failed", "tool": name, "text": "参数必须是 JSON 对象"}
     buf = io.StringIO()
     t0 = time.time()
     try:
@@ -823,10 +933,13 @@ def dispatch(name, args=None):
     except TypeError as e:
         r = {"ok": False, "text": "参数不对：%s" % e}
     except Exception as e:
-        r = {"ok": False, "text": "工具 %s 执行异常：%r" % (name, e), "trace": traceback.format_exc()[-800:]}
+        st = "deck_only" if trust.is_sw_unavailable(e) else "failed"
+        r = {"ok": False, "status": st, "text": "工具 %s 执行异常：%r" % (name, e), "trace": traceback.format_exc()[-800:]}
     if not isinstance(r, dict):
         r = {"ok": True, "text": str(r)}
     r.setdefault("tool", name)
+    r["status"] = trust.from_legacy(r)
+    r["capability"] = {"id": name, "level": capabilities.tool_level(name) or "unregistered"}
     r["_elapsed_s"] = round(time.time() - t0, 1)
     noise = buf.getvalue().strip()
     if noise:

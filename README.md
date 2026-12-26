@@ -1,10 +1,12 @@
-# SolidWorks Copilot V3.0.0
+# SolidWorks Copilot V3.1.0
 
 给 SolidWorks 2023 配的本地「带教 + 交图把关」工具（V1 面板）+「设计单到工程图/下料」的参数化生成流水线（V2 `pipeline/`）+「会答、会带、确认后替你干」的自建智能体（V2.1 `pipeline/agent.py`、`agent_mcp.py`）+ 钣金/焊件模块识别与带教（V2.2）+ 四项 MIT 开源能力搬运（V2.3：Nestbolt 套料、ezdxf 几何体检、早绑定与中英文基准面、STA COM Worker）+ 国标钣金展开参数化建模（V2.4：天圆地方、裤形 Y 字三通）+ 装配式波纹钢板锥底粮仓参数化建模与下料（V2.5）。定位：**AI 设计辅助人工作图**。
 
 V1 面板只在本机 `127.0.0.1:8765` 运行，不联网、不上传模型；V2 流水线可选接本机/云端 OpenAI 兼容 LLM 端点（不配也能用手填设计单）。
 
-版本：`3.0.0`（见 `VERSION`、`CHANGELOG.md`）
+版本：`3.1.0`（见 `VERSION`、`CHANGELOG.md`）
+
+**V3.1 可信交付层（2026-12-26）**：把 GitHub 四个同类项目的做法融进系统——① 能力矩阵 `capabilities.json` + `capabilities.py`（17 工具 + 7 项 blocked：verified 13 / stable 3 / pilot 1 / blocked 7；未登记/blocked → `CAPABILITY_GAP`，不谎报）；② 统一状态词表 + 结构化 Trace `trust.py`（ok / needs_input / deck_only / failed）；③ 交付新鲜度门禁 `freshness.py`（旧文件拒绝交付 `STALE_ARTIFACT` + `artifacts.json` 落盘清单 + SHA256 回读）；④ 0–100 风险分 `risk.py`；⑤ 图纸追加 4 项确定性检查（BOM—气泡一致 / 重复标注 / 纸面边界 / 尺寸链）；⑥ 知识库溯源 `knowledge/provenance.py`（83 条内容指纹 + 人工审核三态，默认全部待人工复核）；⑦ 尺寸链/公差累积 `pipeline/tolerance_chain.py`（极值法 + 均方根法 + MMC 奖励公差）+ `tolerance_chain_check` 工具；⑧ `runner` 落 `approval.json` / `trace.json` / `artifacts.json` / `delivery_status.json` / `delivery_blocked.json`；⑨ 智能体新增 3 工具（共 17 个），`run_pipeline` 确认时写审批记录、SW 不可用降级 `deck_only` 只给手动步骤；⑩ `tests/test_v31_trust.py` 19 项 + `tests/test_reliability.py` **43 场景（12 正常 + 31 故障注入）** 全过。
 
 **粮仓 V3.0.0 节点板通孔实建 + 支撑复核（2026-12-25）**：在 V2.9 基础上两项增量。① **节点板 φ18 通孔实建**：`grain_silo.hole_poly()/hole_loop()` 生成 36 边形孔环（对边 18.0 = φ18），`brace_layout()` 每块节点板增 `holes`（= 穿螺栓锚点，96 孔 = 纯横撑 16×2 + 共用 16×4）；`build_silo_bolted._poly3d(..., holes_mm=)` 在同一 3D 草图内画外轮廓 + 孔环 → 平面曲面（带内环）→ 一次加厚成真实通孔（验证：2 孔板 78 面、4 孔板 151 面、体积差 0.0 mm³）；96 孔扣材料 2.307 kg，实体总数仍 864，11818.269 kg / 1.5055 m³。② **柱间支撑复核** `pipeline/brace_check.py`：风（βz·μs·μz·w0·D·H）+ 地震（γ0·α1·0.85·mg）取大 → 8 跨均摊 → 斜撑轴力 → 7 项校核（长细比 λ=65.9≤150、稳定 φAf=202.5 kN、抗拉、2×M16 抗剪 56.3 kN（控制，利用率 21%）、承压、节点板净截面、围焊 hf6），体系弹性储备 ≈4.8 倍；输入为示例占位值（`柱间支撑复核输入参数_V3.0.json` 可改键复算，须结构工程师确认后用于施工）。`gen_silo_v30_docs.py` 重量表扣孔（理论 12,142.9→12,140.6 kg）、清单新增第六节孔位表、DXF 图号 LC-V3.0-xx + 技术要求第 14 条；`_verify_silo_v30.py` **76 项全 PASS（VERIFY_V30）**；`_finalize_v30_images.py` 出 12 张效果图+手机版。成品与 `交付说明_V3.0.md` 在 `D:/deliverables/粮仓/2026-12-25_V3.0/`。
 
@@ -242,7 +244,11 @@ python tests\test_five_ports.py
 python tests\test_three_localized.py
 python tests\test_pipeline.py
 python tests\test_agent.py
+python -m pytest tests\test_v31_trust.py tests\test_reliability.py -q
 ```
+
+- V3.1 新增：`tests/test_v31_trust.py`（能力矩阵 / 状态词表+Trace / 新鲜度 / 风险分 / 图纸追加检查 / 溯源 / 尺寸链 / 交付落盘，19 项）与 `tests/test_reliability.py`（43 场景：12 正常 + 31 故障注入，`python tests\test_reliability.py` 可单独打印清单与 `RELIABILITY: 43/43 pass`）。
+- 已知基线：`tests/test_three_localized.py::test_sw_connection_self_heal` 在部分环境存在 1 项历史失败（与 V3.1 改动无关，V3.0 基线即如此）。
 
 - 测试在 `tests/_sample_pdf`、`tests/_sample_dxf` 重新生成样例；真实国标 PDF 校准仅在样例文件存在时执行，不存在自动跳过。
 - 单测会临时改日志目录，不写生产 `logs/`；跑完 `git status` 应保持干净。
@@ -258,6 +264,7 @@ python tests\test_agent.py
 - `sketch_relation` 与 `undo` 的回读校验在缺少观测证据时只标 `uncertain`，不冒充成功。
 - 原生 TaskPane 插件依赖本机 .NET Framework 4.8 的 csc 编译；无管理员权限时使用用户级注册脚本。
 - 仅监听 `127.0.0.1`；不提供安装包、授权码与多版本兼容层（V1 为源码 + 脚本运行）。
+- V3.1 边界：能力等级按 `capabilities.json` 登记（evidence 字段写依据），blocked 能力只返回 `CAPABILITY_GAP` 不提供实现；新鲜度门禁按「本轮是否重写 + 时间戳」判定，无法识别「本轮重写了但内容仍是旧数据」；尺寸链 RSS 按 ±3σ 对称独立分布假设、未乘分布系数，量产前须用实测数据校准；知识库 83 条默认全部 `pending_human_review`，须人工 `provenance.py approve` 后才标 `reviewed`；风险分是确定性加权（`risk.py WEIGHTS`），不是统计模型；`review.visual_llm`、原生爆炸视图、运动仿真、钣金/焊件自动建模、形位公差自动标注均登记为 blocked，未实现。
 
 ---
 
@@ -312,3 +319,46 @@ python tests\test_agent.py
 真机实测（离线规则模式，SolidWorks 2023 SP1.0）：120×80×10、4×φ11 边距 15、立板 120×70×10、1 片 40×50×8 筋板、Q345B 热镀锌 → 需求解析一次正确 → 先给出手动方案（含孔心坐标、拉伸深度、质量估算）→ 确认后流水线 54.2 s、0 错误：配合 6/6、干涉 0 处、体积校验通过、工程图自动尺寸 [1,8,0]/[2,1,0]/[0,1,2]、标题栏 Q345B 质量 0.724/0.659/0.063 kg、下料合计 1.4460 kg。日志 `logs/agent_demo_20261224.log`，输出 `pipeline_out/bracket_120x80_20261224_111253`。
 
 已知边界：离线规则模式只认内置意图与支架类需求句式，自由问答需接 WorkBuddy(MCP) 或 LLM 端点；手动指导文本按 SW 2023 中文界面写，不同版本菜单名可能略有差异；自动建模仍限「底板+立板+1~2 片三角筋板」拓扑（钣金/焊件目前只做识别+带教+体检，不自动建模）。**SolidWorks 长时间运行后 `InsertModelAnnotations3` 可能静默返回空（工程图提示未带出自动尺寸）——重启 SolidWorks 再跑即恢复（2026-12-24 实测）。**
+
+---
+
+## V3.1 可信交付层（2026-12-26）—— 从「能出结果」到「结果可信、可追溯、不谎报」
+
+把 GitHub 上 4 个同类项目的做法逐项落进本系统（只借设计思路，不拷代码）：
+
+| 借鉴来源 | 落地模块 | 融进系统的做法 |
+|---|---|---|
+| wzyn20051216/solidworks-automation-skill（3,611★ MIT）「Tool success ≠ Task success」 | `capabilities.json` / `capabilities.py`、`freshness.py`、`trust.py`、`pipeline/runner.py`、`tests/test_reliability.py` | ① 能力矩阵四级标签：24 项 = **13 verified / 3 stable / 1 pilot / 7 blocked**，17 个工具全部登记（未登记工具 → `CAPABILITY_GAP`）；② 交付新鲜度门禁：本轮开始前快照目录，结束时「旧文件未重写」或 mtime 早于本轮 → `STALE_ARTIFACT` 拒绝交付；③ `artifacts.json` 落盘清单（路径/字节/mtime/SHA256）+ `verify_manifest()` 回读防篡改；④ 结构化 `trace.json`；⑤ 43 个可靠性场景（12 正常 + 31 故障注入） |
+| Haruhi764/OmniSolidWorks-Skill（184★ MIT）OmniGB Core | `drawing_check.drawing_extra()` | 图纸追加 4 项确定性检查：`X-BOM-BALLOON`（BOM 序号 ↔ 图上气泡一一对应、缺气泡/多气泡/缺序号 fail）、`X-DUP-DIM`（同值同上下文/同位置重复标注 warn）、`X-FRAME-BOUNDS`（带坐标标注越出纸面 fail）、`X-CHAIN`（各段之和≠总尺寸 fail、总=各段之和=封闭链 warn）；数据没给就标 manual 需人工 |
+| vanyu0710/Varen-AI-CAD（67★ AGPL，只学思路）审批与证据链 | `approval.json`、`knowledge/provenance.py` | ① 智能体确认后先落 `approval.json`（mode=chat_confirmed + 设计单 SHA256 指纹），runner 核验指纹不一致直接拒绝交付；CLI 直跑记 `cli_direct`；② 知识库 83 条全部打 `content_sha256`（8 字段内容指纹），审核三态 `pending_human_review → reviewed / revoked`，只有人工 `approve --by <审核人>` 才算已审核，篡改即 `mismatch` |
+| almightyshui/Mechanical-AI-Skill（45★ MIT）状态词表 + 风险分 + 绝不编造 | `trust.py`、`risk.py`、`pipeline/agent.py` | ① 统一状态词表 `ok / needs_input / deck_only / failed`：所有工具结果、`dfm_check`、`delivery_gates`、`drawing_check`、`run_pipeline` 都带 `status`；② SW 不可用 → `run_pipeline` 降级 `deck_only`（给手动步骤，明确「未建模、未出图、未伪造成功」）；③ 0–100 风险分（`risk.py WEIGHTS`，每因子可解释，阻断因子→failed，分数封顶 100）；④ 尺寸链/公差 `pipeline/tolerance_chain.py`（极值法 + RSS ±3σ 假设 + MMC 位置度奖励公差） |
+
+### 交付目录新增文件（runner 每次运行自动落盘）
+
+| 文件 | 内容 |
+|---|---|
+| `approval.json` | 审批记录：mode / confirmed / spec_sha256 / at |
+| `trace.json` | 结构化执行轨迹：每步 name/status/耗时 ms/inputs_sha256/detail，含 failed_steps |
+| `artifacts.json` | 交付清单：每个文件的相对路径、字节、mtime、SHA256 |
+| `delivery_status.json` | 交付判定：`status`(ok/needs_input/deck_only/failed) + `code`(STALE_ARTIFACT/HAS_ERRORS/…) + risk + freshness + 错误/警告 |
+| `delivery_blocked.json` | 仅 failed 时生成：code、failed_stage、errors、next_actions（结构化失败报告） |
+| `drawing_checks/<label>.json` | 每张工程图 PDF 的 `drawing_check` 体检报告（含追加 4 项） |
+
+### 新工具 / 新命令
+
+- 智能体新增 3 个工具（共 **17** 个）：`capability_matrix(query)`、`tolerance_chain_check(chain)`、`kb_provenance(entry_id)`；`agent_mcp.py` SERVER_VERSION → 3.1.0。
+- 命令行：
+
+        python pipeline\tolerance_chain.py                  # 内置样例：极值法+均方根
+        python drawing_check.py 图.pdf --extra extra.json  # extra={bom,balloons,chains}
+        python knowledge\kb_search.py --verify             # 83 条指纹与审核状态
+        python knowledge\provenance.py approve GB-T-14689 --by 张工
+        python freshness.py verify <输出目录>              # 回读 artifacts.json
+        python tests\test_reliability.py                   # 43 场景打印清单
+
+### 实测（2026-12-26，Python 3.13.14 全依赖环境）
+
+- `pytest`（排除 V3.0 基线既有失败 `test_sw_connection_self_heal`）：**100 passed**（既有 77 + `test_v31_trust.py` 19 + `test_reliability.py` 4 个汇总用例；43 场景全过输出 `RELIABILITY: 43/43 pass, 0 fail`）。
+- 能力矩阵：`{'total': 24, 'verified': 13, 'stable': 3, 'pilot': 1, 'blocked': 7}`，`validate()` ok、`missing_tools=[]`。
+- 知识库溯源：83 条全部打标、`reviewed 0 / pending 83 / revoked 0`、`mismatch 0`（默认全部待人工复核，不冒充已审核）。
+- blocked 清单（明确不做，调用返回 `CAPABILITY_GAP`）：任意拓扑自动建模、钣金自动建模、焊件自动建模、形位公差/粗糙度/配合公差自动标注、原生爆炸视图、运动仿真、多智能体视觉复核。

@@ -63,7 +63,7 @@ def _process_items(params, data):
 def check_params(params):
     """输入参数字典，逐条按 dfm_rules 判定；返回 items + 汇总。缺项标 skip，不臆断。"""
     if not isinstance(params, dict):
-        return {"error": "params 必须是对象"}
+        return {"error": "params 必须是对象", "status": "needs_input"}
     full = _doc()
     data = (full.get("dfm_rules") or {})
     items = []
@@ -98,7 +98,9 @@ def check_params(params):
     items += _process_items(params, full)
     cnt = {k: sum(1 for i in items if i["status"] == k) for k in ("pass", "ng", "skip")}
     overall = "ng" if cnt["ng"] else ("partial" if cnt["skip"] else "pass")
-    return {"overall": overall, "count": cnt, "items": items,
+    # V3.1 统一状态词表：pass→ok；NG 或缺参数需补信息→needs_input
+    status = "ok" if overall == "pass" else "needs_input"
+    return {"overall": overall, "status": status, "count": cnt, "items": items,
             "note": data.get("note", ""), "disclaimer": "提示值仅作入门参考，须按实际工艺与标准原文复核"}
 
 

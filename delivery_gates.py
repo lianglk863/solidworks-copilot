@@ -120,7 +120,8 @@ def evaluate(state=None, check_report=None):
         overall = "manual"
     else:
         overall = "pass"
-    return {"overall": overall, "total": len(items), "count": cnt, "gates": items}
+    return {"overall": overall, "status": "ok" if overall == "pass" else ("failed" if overall == "fail" else "needs_input"),
+            "total": len(items), "count": cnt, "gates": items}
 
 
 def render_md(rep):

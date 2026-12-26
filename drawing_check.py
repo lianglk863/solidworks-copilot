@@ -366,7 +366,7 @@ _NOISE_LINE = re.compile(
     r"|ra\s*\d|粗糙度|日期|date|weight|重量|page|页码|\d+\s*:\s*\d+)", re.I)
 
 
-def _emit_dims(line, pno, dims):
+def _emit_dims(line, pno, dims, pos=None):
     if not line.strip() or _NOISE_LINE.search(line):
         return
     for kind, pat in _PATTERNS:
@@ -381,10 +381,10 @@ def _emit_dims(line, pno, dims):
             a = max(0, m.start() - 28)
             b = min(len(line), m.end() + 28)
             ctx = re.sub(r"\s+", " ", line[a:b]).strip()
-            dims.append({
-                "value": val, "kind": kind, "raw": m.group(0),
-                "page": pno, "context": ctx,
-            })
+            d = {"value": val, "kind": kind, "raw": m.group(0), "page": pno, "context": ctx}
+            if pos is not None:
+                d["xp"], d["yp"] = pos[0], pos[1]
+            dims.append(d)
 
 
 def extract_dimensions(pages, positions=None):
@@ -397,7 +397,7 @@ def extract_dimensions(pages, positions=None):
             for tok in positions[pno - 1]:
                 if _in_frame_noise(tok["xp"], tok["yp"]):
                     continue
-                _emit_dims(tok["text"], pno, dims)
+                _emit_dims(tok["text"], pno, dims, pos=(tok["xp"], tok["yp"]))
         else:
             for line in text.splitlines():
                 _emit_dims(line, pno, dims)
@@ -594,6 +594,173 @@ def _checklist(truth, dims, missing, mismatch, full_text, tol):
     return out
 
 
+# ======================================================================
+# V3.1 图纸追加检查（借鉴 Haruhi764/OmniSolidWorks-Skill 的 OmniGB Core 思路）
+#   1) BOM—气泡序号一致      X-BOM-BALLOON
+#   2) 重复标注/重复跨度提示  X-DUP-DIM
+#   3) 标注不得越出纸面/图框  X-FRAME-BOUNDS
+#   4) 尺寸链闭合判定         X-CHAIN
+# 纯确定性函数，不连 SW；数据缺什么就标 manual（需人工），不臆断通过。
+# ======================================================================
+
+def _as_no(x):
+    """BOM 序号 / 气泡号归一成 int；无法识别返回 None。"""
+    if isinstance(x, bool):
+        return None
+    if isinstance(x, (int, float)):
+        return int(x) if float(x).is_integer() else None
+    if isinstance(x, str) and x.strip().lstrip("#").isdigit():
+        return int(x.strip().lstrip("#"))
+    if isinstance(x, dict):
+        for k in ("no", "num", "number", "item", "id"):
+            if k in x:
+                return _as_no(x[k])
+    return None
+
+
+def _extra_bom_balloon(extra):
+    bom, balloons = extra.get("bom"), extra.get("balloons")
+    if not isinstance(bom, list) or not bom or not isinstance(balloons, list):
+        return {"id": "X-BOM-BALLOON", "name": "BOM 与气泡序号一致", "status": "manual",
+                "detail": "未提供 BOM 或气泡数据（extra.bom / extra.balloons），需人工核对"}
+    bom_nos, bad = [], []
+    for i, it in enumerate(bom):
+        n = _as_no(it) if not isinstance(it, dict) else _as_no(it.get("no") if "no" in it else it)
+        if n is None:
+            bad.append("BOM 第 %d 项缺序号" % (i + 1))
+        else:
+            bom_nos.append(n)
+    if bad:
+        return {"id": "X-BOM-BALLOON", "name": "BOM 与气泡序号一致", "status": "fail", "detail": "；".join(bad[:5])}
+    bal_nos = [n for n in (_as_no(b) for b in balloons) if n is not None]
+    if len(bal_nos) != len(balloons):
+        return {"id": "X-BOM-BALLOON", "name": "BOM 与气泡序号一致", "status": "fail",
+                "detail": "有 %d 个气泡无法识别序号" % (len(balloons) - len(bal_nos))}
+    sb, sbal = set(bom_nos), set(bal_nos)
+    missing = sorted(sb - sbal)   # BOM 有、图上没有气泡
+    orphan = sorted(sbal - sb)    # 图上有气泡、BOM 没这项
+    if missing or orphan:
+        parts = []
+        if missing:
+            parts.append("BOM 有但缺气泡：%s" % missing)
+        if orphan:
+            parts.append("气泡无对应 BOM 项：%s" % orphan)
+        return {"id": "X-BOM-BALLOON", "name": "BOM 与气泡序号一致", "status": "fail", "detail": "；".join(parts)}
+    return {"id": "X-BOM-BALLOON", "name": "BOM 与气泡序号一致", "status": "pass",
+            "detail": "BOM %d 项与 %d 个气泡序号一一对应" % (len(sb), len(bal_nos))}
+
+
+def _extra_dup_dims(dims):
+    groups = {}
+    for d in dims:
+        try:
+            key = (d.get("kind"), d.get("page"), round(float(d.get("value")), 3))
+        except (TypeError, ValueError):
+            continue
+        groups.setdefault(key, []).append(d)
+    dup = []
+    for key, items in groups.items():
+        if len(items) < 2:
+            continue
+        ctxs = [(d.get("context") or "").strip() for d in items]
+        same_ctx = len(set(ctxs)) < len(ctxs)
+        same_pos = any("xp" in a and "xp" in b and abs(a["xp"] - b["xp"]) < 0.01 and abs(a["yp"] - b["yp"]) < 0.01
+                       for i, a in enumerate(items) for b in items[i + 1:])
+        if same_ctx or same_pos:
+            dup.append("%s=%g（出现 %d 次）" % (key[0], key[1], len(items)))
+    if not dims:
+        return {"id": "X-DUP-DIM", "name": "无重复标注/重复跨度", "status": "manual",
+                "detail": "未检出任何尺寸标注，无法判断重复"}
+    if dup:
+        return {"id": "X-DUP-DIM", "name": "无重复标注/重复跨度", "status": "warn",
+                "detail": "疑似重复标注 %d 组：%s（请核对是否同一处标了两遍或链式重复跨度）" % (len(dup), "、".join(dup[:5]))}
+    return {"id": "X-DUP-DIM", "name": "无重复标注/重复跨度", "status": "pass",
+            "detail": "%d 个标注未发现同位置/同上下文重复" % len(dims)}
+
+
+def _extra_frame_bounds(dims):
+    pos = [d for d in dims if "xp" in d and "yp" in d]
+    if not pos:
+        return {"id": "X-FRAME-BOUNDS", "name": "标注不越出纸面/图框", "status": "manual",
+                "detail": "未采集到标注坐标（仅中文标题栏 PDF 提供坐标），需人工核对纸面边界"}
+    out = [d for d in pos if d["xp"] < 0.02 or d["xp"] > 0.98 or d["yp"] < 0.02 or d["yp"] > 0.98]
+    if out:
+        ex = ["%s@(%.2f,%.2f)" % (d.get("raw") or d.get("value"), d["xp"], d["yp"]) for d in out[:3]]
+        return {"id": "X-FRAME-BOUNDS", "name": "标注不越出纸面/图框", "status": "fail",
+                "detail": "发现 %d 个标注超出纸面边界：%s" % (len(out), "、".join(ex))}
+    return {"id": "X-FRAME-BOUNDS", "name": "标注不越出纸面/图框", "status": "pass",
+            "detail": "%d 个带坐标标注均在纸面/图框内" % len(pos)}
+
+
+def _extra_chains(extra, tol=0.05):
+    chains = extra.get("chains")
+    if not isinstance(chains, list) or not chains:
+        return {"id": "X-CHAIN", "name": "尺寸链合规（无封闭/不闭合链）", "status": "manual",
+                "detail": "未提供尺寸链数据（extra.chains），封闭尺寸链需人工核对"}
+    fails, warns, passes = [], [], []
+    for i, ch in enumerate(chains):
+        if not isinstance(ch, dict) or not isinstance(ch.get("links"), list) or not ch["links"]:
+            fails.append("第 %d 条尺寸链数据非法（缺 links）" % (i + 1))
+            continue
+        nm = ch.get("name") or "链%d" % (i + 1)
+        ctol = ch.get("tol")
+        try:
+            ctol = float(ctol) if ctol is not None else tol
+        except (TypeError, ValueError):
+            ctol = tol
+        total = 0.0
+        bad = False
+        for ln in ch["links"]:
+            if isinstance(ln, dict):
+                v = ln.get("value", ln.get("nominal"))
+                d = ln.get("dir", 1)
+            else:
+                v, d = ln, 1
+            try:
+                total += float(d) * float(v)
+            except (TypeError, ValueError):
+                bad = True
+                break
+        if bad:
+            fails.append("尺寸链「%s」含非数值段" % nm)
+            continue
+        if ch.get("total") is None:
+            passes.append("「%s」各段之和 = %g（未给总尺寸，未做闭合判定）" % (nm, total))
+            continue
+        try:
+            tv = float(ch["total"])
+        except (TypeError, ValueError):
+            fails.append("尺寸链「%s」总尺寸非数值" % nm)
+            continue
+        diff = total - tv
+        if abs(diff) > ctol:
+            fails.append("「%s」各段之和 %g ≠ 总尺寸 %g（差 %+g，超容差 ±%g）" % (nm, total, tv, diff, ctol))
+        else:
+            warns.append("「%s」总尺寸 = 各段之和（封闭尺寸链，建议取消一个次要尺寸改开口环）" % nm)
+    allp = fails + warns + passes
+    if fails:
+        st = "fail"
+    elif warns:
+        st = "warn"
+    else:
+        st = "pass"
+    return {"id": "X-CHAIN", "name": "尺寸链合规（无封闭/不闭合链）", "status": st, "detail": "；".join(allp[:5])}
+
+
+def drawing_extra(dims, extra=None, tol=0.05):
+    """图纸追加 4 项确定性检查（汇总）。status: fail > warn > pass > manual。"""
+    extra = extra if isinstance(extra, dict) else {}
+    items = [
+        _extra_bom_balloon(extra),
+        _extra_dup_dims(dims or []),
+        _extra_frame_bounds(dims or []),
+        _extra_chains(extra, tol=tol),
+    ]
+    sts = [it["status"] for it in items]
+    overall = "fail" if "fail" in sts else ("warn" if "warn" in sts else ("pass" if "pass" in sts else "manual"))
+    return {"items": items, "status": overall}
+
+
 def render_md(report):
     s = report["summary"]
     label = {"pass": "通过", "warn": "警示", "fail": "不通过"}
@@ -641,18 +808,31 @@ def render_md(report):
     st_cn = {"pass": "通过", "warn": "警示", "fail": "不通过", "manual": "需人工"}
     for r in report["checklist"]:
         lines.append("| %d | %s | %s | %s |" % (r["no"], r["title"], st_cn[r["status"]], r["evidence"]))
+    ex = report.get("extra_checks")
+    if ex and ex.get("items"):
+        lines += ["", "## 图纸追加检查（V3.1）", "",
+                  "| 编号 | 检查项 | 判定 | 说明 |", "|---|---|---|---|"]
+        for it in ex["items"]:
+            lines.append("| %s | %s | %s | %s |" % (
+                it["id"], it["name"], st_cn[it["status"]], it["detail"].replace("|", "／")))
     lines.append("")
     return "\n".join(lines)
 
 
-def check(pdf, truth=None, tol=0.05):
+def check(pdf, truth=None, tol=0.05, extra=None):
     """主入口：pdf 为 PDF 或 DXF 的路径/bytes/流；truth 为 dict 或 JSON 文件路径。
 
     按字节头或扩展名自动分派 PDF / DXF 提取，其余比对与 12 项清单逻辑完全一致。
+    extra（V3.1）：{bom, balloons, chains, frame} 供图纸追加 4 项检查；也可写在 truth 里。
     """
     if isinstance(truth, str) and os.path.isfile(truth):
         with open(truth, "r", encoding="utf-8") as f:
             truth = json.load(f)
+    ext = dict(extra) if isinstance(extra, dict) else {}
+    if isinstance(truth, dict):
+        for k in ("bom", "balloons", "chains", "frame"):
+            if k in truth and k not in ext:
+                ext[k] = truth[k]
     fmt = detect_format(pdf)
     dxf_geom = None
     if fmt == "dxf":
@@ -692,14 +872,19 @@ def check(pdf, truth=None, tol=0.05):
     # 总体结论：有不通过→不通过；有警示或标注问题→警示；仅人工项且标注全对→通过
     geom_fail = bool(dxf_geom and dxf_geom.get("status") == "fail")
     geom_warn = bool(dxf_geom and dxf_geom.get("status") == "warn")
-    if cnt["fail"] or missing or mismatch or geom_fail:
-        overall = "fail" if (cnt["fail"] or geom_fail) else "warn"
-    elif cnt["warn"] or geom_warn:
+    extra_rep = drawing_extra(dims, ext, tol=tol)
+    extra_fail = extra_rep["status"] == "fail"
+    extra_warn = extra_rep["status"] == "warn"
+    unknown_fail = fmt == "unknown" and bool(extracted.get("error"))
+    if cnt["fail"] or missing or mismatch or geom_fail or extra_fail or unknown_fail:
+        overall = "fail" if (cnt["fail"] or geom_fail or extra_fail or unknown_fail) else "warn"
+    elif cnt["warn"] or geom_warn or extra_warn:
         overall = "warn"
     else:
         overall = "pass"
     report = {
         "summary": {"status": overall, **cnt},
+        "status": "ok" if overall == "pass" else ("failed" if overall == "fail" else "needs_input"),
         "source_format": fmt,
         "pdf_pages": len(pages),
         "dimensions": dims,
@@ -708,6 +893,7 @@ def check(pdf, truth=None, tol=0.05):
         "mismatch": mismatch,
         "checklist": checklist,
         "dxf_geometry": dxf_geom,
+        "extra_checks": extra_rep,
         "tolerance_mm": tol,
         "error": extracted["error"],
     }
@@ -720,10 +906,12 @@ if __name__ == "__main__":
     ap.add_argument("pdf", help="工程图 PDF 或 DXF 路径")
     ap.add_argument("--truth", help="模型真值 JSON 路径（sw_measure.py 导出）")
     ap.add_argument("--tol", type=float, default=0.05, help="尺寸比对容差 mm，默认 0.05")
+    ap.add_argument("--extra", default="", help="追加检查 JSON 路径（bom/balloons/chains）")
     ap.add_argument("--json", help="输出 report.json 路径")
     ap.add_argument("--md", help="输出 report.md 路径")
     a = ap.parse_args()
-    rep = check(a.pdf, truth=a.truth, tol=a.tol)
+    extra = json.load(open(a.extra, "r", encoding="utf-8")) if a.extra else None
+    rep = check(a.pdf, truth=a.truth, tol=a.tol, extra=extra)
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
             json.dump(rep, f, ensure_ascii=False, indent=2)

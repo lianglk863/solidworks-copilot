@@ -1,3 +1,47 @@
+## V3.1.0 — 2026-12-26
+
+把 GitHub 调研的 4 个同类项目（wzyn20051216/solidworks-automation-skill、Haruhi764/OmniSolidWorks-Skill、vanyu0710/Varen-AI-CAD、almightyshui/Mechanical-AI-Skill）的可借鉴做法**逐项融进系统**（只借设计思路不拷代码）。不改 V3.0 粮仓与 V2 流水线既有模型逻辑。
+
+### 1) 能力矩阵（四级标签）`capabilities.json` + `capabilities.py`
+- 24 项能力：17 个工具 = **verified 13 / stable 3 / pilot 1** + 7 项 blocked 能力（任意拓扑自动建模、钣金自动建模、焊件自动建模、形位公差/粗糙度/配合公差自动标注、原生爆炸视图、运动仿真、多智能体视觉复核）。
+- 每条带 `evidence`（测试/日志依据）与 `limitation`；`validate(tool_names)` 双向核对「工具 ↔ 登记」；`gate(id)` 对 blocked/未登记返回 `CAPABILITY_GAP` + 替代路径。
+- 智能体新工具 `capability_matrix(query)`；`dispatch` 对未知工具返回 `code=CAPABILITY_GAP`（不谎报成功），每个结果附 `capability.level`。
+
+### 2) 统一状态词表 + 结构化 Trace `trust.py`
+- `STATUSES = ok / needs_input / deck_only / failed`；`from_overall / from_bool / from_legacy / normalize / is_sw_unavailable`。
+- `Trace`（run_id / 每步 name/status/耗时 ms/inputs_sha256/detail；`span` 上下文管理器；`to_dict/write/summary`）。
+- 接入：`dispatch` 全部结果带 `status`；`dfm.check_params`、`delivery_gates.evaluate`、`drawing_check.check`、`runner` 报告、`run_pipeline` 均输出统一 `status`。
+- `run_pipeline`：SW 连不上 → 降级 `deck_only`（`code=SW_UNAVAILABLE`，只给 `manual_plan` 步骤，明确「未建模、未出图、未伪造成功」）；其他异常 `failed`。
+
+### 3) 交付新鲜度门禁 + 落盘清单 `freshness.py` + `pipeline/runner.py`
+- `snapshot / check(out_dir, before, run_start)`：「本轮前已存在且本轮未重写」或 mtime 早于本轮 → `STALE_ARTIFACT` 拒绝交付；空目录 `NO_ARTIFACTS`、缺目录 `NO_OUTPUT_DIR`。
+- `write_manifest` / `verify_manifest`：`artifacts.json`（路径/字节/mtime/SHA256）+ 回读发现 `MANIFEST_MISSING` / `MANIFEST_TAMPERED`。
+- `runner`：开头快照 → 结束 `compute_delivery()`（新鲜度 + 风险分 → `report.status/risk/freshness`）→ `write_delivery_files()` 落 `trace.json` / `artifacts.json` / `delivery_status.json`，failed 时落 `delivery_blocked.json`（code / failed_stage / errors / next_actions）。
+- `runner` 新增「交图体检」步骤：对每张生成的 PDF 跑 `drawing_check.check()`，写出 `drawing_checks/<label>.json` 并纳入风险分。
+
+### 4) 0–100 风险分 `risk.py`
+- 确定性加权：error 25 / gate_fail 25 / gate_warn 8 / gate_manual 3 / dfm_ng 10 / drawing_missing|mismatch 12 / drawing_fail 20 / extra_fail 12 / extra_warn 6 / interference 20 / stale 40 / warning 2 / unreviewed_kb 2；封顶 100；等级 low/medium/high/critical（0/20/50/80）；阻断因子 → `status=failed`。
+
+### 5) 图纸追加 4 项确定性检查 `drawing_check.drawing_extra()`
+- `X-BOM-BALLOON`（BOM 序号 ↔ 气泡一一对应）；`X-DUP-DIM`（同值同上下文或同位置重复标注 warn）；`X-FRAME-BOUNDS`（带坐标标注越出纸面 0.02~0.98 fail）；`X-CHAIN`（各段之和≠总尺寸 fail；总=各段之和 → 封闭尺寸链 warn）。
+- `check(pdf, truth, tol, extra)` 新增 `extra={bom,balloons,chains,frame}`（也可写在 truth 内），报告增 `extra_checks` 与 `status`，`render_md` 追加检查表；非图纸垃圾文件判 fail；`extract_dimensions` 对有坐标文本保留 `xp/yp`；CLI 增 `--extra`。
+
+### 6) 知识库溯源与人工审核 `knowledge/provenance.py` + kb.json
+- 83 条全部打 `content_sha256`（id/cat/standard/title/summary/keywords/file/source 8 字段规范指纹）+ `review_status`（默认全部 `pending_human_review`）+ `kb.provenance` 元块；写前自动备份 `knowledge/backups/`（原 kb 备份 `kb_20261226_105847.json`）。
+- `verify / stamp / approve --by / revoke --by`；`kb_search.format_entry` 显示审核状态与指纹；`kb_search --verify`；智能体新工具 `kb_provenance(entry_id)`；`kb_search` 文本注明已审核/待复核条数。
+
+### 7) 尺寸链 / 公差累积 `pipeline/tolerance_chain.py`（P2 落地）
+- 极值法：ES0/EI0/T0；均方根法（±3σ 对称独立假设）：T0=√ΣTi²；各环贡献占比；缺字段 `needs_input` 列清单、负公差/公称≤0 `INVALID_CHAIN`；`position_bonus`（MMC 位置度奖励公差，孔/轴）；智能体新工具 `tolerance_chain_check(chain)`。
+
+### 8) 审批审计链 `approval.json`
+- `run_pipeline(confirmed=True)` 先落 `approval.json`（mode=chat_confirmed、spec_sha256、confirmed_by=user_chat）；runner 读已有审批记录核验设计单指纹，不一致 → 拒绝交付；CLI 直跑记 `cli_direct`。
+
+### 9) 测试与验收（Python 3.13.14 全依赖环境）
+- `tests/test_v31_trust.py` 19 项（能力矩阵 / 状态词表+Trace / 新鲜度 / 风险分 / 追加检查 / 溯源 / 尺寸链 / 交付落盘 / 智能体集成）。
+- `tests/test_reliability.py` **43 场景 = 12 正常 + 31 故障注入**（`RELIABILITY: 43/43 pass, 0 fail`）。
+- 全量 pytest（排除 V3.0 基线既有失败 `test_three_localized.py::test_sw_connection_self_heal`）：**100 passed**。
+- agent_mcp SERVER_VERSION 2.1.0 → 3.1.0，INSTRUCTIONS 补新工具与状态词条。
+
 ## V3.0.0 — 2026-12-25
 
 V2.9 之后两项增量（不改 V2.9 柱间支撑构造与 V2.8 全部整改）：① 节点板 φ18 孔由「图纸/清单说明」升级为**模型真实通孔**（96 个）；② 新增**柱间支撑复核计算书**（初版，输入参数可替换 JSON）。

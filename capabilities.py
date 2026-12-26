@@ -1,0 +1,137 @@
+# -*- coding: utf-8 -*-
+"""能力矩阵（capabilities.json）的确定性读写与门禁。
+
+借鉴 wzyn20051216/solidworks-automation-skill 的 capabilities.yaml 四级标签：
+    verified / stable / pilot / blocked
+原则（Tool success != Task success）：
+- 每个对外工具必须在本文件登记，未登记 = 能力缺口（CAPABILITY_GAP），不谎报成功；
+- blocked 能力一律拒绝，返回替代路径，不假装能做；
+- 四级标签只是登记，不代替实测证据（evidence 字段写清依据）。
+"""
+import json
+import os
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+PATH = os.path.join(ROOT, "capabilities.json")
+LEVELS = ("verified", "stable", "pilot", "blocked")
+LEVEL_CN = {"verified": "已验证", "stable": "稳定", "pilot": "试点", "blocked": "不支持"}
+
+
+def load(path=None):
+    with open(path or PATH, "r", encoding="utf-8") as f:
+        reg = json.load(f)
+    reg.setdefault("entries", [])
+    return reg
+
+
+def entries(reg=None):
+    return (reg or load()).get("entries") or []
+
+
+def get(cid, reg=None):
+    for e in entries(reg):
+        if e.get("id") == cid:
+            return e
+    return None
+
+
+def tool_level(name, reg=None):
+    """工具的能力等级；未登记返回 None。"""
+    e = get(name, reg)
+    if e and e.get("kind") == "tool":
+        return e.get("level")
+    return None
+
+
+def gate(cid, reg=None):
+    """能力门禁：返回 {allowed, level, code, reason, alternative}。"""
+    e = get(cid, reg)
+    if not e:
+        return {"allowed": False, "level": None, "code": "CAPABILITY_GAP",
+                "reason": "未登记的能力：%s" % cid,
+                "alternative": "看 capability_matrix 列出的已登记能力，或走 manual_guide/manual_plan 手动路径"}
+    lvl = e.get("level")
+    if lvl == "blocked":
+        return {"allowed": False, "level": lvl, "code": "CAPABILITY_GAP",
+                "reason": e.get("limitation") or e.get("title"),
+                "alternative": "见 limitation；可走 manual_plan 手动步骤或 check_drawing/dfm_check 体检"}
+    return {"allowed": True, "level": lvl, "code": None, "reason": None, "alternative": None}
+
+
+def matrix(reg=None):
+    reg = reg or load()
+    ents = entries(reg)
+    tools = {e["id"]: e.get("level") for e in ents if e.get("kind") == "tool"}
+    blocked = [{"id": e["id"], "title": e.get("title"), "limitation": e.get("limitation")}
+               for e in ents if e.get("level") == "blocked"]
+    counts = {"total": len(ents)}
+    for lv in LEVELS:
+        counts[lv] = sum(1 for e in ents if e.get("level") == lv)
+    return {"version": reg.get("version"), "updated": reg.get("updated"),
+            "counts": counts, "tools": tools, "blocked": blocked, "entries": ents}
+
+
+def validate(tool_names=None, reg=None):
+    """自校验：等级合法、id 唯一、kind 合法；给了 tool_names 则核对双向覆盖。"""
+    reg = reg or load()
+    issues = []
+    seen = set()
+    for e in entries(reg):
+        cid = e.get("id")
+        if not cid:
+            issues.append("条目缺 id")
+            continue
+        if cid in seen:
+            issues.append("id 重复：%s" % cid)
+        seen.add(cid)
+        if e.get("level") not in LEVELS:
+            issues.append("%s 等级非法：%s" % (cid, e.get("level")))
+        if e.get("kind") not in ("tool", "capability"):
+            issues.append("%s kind 非法：%s" % (cid, e.get("kind")))
+        if not e.get("evidence"):
+            issues.append("%s 缺 evidence" % cid)
+    missing_tools = sorted(set(tool_names or []) - seen)
+    unknown_tools = []
+    if tool_names is not None:
+        reg_tools = {e["id"] for e in entries(reg) if e.get("kind") == "tool"}
+        unknown_tools = sorted(reg_tools - set(tool_names))
+        for x in unknown_tools:
+            issues.append("登记了不存在的工具：%s" % x)
+        for x in missing_tools:
+            issues.append("工具未登记：%s" % x)
+    return {"ok": not issues, "issues": issues, "missing_tools": missing_tools,
+            "unknown_tools": unknown_tools}
+
+
+def render_text(m=None, query=""):
+    m = m or matrix()
+    q = (query or "").strip().lower()
+    lines = ["# 能力矩阵 v%s（更新 %s）" % (m["version"], m["updated"]),
+             "统计：共 %d 项｜verified %d · stable %d · pilot %d · blocked %d" % (
+                 m["counts"]["total"], m["counts"]["verified"], m["counts"]["stable"],
+                 m["counts"]["pilot"], m["counts"]["blocked"]),
+             "说明：Tool success != Task success；blocked 能力调用会返回 CAPABILITY_GAP，不谎报成功。",
+             "", "## 工具"]
+    for e in m["entries"]:
+        if e["kind"] != "tool":
+            continue
+        hay = ("%s %s %s" % (e["id"], e.get("title", ""), e.get("level", ""))).lower()
+        if q and q not in hay:
+            continue
+        lines.append("- [%s] %s — %s" % (e["level"], e["id"], e.get("title", "")))
+        lines.append("    证据：%s；限制：%s" % (e.get("evidence", "-"), e.get("limitation", "-")))
+    blocked = [e for e in m["entries"] if e["kind"] == "capability"]
+    if blocked:
+        lines.append("")
+        lines.append("## 明确不支持（blocked，CAPABILITY_GAP）")
+        for e in blocked:
+            hay = ("%s %s" % (e["id"], e.get("title", ""))).lower()
+            if q and q not in hay:
+                continue
+            lines.append("- [blocked] %s %s — %s" % (e["id"], e.get("title", ""), e.get("limitation", "")))
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    import sys
+    print(render_text(query=" ".join(sys.argv[1:])))
