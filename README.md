@@ -1,27 +1,27 @@
-# SolidWorks Copilot V3.3.0
+# SolidWorks Copilot V3.4.0
 
 给 SolidWorks 2023 配的本地「带教 + 交图把关 + 确认后替你干」工具。定位一句话：**AI 设计辅助人工作图**——人做决定、人点确认，机器负责查状态、给带数值的步骤、按设计单出图出料、并把每次交付的证据链落盘。
 
-系统分四层，V3.1.0 建了第四层（可信交付层），V3.2.0 把第二梯队 4 个开源项目接进这一层，V3.3.0 把评估里「只借思路、不接代码」的 3 个项目按建议落地（实体数值门、五角色评审链、SOMA 功能路线图）：
+系统分四层，V3.1.0 建了第四层（可信交付层），V3.2.0 把第二梯队 4 个开源项目接进这一层，V3.3.0 把评估里「只借思路、不接代码」的 3 个项目按建议落地（实体数值门、五角色评审链、SOMA 功能路线图），V3.4.0 把真机盘点里「已安装未调用 / 设计里没用上」的 SolidWorks 原生功能接成 5 个新工具（特征建模总线、零件导出、工程图副本补标、装配体副本爆炸、插件盘点/加载），3 项 blocked 升 pilot、其余如实登记 blocked：
 
 | 层 | 入口 | 能力 | 不做什么 |
 |---|---|---|---|
 | L1 副驾面板（V1，`server.py` + `panel/`） | 浏览器 `http://127.0.0.1:8765` | 只读状态、建议卡、白名单采纳（仅 3 类动作）、交图体检、报错速查、一键诊断、陪练/薄弱项/复盘、交付门禁 G1–G8、真机验收、GD&T、防 NG 参数体检 | 不改尺寸、不改特征参数、不删配合；白名单外一律拒绝 |
 | L2 设计流水线（V2，`pipeline/`） | `python pipeline\runner.py --spec …` | 设计单 JSON → 校验/DFM → 建模（写材质）→ 装配（配合 + 干涉）→ 工程图（自动带尺寸）→ 下料 DXF/套料 → 报告 | 只支持「底板 + 立板 + 1~2 片三角筋板」板式支架一种拓扑；不做形位公差/粗糙度/配合自动标注 |
-| L3 自建智能体（V2.1，`pipeline/agent.py`、`agent_mcp.py`） | WorkBuddy MCP / 命令行 `-i` / OpenAI 兼容端点 | 23 个工具：查状态、手动指导、口语需求转设计单、确认后建模、图纸体检、DFM、知识库检索与出图预检、能力矩阵、尺寸链、知识溯源、配合查表、STEP 独立复测、契约复测、改图守卫、实体数值硬校验、五角色评审等 | 确认前不动 SolidWorks；缺参数只问不编；连不上 SolidWorks 降级 `deck_only` 只给手动步骤 |
-| L4 可信交付层（V3.1 建层，V3.2 接入第二梯队，V3.3 接入只借思路的 3 项） | 智能体工具 + runner 自动落盘 + 独立命令行 | 能力四级标签、统一状态词表与 Trace、交付新鲜度门禁、0–100 风险分、图纸追加 4 项检查、知识库 SHA256 溯源与人工审核、尺寸链（极值/RSS/蒙特卡洛/灵敏度）、配合查表、STEP 独立复测、交付契约复测、改图守卫、实体数值硬校验、五角色评审链（规划/几何/实现/修复/独立评判）、审批审计链、结构化失败报告 | 7 项能力明确登记为 blocked，调用返回 `CAPABILITY_GAP`，不谎报成功；视觉评审 `review.visual_llm` 仍 blocked |
+| L3 自建智能体（V2.1，`pipeline/agent.py`、`agent_mcp.py`） | WorkBuddy MCP / 命令行 `-i` / OpenAI 兼容端点 | 28 个工具：查状态、手动指导、口语需求转设计单、确认后建模、图纸体检、DFM、知识库检索与出图预检、能力矩阵、尺寸链、知识溯源、配合查表、STEP 独立复测、契约复测、改图守卫、实体数值硬校验、五角色评审、特征建模（拉伸/切除/旋转/圆角/倒角/抽壳/阵列/镜像/属性/配置）、零件导出 STEP/IGES/STL、工程图副本补标、装配体副本爆炸、插件盘点/加载等 | 确认前不动 SolidWorks；缺参数只问不编；连不上 SolidWorks 降级 `deck_only` 只给手动步骤 |
+| L4 可信交付层（V3.1 建层，V3.2 接入第二梯队，V3.3 接入只借思路的 3 项，V3.4 接入盘点功能） | 智能体工具 + runner 自动落盘 + 独立命令行 | 能力四级标签、统一状态词表与 Trace、交付新鲜度门禁、0–100 风险分、图纸追加 4 项检查、知识库 SHA256 溯源与人工审核、尺寸链（极值/RSS/蒙特卡洛/灵敏度）、配合查表、STEP 独立复测、交付契约复测、改图守卫、实体数值硬校验、五角色评审链（规划/几何/实现/修复/独立评判）、审批审计链、结构化失败报告、SolidWorks 原生特征建模/导出/补标/爆炸/插件盘点 | 9 项能力明确登记为 blocked，调用返回 `CAPABILITY_GAP`，不谎报成功；视觉评审 `review.visual_llm`、扫描/放样/筋/拔模、异型孔向导、派生视图、高级配合/运动算例、专业插件求解器、钣金/焊件自动建模 |
 
-版本：`3.3.0`（见 `VERSION`；逐版明细见 `CHANGELOG.md`）。V1 面板只监听本机 `127.0.0.1`，不联网、不上传模型；V2/V3 只有显式配置外部 LLM 端点时才联网。
+版本：`3.4.0`（见 `VERSION`；逐版明细见 `CHANGELOG.md`）。V1 面板只监听本机 `127.0.0.1`，不联网、不上传模型；V2/V3 只有显式配置外部 LLM 端点时才联网。
 
 ---
 
-## 0. V3.3.0 一页看懂
+## 0. V3.4.0 一页看懂
 
-四层能力之上，V3.1 解决「**工具跑完 ≠ 任务完成**」，V3.2 解决「**算出来的东西要有出处、要能被独立复测**」，V3.3 解决「**实体先量数值、评审有分工有留痕、不该碰的代码不碰**」：
+四层能力之上，V3.1 解决「**工具跑完 ≠ 任务完成**」，V3.2 解决「**算出来的东西要有出处、要能被独立复测**」，V3.3 解决「**实体先量数值、评审有分工有留痕、不该碰的代码不碰**」，V3.4 解决「**真机里已装、已许可、但设计流程没用上的 SolidWorks 原生功能接进工具层，做不到的照实 blocked**」：
 
 | # | 机制 | 模块 | 一句话 |
 |---|---|---|---|
-| 1 | 能力矩阵（四级标签） | `capabilities.yaml` / `capabilities.py`（`capabilities.json` 镜像） | 30 项 = 23 工具（verified 13 / stable 4 / pilot 6）+ 7 项 blocked；未登记或 blocked → `CAPABILITY_GAP` |
+| 1 | 能力矩阵（四级标签） | `capabilities.yaml` / `capabilities.py`（`capabilities.json` 镜像） | 40 项 = 28 工具（verified 13 / stable 4 / pilot 11）+ 12 项能力（pilot 3 / blocked 9）；未登记或 blocked → `CAPABILITY_GAP` |
 | 2 | 统一状态词表 | `trust.py` | 所有结果归到 `ok / needs_input / deck_only / failed` 四态 |
 | 3 | 结构化 Trace | `trust.py` + `pipeline/runner.py` | 每步记 name/status/耗时/输入指纹，落 `trace.json` |
 | 4 | 交付新鲜度门禁 | `freshness.py` | 本轮没重写的旧文件 → `STALE_ARTIFACT` 拒绝交付；空目录 `NO_ARTIFACTS` |
@@ -38,8 +38,13 @@
 | 15 | 实体数值硬校验（V3.3，借鉴 CADSmith） | `pipeline/solid_metrics.py` | 实体生成后先量数值：BREP 有效性/实体数/面数/包围盒/体积/面积，硬规则不过即 failed，数值门在视觉评判之前；视觉层仍 blocked |
 | 16 | 五角色评审链（V3.3，借鉴 Multi-Agent-CAD） | `pipeline/role_review.py` | 规划 → 几何 → 实现 → 修复 → 独立评判者；中间产物 5 份 JSON + 审计报告 + SHA256 清单，修复历史逐轮留痕；评判者结论为准，分歧记录在案 |
 | 17 | SOMA 功能路线图（V3.3，GPL 只看不用代码） | `docs/SOMA_roadmap_功能路线图.md` | 只记功能方向与优先级（参数滑块/爆炸/剖面/FEM/技能规则包/导出），不拷任何 SOMA 代码 |
+| 18 | 特征建模总线（V3.4） | `pipeline/sw_build.py` → `cad_build` | 新建零件：拉伸/切除/旋转/圆角/倒角/抽壳/线性阵列/镜像/自定义属性/配置；逐特征回读体积/包围盒，失败即停不保存；只新建不改已有文档 |
+| 19 | 零件导出（V3.4） | `pipeline/sw_export.py` → `sw_export` | 零件 `.SLDPRT` → STEP / IGES / STL，核对源文件 SHA256 未变；**装配体一律拒绝自动导出**（真机实测 SW 2023 会崩溃）并返回 `CAPABILITY_GAP` + 替代路径 |
+| 20 | 工程图副本补标（V3.4） | `pipeline/sw_drawing.py` → `drawing_annotate` | 在 `.SLDDRW` 副本追加原生标注：技术要求/形位公差框/粗糙度/焊接符号/BOM/球标/`$PRPSHEET` 标题栏字段/孔表探测；剖视/局部放大/向视/中心线/DimXpert 未接入直接拒绝 |
+| 21 | 装配体副本爆炸（V3.4） | `pipeline/sw_assembly.py` → `assembly_op` | `.SLDASM` 副本 `AutoExplode` → 原生「爆炸视图1」，读回视图数增加且 `IsExploded=True` 才成功；高级/机械配合、子装配、运动算例未接入拒绝 |
+| 22 | 插件盘点与显式加载（V3.4） | `pipeline/addin_bridge.py` → `sw_addins` | 盘点 20 个已装模块与当前进程已加载模块（按 `.dll` 精确关键字，不误判核心依赖）；`load` 调 `LoadAddIn` 后以进程模块表读回；求解器需各自许可，调用层不接入 |
 
-实跑验收（2026-12-26，Python 3.13.14）：`pytest` **129 passed, 1 deselected**；可靠性场景 **43/43**（12 正常 + 31 故障注入）；能力矩阵 `{'total': 30, 'verified': 13, 'stable': 4, 'pilot': 6, 'blocked': 7}`，`validate ok`；知识库 `pending 83 / reviewed 0 / mismatch 0`；配合 φ50 H7/g6 → 间隙 9~50 µm；尺寸链样例蒙特卡洛 σ 0.03542（理论 0.03559）、灵敏度第一 段2 65.8%；实体数值门 100×80×10 STEP → 6 面 12 边、体积 80000、面积 19600；五角色评审真实历史输出 22/22 通过。详见第 12 节。
+实跑验收（2026-12-26，Python 3.13.14）：`pytest` **140 passed, 1 deselected**；可靠性场景 **43/43**（12 正常 + 31 故障注入）；能力矩阵 `{'total': 40, 'verified': 13, 'stable': 4, 'pilot': 14, 'blocked': 9}`，`validate ok`；知识库 `pending 83 / reviewed 0 / mismatch 0`；配合 φ50 H7/g6 → 间隙 9~50 µm；尺寸链样例蒙特卡洛 σ 0.03542（理论 0.03559）、灵敏度第一 段2 65.8%；实体数值门 100×80×10 STEP → 6 面 12 边、体积 80000、面积 19600；五角色评审真实历史输出 22/22 通过；真机 SolidWorks 2023 新工具：特征建模 8/8、旋转 2/2、抽壳 3/3，零件导 STEP/IGS/STL 均成功，图纸副本补标 4/6 + BOM/球标 2/2 + `$PRPSHEET` 解析 2/2，装配体副本爆炸 0→1，插件盘点已装 20 / 进程已加载 1。详见第 12 节与 `V3.4.0_融合交付报告.md`。
 
 ---
 
@@ -186,11 +191,11 @@ python pipeline\runner.py --spec pipeline\specs\bracket_100x80.json --out pipeli
 
 ---
 
-## 7. 自建智能体（L3 `pipeline/agent.py` / `agent_mcp.py`，工具 23 个）
+## 7. 自建智能体（L3 `pipeline/agent.py` / `agent_mcp.py`，工具 28 个）
 
 三种用法共用同一套工具：
 
-1. **WorkBuddy 里直接问（推荐）**：`pipeline/agent_mcp.py` 是 stdio MCP 服务（SERVER_VERSION 3.3.0，无第三方依赖），登记到 `~/.workbuddy/mcp.json`（键 `solidworks-copilot-agent`）后在连接器管理页点「信任」即生效。
+1. **WorkBuddy 里直接问（推荐）**：`pipeline/agent_mcp.py` 是 stdio MCP 服务（SERVER_VERSION 3.4.0，无第三方依赖），登记到 `~/.workbuddy/mcp.json`（键 `solidworks-copilot-agent`）后在连接器管理页点「信任」即生效。
 2. **命令行交互**（离线规则即可用）：
 
 ```bat
@@ -203,7 +208,7 @@ python pipeline\agent.py --ask "要一个120x80的L型支架，底板10厚，四
 
 3. **任意 OpenAI 兼容端点当大脑**（可选）：`chat_llm()` 用 function calling 自动选工具；不可用时退回离线规则并在回复里注明。
 
-工具清单（23 个）：
+工具清单（28 个）：
 
 | 类别 | 工具 | 等级 |
 |---|---|---|
@@ -216,6 +221,7 @@ python pipeline\agent.py --ask "要一个120x80的L型支架，底板10厚，四
 | V3.1 新增 | `capability_matrix`（四级标签与 blocked 清单）、`tolerance_chain_check`（极值法 + RSS + MMC，V3.2 起含蒙特卡洛 + 灵敏度） | stable / pilot |
 | V3.2 新增 | `fits_check`（ISO 286 / GB/T 1800 配合查表）、`step_verify`（隔离 venv STEP 独立复测）、`contract_verify`（独立子进程重开下料 DXF 契约复测）、`drawing_edit`（白名单计划改 DXF 副本 + 受保护图层） | stable / pilot ×3 |
 | V3.3 新增 | `solid_metrics`（实体数值硬校验：BREP 有效性/实体数/面数/包围盒/体积/面积，数值门在视觉评判之前）、`role_review`（五角色评审链：规划/几何/实现/修复/独立评判，中间产物与修复历史可审计） | pilot ×2 |
+| V3.4 新增 | `cad_build`（原生特征建模总线：拉伸/切除/旋转/圆角/倒角/抽壳/线性阵列/镜像/属性/配置，只新建零件）、`sw_export`（零件导 STEP/IGES/STL，装配体拒绝自动导）、`drawing_annotate`（工程图副本补标：技术要求/形位公差框/粗糙度/焊接符号/BOM/球标/标题栏字段）、`assembly_op`（装配体副本原生爆炸视图）、`sw_addins`（已装插件盘点与显式加载） | pilot ×5 |
 
 V3.1 约定：`dispatch()` 对任何工具结果统一附 `status`（`ok/needs_input/deck_only/failed`）与 `capability: {id, level}`；调用不存在的工具返回 `code=CAPABILITY_GAP`；工具异常按是否 SW 不可用分为 `deck_only` 或 `failed`。
 
@@ -241,24 +247,34 @@ V3.1 约定：`dispatch()` 对任何工具结果统一附 `status`（`ok/needs_i
 ### 8.1 能力矩阵（`capabilities.yaml` 源 + `capabilities.json` 镜像 + `capabilities.py`）
 
 - 源文件为 **`capabilities.yaml`**（人读/评审版，需 PyYAML，已写入 `requirements.txt`）；`capabilities.json` 是同内容机器镜像，由 `python capabilities.py export` 同步，单测断言两份内容一致。`capabilities.load()` 默认读 YAML，YAML 缺失时回落 JSON。
-- 当前登记 **30 项**：23 个工具（**verified 13 / stable 4 / pilot 6**）+ 7 项 blocked 能力；矩阵 `version: '1.2'`（V3.3 新增 `solid_metrics`、`role_review` 两项 pilot 工具）。
+- 当前登记 **40 项**：28 个工具（**verified 13 / stable 4 / pilot 11**）+ 12 项能力（pilot 3 / blocked 9）；矩阵 `version: '1.3'`（V3.4 新增 `cad_build`/`sw_export`/`drawing_annotate`/`assembly_op`/`sw_addins` 五项 pilot 工具；`model.general_topology`、`drawing.gdt_auto_annotate`、`assembly.exploded_view` 三项由 blocked 升 pilot；新增 5 项 blocked：`model.sweep_loft_rib_draft`、`model.hole_wizard`、`drawing.view_derived`、`assembly.advanced_mates`、`addin.licensed_modules`）。
 - V3.2 新增 4 项：`fits_check`（stable）、`step_verify` / `contract_verify` / `drawing_edit`（pilot）；`tolerance_chain_check` 仍 pilot（证据补了蒙特卡洛）。
 - 等级定义：`verified` 有离线确定性测试 + 真机/实跑日志证据；`stable` 有离线测试未真机全链路复核；`pilot` 逻辑与单测通过但缺真实项目样本校准；`blocked` 明确不支持，调用返回 `CAPABILITY_GAP` 并给替代路径。
 - 每条带 `evidence`（依据）与 `limitation`（限制）；`capabilities.validate(tool_names)` 双向核对「工具 ↔ 登记」；`gate(id)` 判定是否放行。
 - `Agent.dispatch()` 对未知工具返回 `{"ok": false, "status": "failed", "code": "CAPABILITY_GAP", …}`；每个结果附 `capability.level`。
 - 命令：`python capabilities.py`（全量矩阵）、`python capabilities.py 尺寸链`（过滤）、`python capabilities.py export`（重写 YAML + JSON 镜像）、`python capabilities.py check`（自校验 JSON 输出）。
 
-7 项 blocked（明确不做）：
+9 项 blocked（明确不做；V3.4 按真机实测把能做到的升 pilot，做不到的照实留 blocked 并写清替代）：
 
 | ID | 能力 | 现状 |
 |---|---|---|
-| `model.general_topology` | 任意拓扑零件自动建模 | 自动建模仅板式支架一种拓扑，其他走 `manual_plan` |
 | `model.sheetmetal_auto` | 钣金件自动建模 | 只做识别/带教/参数体检 |
 | `model.weldment_auto` | 焊件自动建模 | 只做识别/带教/参数体检 |
-| `drawing.gdt_auto_annotate` | 形位公差/粗糙度/配合公差自动标注 | 工程图只带驱动尺寸；可 `gdt_lookup` 速查后人工补标 |
-| `assembly.exploded_view` | SolidWorks 原生爆炸视图 | 未实现；交互预览里的爆炸滑块是网页演示，不是 SLDASM 特征 |
+| `model.sweep_loft_rib_draft` | 扫描/放样/筋/拔模特征 | V3.4 未接入（多轮廓/参考几何选择未验证）；用 `cad_build` 的拉伸/切除/旋转组合或手动做 |
+| `model.hole_wizard` | 异型孔向导孔特征（含孔标注/孔表） | 真机 `HoleWizard5` 返回 None 未成功；孔仍是草图圆，孔表 `hole_table` 对草图圆如实 `needs_input` |
+| `drawing.view_derived` | 剖面/局部放大/向视图/中心线/中心符号/DimXpert | 未接入；`drawing_annotate` 对这些 op 返回 `OPS_INVALID` |
+| `assembly.advanced_mates` | 高级/机械配合、子装配、柔性装配 | 主流程仍只有基准面重合/距离配合；`assembly_op` 对 mate 返回 `OPS_INVALID` |
 | `assembly.motion_simulation` | 运动仿真/动态干涉 | 只有静态几何干涉检查 |
+| `addin.licensed_modules` | 专业插件求解器调用（Simulation/Motion/Flow/Plastics/Inspection/TolAnalyst/DFMXpress/Visualize/Composer/Electrical/PCB/CAM/PDM 等） | 只盘点安装与进程加载、可按 DLL 显式 `LoadAddIn`；求解器需各自许可，未激活也未调用其 API |
 | `review.visual_llm` | 多智能体视觉复核 | 无视觉模型接入；图纸复核走 `drawing_check` 确定性规则 + 人工目检 |
+
+V3.4 由 blocked 升 pilot（真机 2026-12-26 实跑有证据，见 8.13）：
+
+| ID | 能力 | 现在能做什么 | 仍然的边界 |
+|---|---|---|---|
+| `model.general_topology` | 零件特征建模 | `cad_build`：拉伸/切除/旋转/圆角/倒角/抽壳/线性阵列/镜像/属性/配置（真机 8/8、2/2、3/3） | 受控特征清单，不是任意拓扑；只新建零件 |
+| `drawing.gdt_auto_annotate` | 工程图标注补全 | `drawing_annotate`：技术要求/形位公差框/粗糙度/焊接符号/BOM/球标/`$PRPSHEET` 标题栏字段（真机成功） | 调用方给参数才标，不自动判断该标什么；位置不避让；只写副本 |
+| `assembly.exploded_view` | 原生爆炸视图 | `assembly_op`：副本 `AutoExplode`（真机爆炸视图 0→1、`IsExploded=True`） | 只自动爆炸，只写副本；步距/方向/分步未开放 |
 
 ### 8.2 统一状态词表 + 结构化 Trace（`trust.py`）
 
@@ -382,7 +398,7 @@ python pipeline\tolerance_chain.py chain.json         REM 算自己的链
 ### 8.9 V3.1 命令速查
 
 ```bat
-python capabilities.py                              REM 能力矩阵全量（V3.3 起 30 项，读 capabilities.yaml）
+python capabilities.py                              REM 能力矩阵全量（V3.4 起 40 项，读 capabilities.yaml）
 python capabilities.py 尺寸链                        REM 过滤查询
 python capabilities.py export                       REM 重写 capabilities.yaml + capabilities.json 镜像
 python capabilities.py check                        REM 能力矩阵自校验（verify/missing/unknown）
@@ -494,6 +510,22 @@ python -m pytest tests\test_v33_advisory_adapters.py -q
 
 **已知边界（本轮真机暴露）**：① SLDASM→STEP 经 `SaveAs3` 导出时 SolidWorks 2023 崩溃（RPC 不可用，已重启恢复，未重试；装配体 STEP 未验证）；② 真机工程图自动尺寸为 0 个（设计单 100×80 的既有行为，未改动）；③ 改图守卫的受保护内容按图层名 + 文字/块名识别，标题栏边框 LINE 仍在 `0` 层不做几何区保护；内容词表可能误拦含「设计/材料/比例」等词的普通注释（fail-closed）。完整报告：`D:\deliverables\solidworks-copilot优化参考\2026-12-26\V3.3.0_真机SolidWorks验证报告.md`。
 
+### 8.13 V3.4.0 真机 SolidWorks 全功能接入（2026-12-26，SolidWorks 2023 / 31.1.0）
+
+针对「真机盘点：已安装但调用为 0 的插件、设计里没用上的原生功能」，先判「哪些能真机跑通」，跑通的接成 5 个智能体工具并升 3 项能力，跑不通的照实登记 blocked（fail-closed，不谎报）：
+
+| 新工具 / 能力 | 真机验证做法 | 实测结果 |
+|---|---|---|
+| `cad_build`（`sw_build.py`） | 新建零件逐特征建：① 拉伸 −40..40×40×10 → 切除 φ8 贯穿 → 线性阵列 n=2 → 镜向(右视) → 圆角 R5 → 倒角 C2 → 自定义属性 → 配置 L80；② 旋转 → 切除；③ 拉伸 → 切除 → 抽壳 | ① **8/8 特征成功**，体积 32000 → 31497.35 → 30994.69 → 29989.38 → 29935.73 → 29915.73 mm³，特征树 `凸台-拉伸1/切除-拉伸1/阵列(线性)1/镜向1/圆角1/倒角1`，属性图号/名称/材料读回一致，配置表 `L80`+`默认`，保存 128 KB；② 旋转 25132.74 → 切除 24877.37（2/2）；③ 抽壳 60000 → 59214.6 → 17438.11（3/3） |
+| `sw_export`（`sw_export.py`） | 真机零件 `SaveAs3` 导 STEP / IGES / STL 并核对源文件 SHA256 未变；对 `.SLDASM` 导 STEP 走拒绝路径 | `v34_shell_demo.SLDPRT` → `.step` 36644 B、`.igs` 87412 B；`v34_revolve_demo.SLDPRT` → `.stl` 21084 B；三次源文件 SHA256 不变；`.SLDASM + step` → `ASSEMBLY_EXPORT_REFUSED` + `CAPABILITY_GAP` + 替代路径（依据：本轮真机复现装配体 `SaveAs3` 导 STEP 让 SW 2023 崩溃） |
+| `drawing_annotate`（`sw_drawing.py`） | 在输出工程图**副本**上用原生 API 追加标注并回读 | `base.SLDDRW` 副本：note / gtol(`0.05` \| A) / surface_finish(`3.2`) / weld_symbol 成功，`prpsheet_note` 该零件无「图号」属性 → 如实 `needs_input`，`hole_table` 对草图圆孔返回 None → 如实 `needs_input`（4/6）；`bracket.SLDDRW` 副本：`InsertBomTable3` 成功 + `AutoBalloon5` 成功，视图注解数 0→3（2/2）；带属性零件 `v34_link.SLDPRT` 的工程图：`$PRPSHEET:"图号"` 读回解析值 `SWC-V34-LINK`、`材料` → `Q345B`（2/2）；全部源图 SHA256 不变 |
+| `assembly_op`（`sw_assembly.py`） | `bracket.SLDASM` 副本（4 零件）`IAssemblyDoc.AutoExplode()` 后读回爆炸视图数与 `IsExploded`，保存副本 | 爆炸视图数 **0→1**、`IsExploded=True`、副本 86003 B 保存成功、源装配体 SHA 不变；对 `mate/gear_mate/subassembly/motion_study` 返回 `OPS_INVALID` |
+| `sw_addins`（`addin_bridge.py`） | 盘点注册表/安装目录/运行进程模块表（psutil `memory_maps` 仅取 `.dll`，关键字细到 addin 级）；`LoadAddIn` 显式加载 `SwCopilotAddin.dll` 并读回 | 安装 **20** 个模块（Simulation/Motion/Flow Simulation/Plastics/Inspection/TolAnalyst/DFMXpress/Visualize/Composer/eDrawings/Electrical/PCB/CAM/PDM/Design Check/CircuitWorks/ScanTo3D/DriveWorksXpress/FloXpress/Print3D）；当前进程已加载 **1** 个（`design_check` → `dsgnchku.dll`），其余 `installed_not_loaded`；不把 `fworks.dll` / `cmotionsw_wrapper.dll` 误判为插件；`load` 用模块 id 或 `.dll` 路径，`probe` 如实声明许可边界 |
+
+**真机暴露并当场修的坑**：① `CreateMassProperty2` 偶发返回 None → 回退 `CreateMassProperty`；② 草图无驱动尺寸时 `FeatureRevolve2` 返回 None → 圆/矩形/轮廓统一补驱动尺寸；③ 旋转轴中心线过短（1 mm）时 `CreateCenterLine` 返回 None 且不建线 → 轴中心线两端至少延长 12 mm 并校验建成，尺寸线只标轮廓实线（跳过构造线）；④ `FeatureCut4` 是 28 个参数、`SetFrameValues2` 是 6 个参数；⑤ 多配置激活态下 `Create3rdAngleViews2` 返回 False → 出图前切回默认配置（记为限制）。
+
+**未接入（如实 blocked，不假装）**：扫描/放样/筋/拔模（`model.sweep_loft_rib_draft`）、异型孔向导（`HoleWizard5` 真机返回 None，`model.hole_wizard`，连带孔表只对异型孔向导孔有效）、剖视/局部放大/向视/中心线/中心符号/DimXpert（`drawing.view_derived`）、高级/机械配合、子装配、运动算例（`assembly.advanced_mates`、`assembly.motion_simulation` 保留）、方程式（`GetEquationMgr()` 报「找不到成员」）、传感器/设计表、宏/事件回调/Toolbox 标准件/PDM 集成、专业插件求解器（`addin.licensed_modules`，需各自许可）、装配体自动导 STEP（会崩溃 → 拒绝）、视觉复核（`review.visual_llm` 保留）、钣金/焊件自动建模（保留）。完整说明与复现命令：`D:\deliverables\solidworks-copilot优化参考\2026-12-26\V3.4.0_融合交付报告.md`。
+
 ---
 
 ## 9. 已交付工程项目记录（参数化建模模块）
@@ -540,7 +572,7 @@ solidworks-copilot/
 ├─ permissions.py         三级权限 + 禁止自授权
 ├─ verification.py        V-01..V-06 真机验收
 ├─ dfm.py                 GD&T 速查 + 防 NG 参数体检（V3.1 输出带 status + risk）
-├─ capabilities.yaml      能力矩阵登记源文件（V3.3：30 项四级标签，人读/评审版）
+├─ capabilities.yaml      能力矩阵登记源文件（V3.4：40 项四级标签，人读/评审版）
 ├─ capabilities.json      能力矩阵机器镜像（与 capabilities.yaml 同内容，export 同步）
 ├─ capabilities.py        能力矩阵加载（优先 YAML）/ 门禁 / 校验 / 导出 / 文本输出（V3.1）
 ├─ trust.py               统一状态词表 + 结构化 Trace + sha256 工具（V3.1）
@@ -553,8 +585,13 @@ solidworks-copilot/
 │  ├─ runner.py           编排 + 审批核验 + 交付判定 + 落盘（V3.2 第 5.2 步契约复测）
 │  ├─ ai_bridge.py        V2.0 LLM 闭环（备用）
 │  ├─ materials.py + materials/gb_steel.sldmat
-│  ├─ agent.py            自建智能体：23 工具 + 离线路由 + OpenAI 兼容工具循环 + CLI
-│  ├─ agent_mcp.py        自建智能体 MCP 服务（stdio，SERVER_VERSION 3.3.0）
+│  ├─ agent.py            自建智能体：28 工具 + 离线路由 + OpenAI 兼容工具循环 + CLI
+│  ├─ agent_mcp.py        自建智能体 MCP 服务（stdio，SERVER_VERSION 3.4.0）
+│  ├─ sw_build.py         SolidWorks 原生特征建模总线（V3.4：cad_build 工具，新建零件）
+│  ├─ sw_export.py        零件导出 STEP/IGES/STL，装配体拒绝自动导出（V3.4：sw_export 工具）
+│  ├─ sw_drawing.py       工程图副本追加原生标注/表格（V3.4：drawing_annotate 工具）
+│  ├─ sw_assembly.py      装配体副本原生爆炸视图（V3.4：assembly_op 工具）
+│  ├─ addin_bridge.py     已装插件盘点与显式 LoadAddIn（V3.4：sw_addins 工具）
 │  ├─ tolerance_chain.py  尺寸链 / 公差累积 + MMC 奖励公差 + 蒙特卡洛 / 灵敏度（V3.2）
 │  ├─ fits_check.py       ISO 286-1:2010 孔轴配合查表 + 选配推荐（V3.2，数据在 standards/）
 │  ├─ step_verify.py      STEP 独立复测入口（子进程，V3.2）；_step_worker.py 隔离 venv 探针
@@ -621,9 +658,17 @@ python tests\test_reliability.py
 | `tests/test_reliability.py`（43 场景 = 12 正常 N01–N12 + 31 故障注入 F01–F31，4 个 pytest 用例） | 正常：能力矩阵、需求解析、DFM、干净 PDF 体检、追加检查、尺寸链、知识检索与预审、交付落盘；故障：未知工具 `CAPABILITY_GAP`、blocked 门禁、非对象参数、空问题、文件不存在/垃圾文件、气泡缺失/多余/无序号、重复标注、越界、尺寸链开口/闭合/非数值、公差链缺字段/负公差/公称≤0/空/非对象、旧文件/空目录/旧时间戳、清单篡改/缺件/缺失、知识篡改/未打标/审核异常、风险分阻断、`delivery_blocked.json`、未确认/deck_only/failed |
 | `tests/test_v32_open_adapters.py`（14 项，V3.2 新增） | 尺寸链蒙特卡洛均值/σ/合格率/Cpk 与灵敏度排序、正态分布缺 Cpk 判 `needs_input`；`fits_check` 已知 ISO 286 值（φ50 H7/g6 间隙 [9,50] µm、H7/k6 过渡 [−18,+23]、H7/p6 过盈 [−35,−1]、H7/s6 过盈 [−59,−18]）与闭世界拒绝（H13/g6、H7/z9、D=600）及选配推荐；能力矩阵 28 项登记与工具 21 个；隔离 venv 真生成 STEP → `step_verify` 通过/失配/闭世界失败；真实夹具输出 `contract_verify` 22/22 通过 → 篡改孔径/轮廓/标注即 `CONTRACT_FAILED`；契约失败接入风险分与 runner 落盘 `CONTRACT_FAILED`；改图守卫白名单改副本 + 受保护图层拒绝 + 拒绝覆盖原图/已存在文件；agent `dispatch` 四新工具；MCP 版本 3.2.0 |
 | `tests/test_v33_advisory_adapters.py`（12 项，V3.3 新增） | `solid_metrics`：真 STEP 硬规则 6 项与期望 5 项、允差边界、未知期望键 `UNKNOWN_METRIC`、格式错 `BAD_EXPECT`、垃圾文件/非 STEP/缺后端 fail-closed、`visual_layer` 固定 blocked；`role_review`：通过时 5 份角色 JSON + `audit_report.md` + `summary.json` + SHA256 清单与实际文件逐字节一致、规划验收点、实现产物清点、独立评判者 `received_only`、篡改孔径 → `JUDGE_REJECTED`、`repair_hook` 修回 → 1 轮修复历史 + 分歧记录、不修 → 2 轮未解决、钩子异常 → `hook_error`、`max_rounds=0` 只诊断、输入非法 `NO_OUTPUT_DIR`/`NO_SPEC`/`BAD_ROUNDS`/`CONTRACT_INCOMPLETE`、带 STEP 时数值门进几何角色、CLI 退出码 0/2；SOMA 路线图文档存在且仓库无 SOMA 代码引用；能力矩阵 30 项/工具 23 个；agent `dispatch` 两新工具；MCP/VERSION 3.3.0 |
+| `tests/test_v34_sw_full.py`（11 项，V3.4 新增） | `sw_build`：完整 10 特征链校验、30 条非法特征拒绝、mock 演练、路径拒绝（缺/错扩展名/目录/已存在不覆盖）；`sw_export`：格式白名单、源不存在/非 SW 文件、装配体拒绝 `ASSEMBLY_EXPORT_REFUSED` + `CAPABILITY_GAP` + 替代、默认扩展名、已存在拒绝、mock 不落盘；`sw_drawing`：8 类 op 校验默认值、7 类未接入 op 拒绝、空/非法文本、副本路径拒绝、mock 不生成副本；`sw_assembly`：只允许 explode、7 类未接入 op 拒绝、副本拒绝与 mock；`addin_bridge`：classify 安装≠加载（`dsgnchku.dll`/`sldsimulationaddin.dll` 命中，`fworks.dll`/`cmotionsw_wrapper.dll` 不误判）、`resolve_addin_dll`、action 校验、`probe` 许可声明；能力矩阵 40 项 / 工具 28 个 / 9 项 blocked 门禁 / 5 新工具 required；`dispatch` 5 个新工具；MCP/VERSION 3.4.0 |
 | 既有 15 个测试文件 | 面板建议卡（含属性页进行中）、规则引擎与本地化、交图体检与 DXF 几何、交付门禁/权限/验收/GD&T/DFM、T3/T4、流水线（材质/配合/尺寸/LLM stub）、智能体（需求解析/确认门禁/MCP stdio）、套料 Nestbolt、早绑定基准面、COM Worker、钣金/焊件识别 |
 
-2026-12-26 实测结果（V3.3.0）：
+2026-12-26 实测结果（V3.4.0，最新）：
+
+- `pytest`（排除基线既有失败）：**140 passed, 1 deselected in 100.77s**（V3.4 新增 `tests/test_v34_sw_full.py` 11 项全过）。
+- 能力矩阵：`{'total': 40, 'verified': 13, 'stable': 4, 'pilot': 14, 'blocked': 9}`；`validate()` → `{"ok": true, ...}`；工具数 28；`capabilities.yaml` version `1.3`。
+- 真机 SolidWorks 2023：`cad_build` 8/8 + 2/2 + 3/3 全过；`sw_export` STEP 36644 B / IGS 87412 B / STL 21084 B 源不变，装配体拒绝；`drawing_annotate` 副本补标 4/6（另 2 项如实 `needs_input`）、BOM+球标 2/2、`$PRPSHEET` 2/2；`assembly_op` 爆炸视图 0→1；`sw_addins` 安装 20 / 进程已加载 1。
+- `dispatch` 5 个新工具 mock / 拒绝 / 真机三路径均验证（`cad_build` 经智能体真机建 `v34_tool_demo.SLDPRT` 4/4：拉伸 50×20×6 + φ8 贯穿切除 → 体积 5698.41 mm³ = 6000 − π·4²·6，属性「图号=SWC-V34-TOOL」，配置 C1+默认）。
+
+2026-12-26 实测结果（V3.3.0 存档）：
 
 - `pytest`（排除基线既有失败）：**129 passed, 1 deselected in 89.77s**；其中 `tests/test_v33_advisory_adapters.py` 单独跑 **12 passed in 49.34s**（含隔离 venv 真生成 STEP）。
 - `tests/test_reliability.py`：**`RELIABILITY: 43/43 pass, 0 fail`**。
@@ -643,7 +688,7 @@ python tests\test_reliability.py
 
 **V3.1 可信交付层边界**
 
-1. 能力等级按 `capabilities.yaml` 登记（`capabilities.json` 为同内容镜像，`export` 同步）；blocked 7 项只返回 `CAPABILITY_GAP` 与替代路径，未实现。
+1. 能力等级按 `capabilities.yaml` 登记（`capabilities.json` 为同内容镜像，`export` 同步）；blocked 项只返回 `CAPABILITY_GAP` 与替代路径，未实现（V3.1 为 7 项，V3.4 现为 9 项，见 8.1 与 8.13）。
 2. 新鲜度门禁靠「本轮是否重写 + 时间戳」判定：能识别「旧文件根本没动」和「时间戳早于本轮」，**识别不了「重写了但里面还是旧数据」**。
 3. 风险分是确定性加权（`risk.py WEIGHTS`），不是统计模型；权重可按项目经验调，但调了要重跑测试。
 4. 尺寸链 RSS 按 ±3σ、各环对称独立分布假设，未乘分布系数；量产前须用实测数据校准。
@@ -671,6 +716,15 @@ python tests\test_reliability.py
 5. SOMA（GPL-3.0）只有 `docs/SOMA_roadmap_功能路线图.md` 一份路线图文档，**没有任何 SOMA 代码/资源**；路线图里的功能均未实现，不得在对外材料里写成已有能力（`assembly.exploded_view` 等仍在能力矩阵里标 blocked）。
 6. CADSmith 许可证仍未核实：只借鉴「实体先量数值」这一思路，代码为自写，未拷 CADSmith 任何代码；Multi-Agent-CAD 为 MIT 但环境冲突（conda + Python 3.11 + build123d<0.13 + numpy 1.x），未装其依赖栈、未拷代码，只借鉴角色分工与审计产物做法。
 
+**V3.4.0 接入边界（真机盘点功能）**
+
+1. `cad_build` 只**新建**零件（自己 `NewPart` 并在结束时关掉该文档），不打开/不改用户已有文档；`out_path` 已存在一律拒绝覆盖。支持的特征＝真机验证过的 10 类 op（extrude/cut/revolve/fillet/chamfer/shell/linear_pattern/mirror/props/configuration），不是任意拓扑：扫描/放样/筋/拔模、异型孔向导仍未接入（`model.sweep_loft_rib_draft`、`model.hole_wizard`）。圆角/倒角/抽壳/阵列/镜像按世界坐标选边/面/特征名，选不中就报错停在中途且**不保存**；草图驱动尺寸只保证基本定位（矩形/圆/闭合轮廓的 X/Y/直径）；旋转轴中心线自动向两端至少延长 12 mm。
+2. `sw_export` 只导 `.SLDPRT`（STEP/IGES/STL）；`.SLDASM` 一律拒绝自动导出（真机 2026-12-26 复现装配体 `SaveAs3` 导 STEP 让 SW 2023 崩溃，RPC 不可用），返回 `CAPABILITY_GAP` + 替代路径（逐零件导出或人工另存）；不导 DWG/PDF（PDF/DXF 由主流程出）；目标已存在/同源一律拒绝。
+3. `drawing_annotate` 只写工程图**副本**（默认 `<stem>_annotated.SLDDRW`，源图 SHA256 核对不变）；是「调用方给参数 → 原生产生标注」，不自动判断该标什么，坐标按图纸米制、不避让可能压图；`hole_table` 只对异型孔向导孔有效（草图圆孔返回 None → `needs_input`）；剖视/局部放大/向视/中心线/中心符号/基准符号/DimXpert 未接入 → `OPS_INVALID`；BOM/球标模板默认在 `SOLIDWORKS\lang\chinese-simplified`（`gb-bom-material.sldbomtbt` 等）。
+4. `assembly_op` 只写装配体**副本**且只支持 `explode`（`AutoExplode` 自动爆炸）；爆炸步距/方向/手动分步未开放；高级/机械配合、子装配、运动算例未接入 → `OPS_INVALID`；原装配体 SHA256 核对不变。
+5. `sw_addins` 只读盘点（安装目录 + 进程模块表，只统计 `.dll` 且关键字细化到 addin 级）与按 DLL 显式 `LoadAddIn`；**安装 ≠ 已加载 ≠ 有许可**：各专业模块求解器 API 未接入、未激活验证（`addin.licensed_modules` blocked），`load` 可能触发许可对话框。方程式（`GetEquationMgr` 真机报「找不到成员」）、传感器、设计表、宏/事件回调、Toolbox 标准件、PDM 集成未接入。
+6. 多配置零件（含除「默认」外的配置）激活态下工程图视图创建返回 False（真机观察），出图前需切回默认配置；V3.4 的真机证据来自 `E:\WorkBuddyData\workspaces\2026-12-23-16-20-10\_v34_scratch\` 的临时零件与副本（不入库），复现命令见交付报告。
+
 **通用边界**
 
 - 自动建模仍只支持「底板 + 立板 + 1~2 片三角筋板」一种拓扑；工程图只自动带驱动尺寸，形位公差/粗糙度/配合公差/焊接符号/倒角圆角需人工补；自动缩比时标题栏「比例」不自动改写；装配体图不带零件尺寸。
@@ -695,4 +749,4 @@ python tests\test_reliability.py
 
 ## 15. 版本
 
-当前版本 `3.3.0`。逐版变更见 `CHANGELOG.md`（V3.3.0 → V3.2.0 → V3.1.0 → V3.0.0 → V2.9.0 → … → V1.0.0）。
+当前版本 `3.4.0`。逐版变更见 `CHANGELOG.md`（V3.4.0 → V3.3.0 → V3.2.0 → V3.1.0 → V3.0.0 → V2.9.0 → … → V1.0.0）。

@@ -24,7 +24,7 @@ for _p in (ROOT, HERE):
 import agent  # noqa: E402
 
 SERVER_NAME = "solidworks-copilot-agent"
-SERVER_VERSION = "3.3.0"
+SERVER_VERSION = "3.4.0"
 PROTOCOL_VERSION = "2024-11-05"
 INSTRUCTIONS = (
     "SolidWorks Copilot 自建智能体（AI 设计辅助人工作图）。"
@@ -40,6 +40,10 @@ INSTRUCTIONS = (
     "DXF 改图只按白名单计划写副本、受保护图层不动，用 drawing_edit；"
     "实体生成后先量数值（包围盒/体积/面数/实体有效性，数值门在视觉评判之前）用 solid_metrics；"
     "对输出目录做规划/几何/实现/修复/独立评判五角色可审计评审用 role_review；"
+    "按特征清单新建 SolidWorks 零件（拉伸/切除/旋转/圆角/倒角/抽壳/线性阵列/镜像/属性/配置）用 cad_build；"
+    "零件导 STEP/IGES/STL 用 sw_export（装配体一律拒绝自动导）；"
+    "工程图副本补技术要求/形位公差/粗糙度/焊接符号/BOM/球标/标题栏字段用 drawing_annotate；"
+    "装配体副本建原生爆炸视图用 assembly_op；已装插件盘点/显式加载用 sw_addins（求解器需许可，未接入）；"
     "查知识库来源与审核状态用 kb_provenance。"
     "所有工具结果都有统一 status：ok / needs_input / deck_only / failed。"
 )

@@ -1,5 +1,5 @@
 {
-  "version": "1.2",
+  "version": "1.3",
   "updated": "2026-12-26",
   "policy": "Tool success != Task success：每个能力必须标明证据等级；blocked 一律返回 CAPABILITY_GAP，不谎报成功；没有真机/实测证据的能力不得标 verified。",
   "levels": {
@@ -194,12 +194,52 @@
       "limitation": "是交付后审计链不是生成链（不改模型）；默认修复角色只诊断不改产物，要调用方给 repair_hook 才尝试修复；需输出目录已有 cutlist/*.dxf 与 report.json；只做过 1 个真实历史输出回放，缺多项目校准；不调用 LLM/视觉模型"
     },
     {
+      "id": "cad_build",
+      "kind": "tool",
+      "level": "pilot",
+      "title": "SolidWorks 原生特征建模总线（新建零件：拉伸/切除/旋转/圆角/倒角/抽壳/线性阵列/镜像/属性/配置）",
+      "evidence": "pipeline/sw_build.py；真机 SOLIDWORKS Premium 2023 SP1.0 20261226 实跑：① extrude(-40..40×40×10) 32000 mm³ → cut φ8 通孔 31497.35 → linear_pattern n=2 30994.69 → mirror 右视 29989.38 → fillet R5 29935.73 → chamfer C2 29915.73，6 个特征全部进入特征树并保存；② revolve 25132.74→cut 24877.37；③ extrude→cut→shell 60000→59214.6→17438.11；8/8 特征全部成功并保存（128 KB），custom props 图号/名称/材料 Add3+Get6 回读一致，configuration L80 写入配置表（默认+L80）；tests/test_v34_sw_full.py 离线校验/演练/拒绝路径",
+      "limitation": "只新建零件（不改用户已有文档）；真机验证子集＝extrude/cut/revolve/fillet/chamfer/shell/linear_pattern/mirror/props/configuration；regions 坐标按世界坐标系；扫描/放样/筋/拔模/异型孔向导未接入（见 model.sweep_loft_rib_draft、model.hole_wizard）；草图驱动尺寸只给基本定位；旋转轴中心线向两端至少延长 12mm（过短中心线 CreateCenterLine 返回 None 导致旋凸台失败）；多配置零件出图前需切回默认配置（真机观察到 Create3rdAngleViews2 在多配置激活态返回 False）"
+    },
+    {
+      "id": "sw_export",
+      "kind": "tool",
+      "level": "pilot",
+      "title": "零件导出 STEP / IGES / STL（源文件只读、装配体拒绝自动导出）",
+      "evidence": "pipeline/sw_export.py；真机 20261226 实跑：v34_shell_demo.SLDPRT → STEP/IGS 均 SaveAs3 返回 0 且文件存在（36.6 KB / 87.4 KB），v34_revolve_demo.SLDPRT → STL 21.1 KB，三次源文件 SHA256 不变；.SLDASM+step 返回 ASSEMBLY_EXPORT_REFUSED + CAPABILITY_GAP（依据 20261226 真机复现装配体 SaveAs3 导 STEP 导致 SW 崩溃）；tests/test_v34_sw_full.py",
+      "limitation": "仅零件 .SLDPRT；装配体一律拒绝自动导出（实测会崩溃），替代＝逐零件导出或人工另存；不导 DWG/PDF（PDF/DXF 由 drafting 主流程出）；不覆盖已存在文件"
+    },
+    {
+      "id": "drawing_annotate",
+      "kind": "tool",
+      "level": "pilot",
+      "title": "工程图副本追加原生标注（技术要求/形位公差框/粗糙度/焊接符号/BOM/球标/标题栏 $PRPSHEET 字段/孔表探测）",
+      "evidence": "pipeline/sw_drawing.py；真机 20261226 实跑（在输出副本上，源图 SHA 不变）：base.SLDDRW 副本 note/gtol(0.05|A)/surface_finish(3.2)/weld_symbol 均创建成功，prpsheet_note 因该零件无「图号」属性如实 needs_input，hole_table 返回 None 如实 needs_input（草图圆孔不被识别）；bracket.SLDDRW 副本 bom(InsertBomTable3) True + balloons(AutoBalloon5) 注解数 0→3；带属性零件 v34_link.SLDPRT 的工程图上 $PRPSHEET 读回 图号=SWC-V34-LINK、材料=Q345B；tests/test_v34_sw_full.py",
+      "limitation": "只在副本上写（同名/已存在拒绝，不覆盖原图）；孔表只对异型孔向导孔有效，草图圆孔需先有孔特征（当前主流程孔是草图圆，见 model.hole_wizard）；剖视/局部放大/向视/中心线/中心符号/基准符号/DimXpert 未接入（见 drawing.view_derived）；标注位置坐标按图纸米制、不自动避让（会压图）"
+    },
+    {
+      "id": "assembly_op",
+      "kind": "tool",
+      "level": "pilot",
+      "title": "装配体副本原生爆炸视图（IAssemblyDoc.AutoExplode）",
+      "evidence": "pipeline/sw_assembly.py；真机 20261226 实跑：bracket.SLDASM 副本（4 零件）AutoExplode 后 GetExplodedViewCount 0→1、IsExploded=True，保存副本 86.0 KB，源装配体 SHA 不变；对 mate/subassembly/motion_study 返回 OPS_INVALID 不假装支持；tests/test_v34_sw_full.py",
+      "limitation": "仅副本操作、只支持自动爆炸（explode）；爆炸步距/方向/手动分步未开放；高级/机械配合、子装配、运动算例未接入（见 assembly.advanced_mates、assembly.motion_simulation）"
+    },
+    {
+      "id": "sw_addins",
+      "kind": "tool",
+      "level": "pilot",
+      "title": "SolidWorks 已装模块/插件盘点与显式加载（安装≠已加载≠有许可）",
+      "evidence": "pipeline/addin_bridge.py；真机 20261226 实跑 list：安装 20 个模块（Simulation/Motion/Flow/Plastics/Inspection/TolAnalyst/DFMXpress/Visualize/Composer/eDrawings/Electrical/PCB/CAM/PDM/DesignCheck/CircuitWorks/ScanTo3D/DriveWorksXpress/FloXpress/Print3D），当前 SLDWORKS 进程模块表已加载 1 个（dsgnchku.dll），其余 installed_not_loaded；只统计 .dll 且关键字精确到 addin 级，避免把 fworks.dll/cmotionsw_wrapper.dll 核心依赖误报为已加载；tests/test_v34_sw_full.py（classify 纯函数/action 校验）",
+      "limitation": "只做安装/加载状态盘点与 LoadAddIn 显式加载（按 .dll 路径，读回进程模块表）；不调用各专业模块求解器（需各自许可，未激活验证）→ addin.licensed_modules 保持 blocked；load 可能触发许可对话框，建议人工在界面确认"
+    },
+    {
       "id": "model.general_topology",
       "kind": "capability",
-      "level": "blocked",
-      "title": "任意拓扑零件自动建模",
-      "evidence": "README 能力边界",
-      "limitation": "自动建模仅支持「底板+立板+1~2 片三角筋板」板式支架；其他构型请走手动步骤（manual_plan）"
+      "level": "pilot",
+      "title": "零件特征建模（拉伸/切除/旋转/圆角/倒角/抽壳/线性阵列/镜像）",
+      "evidence": "真机 SOLIDWORKS 2023 实跑 3 组链（见 cad_build evidence）；pipeline/sw_build.py + pipeline/modeler.py",
+      "limitation": "原「任意拓扑自动建模」降为受控特征清单：只支持已真机验证的 8 类特征，扫描/放样/筋/拔模/异型孔向导未接入；不能任意拓扑自动生成"
     },
     {
       "id": "model.sheetmetal_auto",
@@ -218,20 +258,52 @@
       "limitation": "W7 只做状态识别、手动指导、dfm_check 工艺规则，不自动建模"
     },
     {
-      "id": "drawing.gdt_auto_annotate",
+      "id": "model.sweep_loft_rib_draft",
       "kind": "capability",
       "level": "blocked",
-      "title": "形位公差/粗糙度/配合公差自动标注",
-      "evidence": "README 已知边界",
-      "limitation": "自动工程图仅带驱动尺寸；形位公差/粗糙度/配合公差/焊接符号需人工补标（可用 gdt_lookup 速查）"
+      "title": "扫描/放样/筋/拔模特征",
+      "evidence": "V3.4 未真机验证（仅确认类型库 API 在位）",
+      "limitation": "这四类特征依赖多轮廓/参考几何选择，V3.4 未接入；需要时用 cad_build 的拉伸/切除/旋转组合或手动做"
+    },
+    {
+      "id": "model.hole_wizard",
+      "kind": "capability",
+      "level": "blocked",
+      "title": "异型孔向导孔特征（含孔标注/孔表）",
+      "evidence": "V3.4 真机尝试 HoleWizard5 未成功（返回 None）；drawing_annotate 的 hole_table 因此如实 needs_input",
+      "limitation": "当前孔仍是草图圆+拉伸切除（无孔特征/螺纹孔）；孔表只对异型孔向导孔可识别，需先有孔特征"
+    },
+    {
+      "id": "drawing.gdt_auto_annotate",
+      "kind": "capability",
+      "level": "pilot",
+      "title": "工程图标注补全（形位公差框/粗糙度/焊接符号/技术要求/BOM/球标/标题栏 $PRPSHEET 字段）",
+      "evidence": "drawing_annotate evidence（真机 20261226 实跑）",
+      "limitation": "是「调用方给参数→原生产生标注」不是自动判断该标什么；位置不自动避让；孔表/剖视/局部/向视/中心线/DimXpert 未接入"
+    },
+    {
+      "id": "drawing.view_derived",
+      "kind": "capability",
+      "level": "blocked",
+      "title": "剖面视图/局部放大/向视图/中心线/中心符号/DimXpert",
+      "evidence": "V3.4 未接入（drawing_annotate 对 section_view 等类型返回 OPS_INVALID）",
+      "limitation": "派生视图需要先在视图上画剖切/圆/向视草图，V3.4 未做；带孔板件信息不足时请手动补视图"
     },
     {
       "id": "assembly.exploded_view",
       "kind": "capability",
-      "level": "blocked",
+      "level": "pilot",
       "title": "SolidWorks 原生爆炸视图",
-      "evidence": "V3.1 未实现",
-      "limitation": "未实现原生爆炸步骤；交互预览的「爆炸滑块」是 Three.js 网页演示，不是 SLDASM 特征"
+      "evidence": "真机 20261226：bracket.SLDASM 副本 AutoExplode → 爆炸视图数 0→1、IsExploded=True、副本保存成功（见 assembly_op evidence）",
+      "limitation": "只支持自动爆炸（explode）且只写副本；手动步距/方向/分步爆炸未开放；交互预览的「爆炸滑块」仍是网页演示"
+    },
+    {
+      "id": "assembly.advanced_mates",
+      "kind": "capability",
+      "level": "blocked",
+      "title": "高级/机械配合、子装配、柔性装配",
+      "evidence": "主流程仍只用 AddMate5 的基准面重合/距离；assembly_op 对 mate 返回 OPS_INVALID",
+      "limitation": "同轴心/宽度/齿轮/齿条/凸轮/槽/铰链与子装配未接入"
     },
     {
       "id": "assembly.motion_simulation",
@@ -239,7 +311,15 @@
       "level": "blocked",
       "title": "运动仿真/动态干涉",
       "evidence": "README 已知边界",
-      "limitation": "干涉检查仅 InterferenceDetectionMgr 静态几何重叠，不查运动/装配工艺"
+      "limitation": "干涉检查仅 InterferenceDetectionMgr 静态几何重叠，不查运动/装配工艺；Motion 模块只盘点未调用"
+    },
+    {
+      "id": "addin.licensed_modules",
+      "kind": "capability",
+      "level": "blocked",
+      "title": "专业模块求解器调用（Simulation/Motion/Flow/Plastics/Inspection/TolAnalyst/DFMXpress/Visualize/Composer/Electrical/PCB/CAM/PDM/eDrawings）",
+      "evidence": "sw_addins 只盘点安装/加载状态（真机 20261226 安装 20 个、进程加载 1 个）；求解器调用未做也未验证",
+      "limitation": "需各自许可并逐个真机激活验证，当前不调用、不假装能算；仅提供 sw_addins list/load 与手动操作路径"
     },
     {
       "id": "review.visual_llm",

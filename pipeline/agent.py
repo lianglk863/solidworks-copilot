@@ -910,6 +910,38 @@ def run_pipeline(spec=None, spec_path=None, out_dir=None, do_drawings=True, conf
             "elapsed_s": round(time.time() - t0, 1), "text": result_summary(report)}
 
 
+def cad_build(plan=None, out_path="", mock=False):
+    """工具：SolidWorks 特征建模总线（新建零件，按特征清单逐特征回读）。"""
+    import sw_build
+    if plan is None:
+        return {"ok": False, "status": "needs_input", "text": "缺少 plan（{features:[...]} 特征清单）"}
+    return sw_build.build_part(plan, out_path, mock=bool(mock))
+
+
+def sw_export(file_path="", fmt="", out_path=None, mock=False):
+    """工具：零件导出 STEP/IGES/STL（装配体拒绝并给替代路径）。"""
+    import sw_export as _m
+    return _m.export_file(file_path, fmt, out_path, mock=bool(mock))
+
+
+def drawing_annotate(file_path="", ops=None, out_path=None, mock=False):
+    """工具：工程图副本追加标注/表格（不覆盖原图）。"""
+    import sw_drawing
+    return sw_drawing.annotate_drawing(file_path, ops if ops is not None else [], out_path, mock=bool(mock))
+
+
+def assembly_op(file_path="", ops=None, out_path=None, mock=False):
+    """工具：装配体副本操作（原生爆炸视图）。"""
+    import sw_assembly
+    return sw_assembly.assembly_op(file_path, ops if ops is not None else [], out_path, mock=bool(mock))
+
+
+def sw_addins(action="list", target="", mock=False):
+    """工具：SolidWorks 模块/插件盘点与显式加载。"""
+    import addin_bridge
+    return addin_bridge.tool_sw_addins(action, target, mock=bool(mock))
+
+
 def agent_help(args=None):
     return {"ok": True, "text": "\n".join([
         "我是 SolidWorks 设计助手（自建智能体），定位是 AI 设计辅助人工作图：",
@@ -925,6 +957,7 @@ def agent_help(args=None):
         "10) 查配合：「φ50 H7/g6 间隙多少」「基孔制间隙配合 φ25 要 0.01~0.06 选什么」→ fits_check（ISO 286-1:2010 已验证子集，超出范围直接拒绝不猜）。",
         "11) 复核与改图：STEP 独立复测 → step_verify；输出目录交付契约复测 → contract_verify；DXF 按计划改副本（不动受保护图层与原图）→ drawing_edit。",
         "12) 实体数值门与五角色评审：STEP 实体先量数值（包围盒/体积/面数/实体有效性，数值不过不许往下走，视觉评审仍 blocked）→ solid_metrics；对输出目录做「规划/几何/实现/修复/独立评判」五角色可审计评审（落 role_review/ 中间产物 + 修复历史）→ role_review。",
+        "13) 特征建模/补标/爆炸/导出/插件：cad_build 按特征清单新建零件（拉伸/切除/旋转/圆角/倒角/抽壳/线性阵列/镜像/属性/配置）；drawing_annotate 在图纸副本追加技术要求/形位公差框/粗糙度/焊接符号/BOM/球标/$PRPSHEET 标题栏字段；assembly_op 在装配体副本建原生爆炸视图；sw_export 导零件 STEP/IGES/STL（装配体拒绝自动导）；sw_addins 盘点/显式加载已装插件（求解器需许可，未接入）。",
         "未确认前不会动 SolidWorks；自动建模范围目前是「底板+立板+1~2 片三角筋板」这一种板式支架。",
     ])}
 
@@ -1032,6 +1065,39 @@ TOOL_SPECS = [
                                                               "spec": {"type": "object", "description": "可选设计单；不给则读 out_dir/report.json 里的 spec"},
                                                               "step_path": {"type": "string", "description": "可选：STEP 实体路径，几何角色加实体数值门"},
                                                               "max_rounds": {"type": "integer", "description": "修复轮次上限 0~3，默认 2"}}, "required": ["out_dir"]}},
+    {"name": "cad_build", "fn": cad_build,
+     "description": "SolidWorks 原生特征建模总线（pilot）：按特征清单新建零件并逐特征回读校验（体积/包围盒/特征树），保存到 out_path。支持 extrude 拉伸(rect/circle) / cut 拉伸切除(贯穿或给定深度) / revolve 旋转 / fillet 圆角(按世界坐标边两端点) / chamfer 倒角 / shell 抽壳(按面上一点) / linear_pattern 线性阵列 / mirror 镜像 / props 自定义属性 / configuration 新增配置；坐标尺寸单位 mm。只新建零件，绝不打开或修改已有文档；mock=true 只校验不建模。",
+     "parameters": {"type": "object", "properties": {
+         "plan": {"type": "object", "description": "{features:[{type:...}, ...]}，如 {features:[{type:'extrude',plane:'top',rect:{L:100,W:60},depth:10},{type:'cut',plane:'top',circle:{cx:20,cy:20,r:5},through:true},{type:'fillet',r:5,edges:[[[0,0,0],[0,10,0]]]}]}"},
+         "out_path": {"type": "string", "description": "新零件保存路径（.SLDPRT，必须不存在）"},
+         "mock": {"type": "boolean", "description": "只校验清单、不连 SolidWorks（可选）"}}, "required": ["plan", "out_path"]}},
+    {"name": "sw_export", "fn": sw_export,
+     "description": "零件导出（pilot）：把 .SLDPRT 另存为 STEP / IGES / STL 到 out_path（默认同目录同名扩展名），读回文件存在+字节数+源文件 SHA256 未变。装配体 .SLDASM 一律拒绝（真机实测 SW2023 装配体导 STEP 会崩溃），返回 CAPABILITY_GAP 与替代路径；不覆盖已存在文件。",
+     "parameters": {"type": "object", "properties": {
+         "file_path": {"type": "string", "description": "源零件 .SLDPRT 路径"},
+         "fmt": {"type": "string", "description": "step / iges / stl"},
+         "out_path": {"type": "string", "description": "输出路径（可选；默认 <源名>.step/.igs/.stl）"},
+         "mock": {"type": "boolean", "description": "只校验不导出（可选）"}}, "required": ["file_path", "fmt"]}},
+    {"name": "drawing_annotate", "fn": drawing_annotate,
+     "description": "工程图副本追加原生标注（pilot，不改原图）：ops 可用 note 技术要求 / prpsheet_note 标题栏字段联动($PRPSHEET 字段，读回解析值，模型无该属性则 needs_input) / gtol 形位公差框(tol1,tol2,datum1,datum2,datum3,x,y) / surface_finish 粗糙度(max_roughness) / weld_symbol 焊接符号 / bom 明细表(装配图,gb-bom-material 模板) / balloons 自动球标 / hole_table 孔表(仅异型孔向导孔可识别，草图圆孔如实 needs_input)。剖视/局部放大/向视/中心线/DimXpert 未接入会拒绝。",
+     "parameters": {"type": "object", "properties": {
+         "file_path": {"type": "string", "description": "源工程图 .SLDDRW（只读）"},
+         "ops": {"type": "array", "description": "标注清单 [{type:'note',text:'...'},{type:'gtol',view:'工程图视图1',tol1:'0.05',datum1:'A',x:0.22,y:0.16},{type:'bom',view:'工程图视图1'},{type:'balloons',view:'工程图视图1'}]"},
+         "out_path": {"type": "string", "description": "副本输出路径（可选；默认 <源名>_annotated.SLDDRW，必须不存在）"},
+         "mock": {"type": "boolean", "description": "只校验不执行（可选）"}}, "required": ["file_path", "ops"]}},
+    {"name": "assembly_op", "fn": assembly_op,
+     "description": "装配体副本操作（pilot）：在 .SLDASM 副本上建 SolidWorks 原生爆炸视图（ops=[{type:'explode'}]，读回 GetExplodedViewCount 增加且 IsExploded=True 才成功）；不改原装配体。高级配合/子装配/运动算例未接入会拒绝。",
+     "parameters": {"type": "object", "properties": {
+         "file_path": {"type": "string", "description": "源装配体 .SLDASM（只读）"},
+         "ops": {"type": "array", "description": "操作清单，当前仅 [{type:'explode'}]"},
+         "out_path": {"type": "string", "description": "副本输出路径（可选；默认 <源名>_edited.SLDASM，必须不存在）"},
+         "mock": {"type": "boolean", "description": "只校验不执行（可选）"}}, "required": ["file_path", "ops"]}},
+    {"name": "sw_addins", "fn": sw_addins,
+     "description": "SolidWorks 已装模块/插件盘点与显式加载（pilot）：action=list 盘点 Simulation/Motion/Flow/Plastics/Inspection/TolAnalyst/DFMXpress/Visualize/Composer/eDrawings/Electrical/PCB/CAM/PDM/DesignCheck 等模块的安装与当前进程加载状态；action=load 用模块 id 或 .dll 路径调 LoadAddIn 并以进程模块表读回；action=probe 只盘点并声明许可边界。安装不等于有许可：各模块求解器 API 未接入，不会假装调用。",
+     "parameters": {"type": "object", "properties": {
+         "action": {"type": "string", "description": "list（默认）/ load / probe"},
+         "target": {"type": "string", "description": "load 用：模块 id（如 tolanalyst）或插件 .dll 绝对路径"},
+         "mock": {"type": "boolean", "description": "演练（可选）"}}}},
 ]
 
 _TOOLS = {t["name"]: t for t in TOOL_SPECS}
