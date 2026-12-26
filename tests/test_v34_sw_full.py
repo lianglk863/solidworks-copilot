@@ -294,10 +294,10 @@ def test_addin_tool_actions(tmp_path):
 # ---------------------------------------------------------------- 6) 工具登记 / 能力矩阵 / 版本
 def test_capabilities_v34_registration():
     m = capabilities.matrix()
-    assert m["counts"] == {"total": 40, "verified": 13, "stable": 4, "pilot": 14, "blocked": 9}
+    assert m["counts"] == {"total": 43, "verified": 13, "stable": 4, "pilot": 20, "blocked": 6}
     v = capabilities.validate([t["name"] for t in agent.TOOL_SPECS])
     assert v["ok"], v
-    assert len(agent.TOOL_SPECS) == 28 and len(agent.tool_schemas()) == 28
+    assert len(agent.TOOL_SPECS) == 31 and len(agent.tool_schemas()) == 31
     # 新增 5 个工具均登记为 pilot，schema 有 required 约束
     names = {t["name"] for t in agent.TOOL_SPECS}
     for t in ("cad_build", "sw_export", "drawing_annotate", "assembly_op", "sw_addins"):
@@ -310,9 +310,9 @@ def test_capabilities_v34_registration():
     # 3 项原 blocked 升级为 pilot
     for cid in ("model.general_topology", "drawing.gdt_auto_annotate", "assembly.exploded_view"):
         assert capabilities.get(cid)["level"] == "pilot" and capabilities.gate(cid)["allowed"] is True
-    # 9 项 blocked 全部仍拒绝且带替代理由
-    blocked = {"model.sheetmetal_auto", "model.weldment_auto", "model.sweep_loft_rib_draft", "model.hole_wizard",
-               "drawing.view_derived", "assembly.advanced_mates", "assembly.motion_simulation",
+    # 6 项 blocked 全部仍拒绝且带替代理由（钣金/焊件/运动算例 V3.4.1 已升 pilot）
+    blocked = {"model.sweep_loft_rib_draft", "model.hole_wizard",
+               "drawing.view_derived", "assembly.advanced_mates",
                "addin.licensed_modules", "review.visual_llm"}
     assert {b["id"] for b in m["blocked"]} == blocked
     for cid in blocked:

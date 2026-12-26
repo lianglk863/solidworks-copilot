@@ -1,4 +1,4 @@
-version: '1.3'
+version: '1.4'
 updated: '2026-12-26'
 policy: Tool success != Task success：每个能力必须标明证据等级；blocked 一律返回 CAPABILITY_GAP，不谎报成功；没有真机/实测证据的能力不得标 verified。
 levels:
@@ -175,6 +175,24 @@ entries:
   title: SolidWorks 已装模块/插件盘点与显式加载（安装≠已加载≠有许可）
   evidence: pipeline/addin_bridge.py；真机 20261226 实跑 list：安装 20 个模块（Simulation/Motion/Flow/Plastics/Inspection/TolAnalyst/DFMXpress/Visualize/Composer/eDrawings/Electrical/PCB/CAM/PDM/DesignCheck/CircuitWorks/ScanTo3D/DriveWorksXpress/FloXpress/Print3D），当前 SLDWORKS 进程模块表已加载 1 个（dsgnchku.dll），其余 installed_not_loaded；只统计 .dll 且关键字精确到 addin 级，避免把 fworks.dll/cmotionsw_wrapper.dll 核心依赖误报为已加载；tests/test_v34_sw_full.py（classify 纯函数/action 校验）
   limitation: 只做安装/加载状态盘点与 LoadAddIn 显式加载（按 .dll 路径，读回进程模块表）；不调用各专业模块求解器（需各自许可，未激活验证）→ addin.licensed_modules 保持 blocked；load 可能触发许可对话框，建议人工在界面确认
+- id: sheetmetal_build
+  kind: tool
+  level: pilot
+  title: 钣金自动建模（基体法兰 + 0..4 条边线法兰，新建零件）
+  evidence: pipeline/sw_sheetmetal.py + pipeline/agent.py；真机 20261226 实跑 100×60×2 基体 12000 mm³、加 y0 边 90° 20mm 法兰 17642.48 mm³（SheetMetal/SMBaseFlange/EdgeFlange/FlatPattern）保存 77834 B；80×50×1.5 两法兰 6000→8539.12→10126.06 mm³ 3/3 项成功；tests/test_v34_fab_motion.py
+  limitation: 只新建零件不覆盖已有文件；只支持矩形基体 + 底板四边各一条边线法兰；异形轮廓/褶边/卷边/转折/成形工具/展开 DXF 未接入
+- id: weldment_build
+  kind: tool
+  level: pilot
+  title: 焊件自动建模（矩形草图 → 焊件 + 结构构件）
+  evidence: pipeline/sw_weldment.py + pipeline/agent.py；真机 20261226 实跑 iso/square tube.sldlfp 配置 20 x 20 x 2 + 200×100 矩形 → WeldMemberFeat、4 实体、80220.91 mm³、保存 138620 B；tests/test_v34_fab_motion.py
+  limitation: 只新建零件；只支持矩形 4 段同组单结构构件组；多组不同型材/非矩形路径/裁剪/角撑板/焊缝/切割清单未接入；轮廓库仅 SW weldment profiles 相对路径
+- id: motion_sim
+  kind: tool
+  level: pilot
+  title: Motion 运动算例（装配体副本：引力 + 恒速马达 → 计算 → 结果有效性）
+  evidence: pipeline/sw_motion.py + pipeline/agent.py；真机 20261226 实跑 bracket.SLDASM 副本：旋转马达 0.5 rad/s + 引力 9.8、2.0s → AEMRotationalMotor/AEMGravity 2 要素、Calculate 2.3s、GetTime 2.0、GetResults(1).IsOutOfDate=False、重开读回 2 要素；直线马达 0.05 m/s 1.0s 成功；源 SHA 不变；tests/test_v34_fab_motion.py
+  limitation: 只写装配体副本；仅引力 + 单个恒速旋转/直线马达；弹簧/阻尼/力/接触/表达式驱动/多马达/结果曲线导出未接入；只判结果有效性不解析曲线
 - id: model.general_topology
   kind: capability
   level: pilot
@@ -183,16 +201,16 @@ entries:
   limitation: 原「任意拓扑自动建模」降为受控特征清单：只支持已真机验证的 8 类特征，扫描/放样/筋/拔模/异型孔向导未接入；不能任意拓扑自动生成
 - id: model.sheetmetal_auto
   kind: capability
-  level: blocked
-  title: 钣金件自动建模
-  evidence: tests/test_sheetmetal_weldment_20261224.py 仅识别/带教/参数体检
-  limitation: W6 只做状态识别、手动指导、dfm_check 工艺规则，不自动建模
+  level: pilot
+  title: 钣金件自动建模（基体法兰 + 边线法兰 + 自动平板型式）
+  evidence: pipeline/sw_sheetmetal.py；真机 SOLIDWORKS Premium 2023 SP1.0 20261226 实跑：100×60×2mm 基体法兰 12000 mm³（特征 钣金/基体-法兰1/平板型式6），加 y0 边 20mm 90° 边线法兰 → 17642.48 mm³（特征多 边线-法兰1/EdgeFlange，副本 77834 B）；80×50×1.5 两法兰（y0+x1）6000→8539.12→10126.06 mm³，3/3 项成功；tests/test_v34_fab_motion.py 离线校验/演练/拒绝路径
+  limitation: 只新建零件（不改已有文档）；当前支持基体法兰矩形闭合草图 + 边线法兰（y0/y1/x0/x1 四边各一次，恒速恒角）；异形轮廓、法兰草图自定义、斜接、褶边/卷边、转折/绘制的折弯、成形工具、钣金展开 DXF 未接入；基体法兰草图须保持编辑态不退出（退出后 API 返回 None）；边线法兰须按官方示例先 InsertSketchForEdgeFlange + SketchUseEdge + 画梯形轮廓
 - id: model.weldment_auto
   kind: capability
-  level: blocked
-  title: 焊件自动建模
-  evidence: tests/test_sheetmetal_weldment_20261224.py 仅识别/带教/参数体检
-  limitation: W7 只做状态识别、手动指导、dfm_check 工艺规则，不自动建模
+  level: pilot
+  title: 焊件自动建模（矩形草图 → 焊件 + 结构构件，按轮廓库 .sldlfp + 配置名）
+  evidence: pipeline/sw_weldment.py；真机 20261226 实跑：iso/square tube.sldlfp + 配置 20 x 20 x 2 + 200×100 矩形草图 → 特征 焊件(WeldmentFeature)+WeldMemberFeat、4 根方管 4 个实体、体积 80220.91 mm³、包围盒 [-10,-10,-10,210,110,10]、副本 138620 B；不带配置名（默认配置）同几何；tests/test_v34_fab_motion.py 离线校验/演练/拒绝路径
+  limitation: 只新建零件；草图只支持矩形 4 段同组一种结构构件组（每段生成一根型材，miter 斜接为默认）；多组不同截面/朝向、非矩形路径（折线/圆弧）、Trim/Extend 焊件裁剪、角撑板、焊缝、焊件切割清单、焊件工程图 未接入；轮廓库须是 SW 自带 weldment profiles 目录下的 .sldlfp，配置名写错时由 SW 侧失败（返回 None 即如实失败）；结构构件组 Segments 须用 VARIANT(IDispatch 数组) 赋值（tuple 会静默 0 段）
 - id: model.sweep_loft_rib_draft
   kind: capability
   level: blocked
@@ -231,10 +249,10 @@ entries:
   limitation: 同轴心/宽度/齿轮/齿条/凸轮/槽/铰链与子装配未接入
 - id: assembly.motion_simulation
   kind: capability
-  level: blocked
-  title: 运动仿真/动态干涉
-  evidence: README 已知边界
-  limitation: 干涉检查仅 InterferenceDetectionMgr 静态几何重叠，不查运动/装配工艺；Motion 模块只盘点未调用
+  level: pilot
+  title: 运动算例仿真（Motion：引力 + 恒速旋转/直线马达 → 计算 → 结果有效性）
+  evidence: pipeline/sw_motion.py；真机 20261226 实跑 bracket.SLDASM 副本（4 组件）：引力 9.8 + gusset-1 平面旋转马达 0.5 rad/s、duration 2.0s → 运动要素 旋转马达1(AEMRotationalMotor)+引力(AEMGravity)，SetDuration 5.0→2.0，Calculate 返回 True、耗时 2.3s、GetTime=2.0、GetResults(1).IsOutOfDate=False；保存后重开激活算例读回运动要素 2 个；直线马达（upright-1 平面 0.05 m/s，duration 1.0s）1/1 步成功 AEMLinearMotor；源装配体 SHA 不变；tests/test_v34_fab_motion.py
+  limitation: 当前只有「引力 + 单个恒速旋转/直线马达」的恒定参数运动算例；马达必须落在组件第一个平面/圆柱面或指定面序号；弹簧/阻尼/力/扭矩/接触/3D 摩擦、表达式/脉动/数据点驱动、多马达、仿真结果曲线导出（位移/速度/加速度/反力）未接入；结果只判有效性（IsOutOfDate）与仿真时刻，不解析数值曲线；静态几何干涉检查仍是独立流程（InterferenceDetectionMgr）
 - id: addin.licensed_modules
   kind: capability
   level: blocked

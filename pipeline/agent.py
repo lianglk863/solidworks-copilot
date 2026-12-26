@@ -942,6 +942,28 @@ def sw_addins(action="list", target="", mock=False):
     return addin_bridge.tool_sw_addins(action, target, mock=bool(mock))
 
 
+def sheetmetal_build(spec=None, out_path="", mock=False):
+    """工具：钣金自动建模（基体法兰 + 0..4 条边线法兰，新建零件保存新文件）。"""
+    import sw_sheetmetal
+    if spec is None:
+        return {"ok": False, "status": "needs_input", "text": "缺少 spec（{thickness, bend_radius, plane, rect, flanges}）"}
+    return sw_sheetmetal.sheetmetal_build(spec, out_path, mock=bool(mock))
+
+
+def weldment_build(spec=None, out_path="", mock=False):
+    """工具：焊件自动建模（矩形草图 → 焊件 + 结构构件，新建零件保存新文件）。"""
+    import sw_weldment
+    if spec is None:
+        return {"ok": False, "status": "needs_input", "text": "缺少 spec（{profile, plane, rect, corner, angle}）"}
+    return sw_weldment.weldment_build(spec, out_path, mock=bool(mock))
+
+
+def motion_sim(file_path="", spec=None, out_path=None, mock=False):
+    """工具：装配体副本 Motion 运动算例（引力 + 恒速马达 → 设时长 → 计算 → 读结果）。"""
+    import sw_motion
+    return sw_motion.motion_sim(file_path, spec if spec is not None else {}, out_path, mock=bool(mock))
+
+
 def agent_help(args=None):
     return {"ok": True, "text": "\n".join([
         "我是 SolidWorks 设计助手（自建智能体），定位是 AI 设计辅助人工作图：",
@@ -958,6 +980,7 @@ def agent_help(args=None):
         "11) 复核与改图：STEP 独立复测 → step_verify；输出目录交付契约复测 → contract_verify；DXF 按计划改副本（不动受保护图层与原图）→ drawing_edit。",
         "12) 实体数值门与五角色评审：STEP 实体先量数值（包围盒/体积/面数/实体有效性，数值不过不许往下走，视觉评审仍 blocked）→ solid_metrics；对输出目录做「规划/几何/实现/修复/独立评判」五角色可审计评审（落 role_review/ 中间产物 + 修复历史）→ role_review。",
         "13) 特征建模/补标/爆炸/导出/插件：cad_build 按特征清单新建零件（拉伸/切除/旋转/圆角/倒角/抽壳/线性阵列/镜像/属性/配置）；drawing_annotate 在图纸副本追加技术要求/形位公差框/粗糙度/焊接符号/BOM/球标/$PRPSHEET 标题栏字段；assembly_op 在装配体副本建原生爆炸视图；sw_export 导零件 STEP/IGES/STL（装配体拒绝自动导）；sw_addins 盘点/显式加载已装插件（求解器需许可，未接入）。",
+        "14) 钣金/焊件/运动仿真：sheetmetal_build 新建钣金零件（基体法兰矩形+板厚+折弯半径，可加 0..4 条边线法兰，自动带平板型式）；weldment_build 新建焊件零件（矩形草图+焊件轮廓库 sldlfp 与配置名 → 结构构件组，输出实体数/体积）；motion_sim 在装配体副本做 Motion 运动算例（引力+恒速旋转/直线马达 → 设时长 → 计算 → 读 GetResults 是否过期，保存后重开读回运动要素）。",
         "未确认前不会动 SolidWorks；自动建模范围目前是「底板+立板+1~2 片三角筋板」这一种板式支架。",
     ])}
 
@@ -1098,6 +1121,25 @@ TOOL_SPECS = [
          "action": {"type": "string", "description": "list（默认）/ load / probe"},
          "target": {"type": "string", "description": "load 用：模块 id（如 tolanalyst）或插件 .dll 绝对路径"},
          "mock": {"type": "boolean", "description": "演练（可选）"}}}},
+    {"name": "sheetmetal_build", "fn": sheetmetal_build,
+     "description": "钣金自动建模（pilot）：新建零件并生成 SolidWorks 原生钣金特征——基体法兰（矩形草图 + 板厚 + 折弯半径，自动带「平板型式」）与 0..4 条边线法兰（edge 取底板四边 y0/y1/x0/x1，length 法兰长度 mm，angle 折弯角 1..180°，可多位）。纯新建零件、只写 out_path 新 .SLDPRT（已存在拒绝覆盖）；逐项回读体积/包围盒/特征树（SMBaseFlange/EdgeFlange/FlatPattern）。mock=true 只校验不建模。",
+     "parameters": {"type": "object", "properties": {
+         "spec": {"type": "object", "description": "{plane:'front', thickness:2.0, bend_radius:2.0, rect:{x0:0,y0:0,L:100,W:60}, flanges:[{edge:'y0',length:20,angle:90}]}（尺寸 mm）"},
+         "out_path": {"type": "string", "description": "新钣金零件保存路径（.SLDPRT，必须不存在）"},
+         "mock": {"type": "boolean", "description": "只校验规格、不连 SolidWorks（可选）"}}, "required": ["spec", "out_path"]}},
+    {"name": "weldment_build", "fn": weldment_build,
+     "description": "焊件自动建模（pilot）：新建零件 → 矩形草图（4 段线）→ 焊件文件夹 + 结构构件（全部 4 段同组）→ 按轮廓库 .sldlfp + 配置名生成方管/型材框架。profile.file 是焊件轮廓库相对路径（如 iso/square tube.sldlfp、GB/square-rods.sldlfp），profile.size 是库内配置名（如 20 x 20 x 2；留空用默认配置）；corner 可选 miter/butt1/butt2/none。回读 WeldMemberFeat 特征、实体数、体积、包围盒；只写新 out_path。mock=true 只校验不建模。",
+     "parameters": {"type": "object", "properties": {
+         "spec": {"type": "object", "description": "{plane:'front', profile:{file:'iso/square tube.sldlfp', size:'20 x 20 x 2'}, rect:{x0:0,y0:0,L:200,W:100}, corner:'miter', angle:0}（尺寸 mm）"},
+         "out_path": {"type": "string", "description": "新焊件零件保存路径（.SLDPRT，必须不存在）"},
+         "mock": {"type": "boolean", "description": "只校验规格、不连 SolidWorks（可选）"}}, "required": ["spec", "out_path"]}},
+    {"name": "motion_sim", "fn": motion_sim,
+     "description": "运动算例仿真（pilot）：在 .SLDASM 副本上取/建 Motion 运动算例 → 可加引力（gravity.strength）→ 可加恒速马达（motor.kind 旋转 rotary / 直线 linear，motor.component 选组件名如 gusset-1，motor.face 选该组件第一个平面 'plane'/圆柱面 'cylinder' 或面序号，motor.speed 恒速）→ SetDuration 设仿真时长 → Calculate 求解并轮询 IsPlaying → 读时间/GetResults(1).IsOutOfDate 判结果有效 → 保存副本后重开读回运动要素数（saved_check.motion_features）。源装配体不动；高级配合/子装配仍未接入（请配合 assembly_op 的 explode 单独用）。",
+     "parameters": {"type": "object", "properties": {
+         "file_path": {"type": "string", "description": "源装配体 .SLDASM（只读，可离线复制）"},
+         "spec": {"type": "object", "description": "{duration:2.0, gravity:{strength:9.8}, motor:{kind:'rotary', component:'gusset-1', face:'plane', speed:0.5, reverse:false}}；gravity/motor 至少给一个"},
+         "out_path": {"type": "string", "description": "副本输出路径（可选；默认 <源名>_motion.SLDASM，必须不存在）"},
+         "mock": {"type": "boolean", "description": "只校验规格、不连 SolidWorks（可选）"}}, "required": ["file_path", "spec"]}},
 ]
 
 _TOOLS = {t["name"]: t for t in TOOL_SPECS}

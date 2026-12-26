@@ -198,7 +198,7 @@ def f01():
 
 @fault("F02 调 blocked 能力 → 门禁拒绝并给替代路径")
 def f02():
-    g = capabilities.gate("model.sheetmetal_auto")
+    g = capabilities.gate("model.sweep_loft_rib_draft")
     assert (not g["allowed"]) and g["code"] == "CAPABILITY_GAP" and g["alternative"]
 
 

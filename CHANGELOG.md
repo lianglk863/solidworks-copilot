@@ -10,7 +10,8 @@
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
-| [3.4.0](#340--2026-12-26) | 2026-12-26 | 真机盘点里「已安装未调用 / 设计没用上」的 SolidWorks 原生功能接入：特征建模总线 `cad_build`、零件导出 `sw_export`（装配体拒绝自动导）、图纸副本补标 `drawing_annotate`、装配体副本爆炸 `assembly_op`、插件盘点 `sw_addins`；3 项 blocked 升 pilot（`model.general_topology`/`drawing.gdt_auto_annotate`/`assembly.exploded_view`），新增 5 项 blocked 如实保留；工具 23→28，能力矩阵 30→40 项，140 passed；真机 SolidWorks 2023 实跑 8/8、2/2、3/3、导出、补标、爆炸 0→1、插件 20/1 |
+| [3.4.0 补全](#340-补全--2026-12-26) | 2026-12-26 | 把 V3.4.0 保留 blocked 的 3 项接入并真机实测：钣金自动建模 `sheetmetal_build`（基体法兰 + 边线法兰 + 平板型式）、焊件自动建模 `weldment_build`（矩形草图 + 焊件文件夹 + `.sldlfp` 结构构件）、Motion 运动算例 `motion_sim`（装配体副本：引力 + 恒速旋转/直线马达 → 计算 → 判结果有效性）；工具 28→31，能力矩阵 40→43 项（pilot 14→20 / blocked 9→6，`version: 1.4`），148 passed；真机 17642.48 mm³（2/2）、80220.91 mm³ 4 实体、4/4 仿真结果有效 |
+| [3.4.0](#340--2026-12-26) | 2026-12-26 | 真机盘点里「已安装未调用 / 设计没用上」的 SolidWorks 原生功能接入：特征建模总线 `cad_build`、零件导出 `sw_export`（装配体拒绝自动导）、图纸副本补标 `drawing_annotate`、装配体副本爆炸 `assembly_op`、插件盘点 `sw_addins`；3 项 blocked 升 pilot（`model.general_topology`/`drawing.gdt_auto_annotate`/`assembly.exploded_view`），新增 5 项 blocked 如实保留；工具 23→28，能力矩阵 30→40 项，140 passed；真机 SolidWorks 2023 实跑 8/8、2/2、3/3、导出、补标、爆炸 0→1、插件 20/1（钣金/焊件/运动算例由同版补全接入，见上条） |
 | [3.3.0](#330--2026-12-26) | 2026-12-26 | 评估里「只借思路、不接代码」的 3 项按建议落地：CADSmith→实体数值硬校验 `solid_metrics`（视觉评判前的数值门）；Multi-Agent-CAD→五角色评审链 `role_review`（规划/几何/实现/修复/独立评判 + 可审计中间产物 + 修复历史）；SOMA→只留功能路线图文档（GPL 不拷代码）；工具 21→23，能力矩阵 28→30 项，129 passed；同日真机 SolidWorks 2023 全链路验证，修复 `drawing_edit` 在 0 层导出图上的标题栏内容保护 |
 | [3.2.0](#320--2026-12-26) | 2026-12-26 | 第二梯队 4 个开源项目接入：ISO 286 配合查表 `fits_check` / 尺寸链蒙特卡洛+灵敏度 / 隔离 venv 真 STEP 复测 `step_verify` / 交付契约复测 `contract_verify`（fail-closed，接风险分与交付判定）/ DXF 改图守卫 `drawing_edit`；工具 17→21，能力矩阵 24→28 项，117 passed |
 | [3.1.0](#310--2026-12-26) | 2026-12-26 | 可信交付层：能力矩阵 24 项 / 统一状态词表+Trace / 新鲜度门禁+artifacts 清单 / 0–100 风险分 / 图纸追加 4 项检查 / 知识库 SHA256 溯源+人工审核 / 尺寸链 / 审批审计链 / 43 可靠性场景 |
@@ -31,9 +32,67 @@
 
 ---
 
+## [3.4.0 补全] — 2026-12-26
+
+把上一轮 V3.4.0 保留 blocked 的三项——钣金自动建模（`model.sheetmetal_auto`）、焊件自动建模（`model.weldment_auto`）、运动仿真（`assembly.motion_simulation`）——在真机 SolidWorks 2023 上逐项试探 COM 接口 → 写成 3 个模块 + 3 个智能体工具 → 经 `agent.dispatch` 真机全流程复验，三项均由 blocked 升 pilot；不改 V3.4.0 其余 5 个工具、V3.1–V3.3 模块、V3.0 粮仓、V2 流水线既有行为；`review.visual_llm` 等其余 6 项仍如实登记 blocked。
+
+### 版本概览
+
+| # | 能力（原 blocked） | 新工具 / 模块 | 要点 | 真机结果（SolidWorks 2023 SP1.0 / 31.1.0） |
+|---|---|---|---|---|
+| 1 | `model.sheetmetal_auto` 钣金自动建模 | `sheetmetal_build`（`pipeline/sw_sheetmetal.py`） | 新建零件：顶/前/右基准面 `CreateCornerRectangle` 保持草图编辑态 → `InsertSheetMetalBaseFlange2`（官方 19 参固定实参）→ 按**基体包围盒**找 x0/x1/y0/y1 边 → `InsertSketchForEdgeFlange`→`EditSketch`→重选边→`SketchUseEdge`→画梯形轮廓→`InsertSheetMetalEdgeFlange2`（13 参，外缘弯曲/无释放槽/内虚拟尖角）；0~4 条法兰；校验特征树 `SMBaseFlange`/`EdgeFlange` 且体积增大才保存 | 100×60×2 + y0 边法兰 20 mm 90° → **2/2 ok**，体积 12000 → **17642.48 mm³**，bbox `[-10,-4,-27,110,60,0]`，特征树 `SheetMetal/SMBaseFlange/EdgeFlange/FlatPattern`；80×50×1.5 + y0/x1 两法兰各 15 mm → **3/3 ok**，6000 → 8539.12 → 10126.06 mm³；`dispatch` 再验 2/2 ok（`v34c_sheet.SLDPRT`） |
+| 2 | `model.weldment_auto` 焊件自动建模 | `weldment_build`（`pipeline/sw_weldment.py`） | 新建零件：矩形草图 4 条 `CreateLine` → `InsertSketch(True)` → `InsertWeldmentFeature()` 建焊件文件夹 → 选 4 段取 `ISketchSegment` → `CreateStructuralMemberGroup()`，`Segments = VARIANT(VT_ARRAY\|VT_DISPATCH, …)` → 角接 `miter/butt1/butt2/none`、镜像轮廓、`GapWithinGroup` → 校验 `GetSegmentsCount()==4` → `InsertStructuralWeldment5(轮廓路径, 1, False, VARIANT[组], 配置名)`；轮廓库根读 `GetUserPreferenceStringValue(29)` 回退默认，文件须相对 `.sldlfp`、禁盘符/`..` | 200×100 矩形 + `iso/square tube.sldlfp` 配置 `20 x 20 x 2` → **ok**，**80220.91 mm³**，bbox `[-10,-10,-10,210,110,10]`，实体 **4**，特征 `WeldmentFeature + WeldMemberFeat`（`square tube 20 x 20 x 2(1)`），保存 138620 B（`v34c_weld.SLDPRT`）；`dispatch` 再验 ok |
+| 3 | `assembly.motion_simulation` 运动仿真 | `motion_sim`（`pipeline/sw_motion.py`） | 复制 `.SLDASM` 副本（默认 `<stem>_motion.SLDASM`，拒绝同源/已存在）→ `GetMotionStudyManager()`：无算例零参 `CreateMotionStudy` → 按名 `GetMotionStudy` → `Activate` → `CreateDefinition(74 引力/78 旋转马达/77 直线马达)` → `CreateFeature` → `SetDuration`（回读差 ≤0.05）→ `Calculate` 轮询至停（超时 20 s 则 `Stop` 判失败）→ `GetTime` + `GetResults(1).IsOutOfDate` 判结果有效 → 保存 → `CloseDoc` 重开 `Activate` + 0.3 s 读回要素数；源文件 SHA256 不变 | `bracket.SLDASM` 副本：引力 9.8 + `gusset-1` 平面旋转马达 0.5 rad/s × 2.0 s → **4/4 ok**，`Calculate` 2.31 s、`GetTime=2.0`、`IsOutOfDate=False`、运动要素 `旋转马达1/引力`，保存 `v34c_motion.SLDASM`，重开读回 2 要素，源 SHA 不变；直线马达 `upright-1` 平面 0.05 m/s × 1.0 s → `AEMLinearMotor` 1/1 ok；`dispatch` 再验 4/4 ok |
+
+### 真机暴露并当场修的坑
+
+- `InsertSheetMetalBaseFlange2` 在草图已退出/传入草图对象/`DirToUse=0`/`UseDefaultRelief=True`/`ThickenDir=True` 等组合下均返回 None → 必须**保持草图编辑态** + 官方示例固定参数（厚 2 mm/半径 4 mm/深 20 mm/自动平板型式 `True` 等）才成功。
+- 边线法兰须按官方流程：先 `InsertSketchForEdgeFlange(edge, angle, False)` → `skf.Select2(False,0)` → `d.EditSketch()` → 重选边 `Select4` → `SketchUseEdge(False)` → 取活动草图首段引用线画梯形轮廓（关闭/重开 `AddToDB`/`DisplayWhenAdded`）→ `InsertSketch2(True)` → `InsertSheetMetalEdgeFlange2`；`d.EditSketch` 是方法必须带括号。
+- `_find_bottom_edge` 不能用当前包围盒（加过一条法兰后外包盒被撑大导致第二条边找错/返回 None）→ 改用基体法兰完成时的包围盒；支持 x0/x1/y0/y1 四条边、最多 4 条法兰。
+- 焊件组 `Segments` 传 tuple/list/裸 IDispatch 都会静默变成 0 段 → 必须 `VARIANT(pythoncom.VT_ARRAY | pythoncom.VT_DISPATCH, [seg._oleobj_, …])`；`InsertStructuralWeldment5` 的 Groups 同样须 VARIANT 数组（传 tuple 返回 None）。
+- 运动算例管理器多为「零参方法属性访问即执行」：`GetMotionStudyCount`/`GetMotionStudyNames` 是属性；`CreateMotionStudy("名")` 带参报「找不到成员」，零参访问可建但返回包装会抛错（try/except 忽略后查名单）；`GetDuration` 是 float 属性不可调用、`SetDuration` 才是方法；`st.Activate/st.Calculate/st.Stop` 零参属性访问即执行。
+- `GetResults(2)` 恒返回 True；`GetResults(1)` 才反映有效性（`GetResults(0)/(3)` 返回 None）→ 以 `GetResults(1).IsOutOfDate == False` 且 `GetTime > 0` 判有效。
+- 保存重开后首读 `GetMotionFeaturesCount` 为 0（惰性）→ `Activate` + 0.3 s 后读回 2 个。
+- `IComponent2.GetBody()`（不是 `GetBody2`）可能返回列表；面/曲面用 `ISurface.IsPlane()/IsCylinder()` 判类型；马达 `DirectionReference` 须用选中面对象、`RelativeComponent` 用 `IComponent2`、`ReverseDirection` 反向。
+
+### 新增文件
+
+| 文件 | 作用 |
+|---|---|
+| `pipeline/sw_sheetmetal.py` | `validate_spec`（plane/thickness/bend_radius/rect/flanges 纯校验与归一）+ `sheetmetal_build(spec, out_path, mock)`；返回 `{ok,status,code,out_path,steps,final{out_path,saved,bytes,vol_mm3,bbox_mm,features},mock,text}` |
+| `pipeline/sw_weldment.py` | `validate_spec`（profile.file/size + rect + corner/angle/connected/mirror_profile/allow_protrusion 纯校验与归一）+ `weldment_build(spec, out_path, mock)`；`PROFILE_NOT_FOUND`（needs_input） |
+| `pipeline/sw_motion.py` | `validate_spec`（duration/gravity/motor{kind,component,face,speed,reverse}/study 纯校验与归一）+ `motion_sim(file_path, spec, out_path, mock)`；返回 `{ok,status,code,out_path,saved,bytes,source_unchanged,study,study_created,motion_features,steps,saved_check,mock,text}` |
+| `tests/test_v34_fab_motion.py` | 8 项离线测试：三模块 spec 校验/归一、mock（`deck_only`）与路径拒绝、`PROFILE_NOT_FOUND`、三工具 `dispatch`、矩阵 43 项/31 工具/pilot 20/blocked 6/version 1.4 绑定断言、MCP 指令含三工具名 |
+
+### 修改文件
+
+| 文件 | 改动 |
+|---|---|
+| `pipeline/agent.py` | 新增 `sheetmetal_build`/`weldment_build`/`motion_sim` 包装与 3 条 `TOOL_SPECS`（required：`sheetmetal_build`/`weldment_build` 为 `spec`+`out_path`，`motion_sim` 为 `file_path`+`spec`）、`agent_help` 第 14 条；工具 28→31 |
+| `pipeline/agent_mcp.py` | `INSTRUCTIONS` 补 3 个新工具用法（`SERVER_VERSION` 仍 3.4.0） |
+| `capabilities.yaml` + `capabilities.json` | `version: '1.3'` → `'1.4'`；新增 `sheetmetal_build`/`weldment_build`/`motion_sim` 三项 pilot 工具；`model.sheetmetal_auto`、`model.weldment_auto`、`assembly.motion_simulation` 由 blocked 升 pilot（写明 evidence/limitation）；`export` 同步（43 项） |
+| `tests/test_v31_trust.py`、`tests/test_v32_open_adapters.py`、`tests/test_v33_advisory_adapters.py`、`tests/test_v34_sw_full.py`、`tests/test_reliability.py` | 计数与门禁同步：矩阵 43 项（verified 13 / stable 4 / pilot 20 / blocked 6）、工具 31、`version 1.4`；blocked 门禁样例改用 `model.sweep_loft_rib_draft` 等剩余 6 项 |
+| `README.md` | 工具 28→31、矩阵 40→43 项（pilot 20 / blocked 6 / version 1.4）、机制表新增 23–25 行、8.1 blocked 表删 3 项并进升 pilot 表、新增 8.14 真机补全记录、测试结果 148 passed、目录树/边界同步 |
+
+### 测试与验收
+
+- `pytest -q -p no:cacheprovider --deselect tests/test_three_localized.py::test_sw_connection_self_heal`：**148 passed, 1 deselected in 134.50s**（V3.4 原 140 + 补全新增 8）。
+- `tests/test_v34_fab_motion.py` + `tests/test_v34_sw_full.py`：**19 passed in 3.61s**。
+- `python capabilities.py export && check`：43 项，`{"ok": true}`；矩阵 `{'total': 43, 'verified': 13, 'stable': 4, 'pilot': 20, 'blocked': 6}`。
+- 真机经 `agent.dispatch` 三工具均 `ok/status=ok/capability.level=pilot`（结果文件 `E:\WorkBuddyData\workspaces\2026-12-23-16-20-10\_v34_scratch\v34c_dispatch_result.json`）。
+
+### 已知边界（V3.4 补全未接入，保持如实）
+
+- 钣金：仅矩形底板 + x0/x1/y0/y1 直边法兰（0~4 条）；异形轮廓草图、褶边/卷边/转折/闭合角/成形工具/展开 DXF 未接入。
+- 焊件：单组矩形闭合路径 + 轮廓库 `.sldlfp` 相对路径/配置名；多组不同型材、非矩形路径、裁剪/延伸、角撑板/顶端盖、焊缝、切割清单未接入；真机仅验证 `iso/square tube.sldlfp` 的 `20 x 20 x 2`。
+- 运动算例：引力 + 单个恒速旋转/直线马达 + 时长 + 计算；弹簧/阻尼/力/扭矩/接触/表达式驱动/多马达未接入；只判结果有效性（`GetTime>0` 且 `GetResults(1).IsOutOfDate=False`），不解析/不导出曲线数据；只写装配体副本。
+- 完整报告：`D:\deliverables\solidworks-copilot优化参考\2026-12-26\V3.4.0_补全_钣金焊件运动仿真接入报告.md`。
+
+---
+
 ## [3.4.0] — 2026-12-26
 
-把真机 SolidWorks 2023 盘点里「已安装但调用次数为 0 的插件 / 设计里没用上的原生功能」逐项真机实测：跑得通的接成 5 个新工具并升 3 项能力，跑不通的照实登记 blocked（fail-closed，不谎报）。不改 V3.0 粮仓、V2 流水线、V3.1–V3.3 既有模块行为；`review.visual_llm`、钣金/焊件自动建模、运动仿真仍 blocked。
+把真机 SolidWorks 2023 盘点里「已安装但调用次数为 0 的插件 / 设计里没用上的原生功能」逐项真机实测：跑得通的接成 5 个新工具并升 3 项能力，跑不通的照实登记 blocked（fail-closed，不谎报）。不改 V3.0 粮仓、V2 流水线、V3.1–V3.3 既有模块行为；`review.visual_llm`、钣金/焊件自动建模、运动仿真仍 blocked（后三项已由同版 [3.4.0 补全] 接入并真机实测，见上条；`review.visual_llm` 及另外 5 项子项仍 blocked）。
 
 ### 真机 SolidWorks 2023 实测（SOLIDWORKS Premium 2023 SP1.0，RevisionNumber 31.1.0，PID 32880）
 

@@ -44,6 +44,8 @@ INSTRUCTIONS = (
     "零件导 STEP/IGES/STL 用 sw_export（装配体一律拒绝自动导）；"
     "工程图副本补技术要求/形位公差/粗糙度/焊接符号/BOM/球标/标题栏字段用 drawing_annotate；"
     "装配体副本建原生爆炸视图用 assembly_op；已装插件盘点/显式加载用 sw_addins（求解器需许可，未接入）；"
+    "新建钣金零件（基体法兰+边线法兰+平板型式）用 sheetmetal_build；新建焊件零件（矩形草图+焊件轮廓+结构构件）用 weldment_build；"
+    "装配体副本做运动算例（引力+恒速旋转/直线马达→设时长→计算→判结果有效性）用 motion_sim（只写副本，源装配体不动）；"
     "查知识库来源与审核状态用 kb_provenance。"
     "所有工具结果都有统一 status：ok / needs_input / deck_only / failed。"
 )
