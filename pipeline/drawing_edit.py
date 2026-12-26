@@ -22,6 +22,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 from collections import Counter
 
@@ -33,13 +34,68 @@ for _p in (ROOT, HERE):
 
 PROTECTED_TOKENS = ("TITLE", "SEAL", "REVISION", "TITLEBLOCK", "STAMP", "BORDER", "FRAME", "SIGNATURE",
                     "标题栏", "图框", "会签", "盖章", "签章", "签署", "审核", "批准", "修订", "签名", "签字")
+# 真机校准（2026-12-26，SolidWorks 2023 导出的工程图 DXF 所有实体都在 0 层）：
+# 标题栏/签章字段没有独立图层，按「文字内容」再识别一道，两层强制与图层保护同样生效。
+PROTECTED_TEXT_TOKENS = ("审核", "校对", "设计", "批准", "签名", "签字", "日期", "标记", "处数", "分区",
+                         "更改文件号", "更改标记", "标准化", "工艺", "阶段标记", "图样代号", "图样名称",
+                         "标题栏", "图框", "会签", "盖章", "签章", "签署", "比例", "材料", "重量")
 OPS = ("add_text", "add_line", "move_entity", "delete_entity")
 MAX_OPS = 200
+_UESC = re.compile(r"\\U\+([0-9A-Fa-f]{4})")
 
 
 def is_protected_layer(name):
     up = str(name or "").strip().upper()
     return any(tok.upper() in up for tok in PROTECTED_TOKENS)
+
+
+def _decode_text(s):
+    """解码 SolidWorks DXF 里的 \\U+XXXX 转义（如 签\\U+540D → 签名）。"""
+    return _UESC.sub(lambda m: chr(int(m.group(1), 16)), str(s or ""))
+
+
+def _is_protected_text(s):
+    t = _decode_text(s).upper()
+    if not t:
+        return False
+    return any(tok in t for tok in PROTECTED_TEXT_TOKENS) or any(tok.upper() in t for tok in PROTECTED_TOKENS)
+
+
+def _entity_text(e):
+    """取实体上用于内容判定的文字：TEXT/MTEXT/ATTRIB/ATTDEF 的文字或 INSERT 的块名。"""
+    t = e.dxftype()
+    try:
+        if t == "TEXT":
+            raw = e.dxf.text
+        elif t == "MTEXT":
+            raw = e.text
+        elif t in ("ATTRIB", "ATTDEF"):
+            raw = e.dxf.text
+        elif t == "INSERT":
+            raw = e.dxf.name
+        else:
+            return ""
+    except Exception:
+        return ""
+    return _decode_text(raw)
+
+
+def is_protected_entity(e):
+    """实体级保护：所在图层受保护，或文字/块名命中受保护字段词（真机 SW 导出图全在 0 层）。"""
+    try:
+        layer = str(e.dxf.layer)
+    except Exception:
+        layer = ""
+    if is_protected_layer(layer):
+        return True
+    return _is_protected_text(_entity_text(e))
+
+
+def _protected_entities_fp(msp):
+    """受保护实体的内容指纹（结果级强制用）：数量 + 几何/文字签名集合 SHA256。"""
+    sigs = sorted(_sig(e) for e in msp if is_protected_entity(e))
+    return {"count": len(sigs),
+            "sha256": hashlib.sha256("\n".join(sigs).encode("utf-8")).hexdigest()}
 
 
 def _r(x, n=6):
@@ -160,6 +216,10 @@ def _validate(ops, doc):
                 if isinstance(h, bool) or not isinstance(h, (int, float)) or h <= 0:
                     errors.append({"op_index": i, "code": "BAD_HEIGHT", "detail": "%s height 必须 > 0" % where})
                     continue
+                if _is_protected_text(text):
+                    errors.append({"op_index": i, "code": "PROTECTED_TEXT",
+                                   "detail": "%s 新增文字命中受保护标题栏/签章字段词，拒绝写入" % where})
+                    continue
                 norm.append({"op": kind, "text": text, "at": [float(op["at"][0]), float(op["at"][1])],
                              "layer": layer, "height": float(h)})
             else:
@@ -181,6 +241,11 @@ def _validate(ops, doc):
             if is_protected_layer(elayer):
                 errors.append({"op_index": i, "code": "PROTECTED_LAYER",
                                "detail": "%s 实体 %s 位于受保护图层 %s，拒绝改动" % (where, handle, elayer)})
+                continue
+            if is_protected_entity(e):
+                errors.append({"op_index": i, "code": "PROTECTED_ENTITY",
+                               "detail": "%s 实体 %s 是受保护标题栏/签章内容（图层 %s，文字或块名命中受保护字段词），拒绝改动" % (
+                                   where, handle, elayer)})
                 continue
             if kind == "move_entity":
                 dx, dy = op.get("dx"), op.get("dy")
@@ -208,6 +273,7 @@ def check_plan(src, plan):
                 "detail": "计划未通过校验（%d 条问题）：%s" % (len(errors), "；".join(x["detail"] for x in errors[:3]))}
     return {"ok": True, "status": "ok", "n_ops": len(norm), "ops": norm,
             "protected_layers": sorted({str(l.dxf.name) for l in doc.layers if is_protected_layer(l.dxf.name)}),
+            "protected_entities": _protected_entities_fp(doc.modelspace())["count"],
             "detail": "计划可执行（干跑，未写文件）"}
 
 
@@ -239,6 +305,7 @@ def apply_plan(src, plan, out_path=None):
         msp = doc.modelspace()
         pre_sigs, pre_fp = _snapshot(msp)
         pre_prot = _protected_fp(pre_fp)
+        pre_prot_ent = _protected_entities_fp(msp)
         pre_src_sha = _sha(src)
         norm, errors = _validate(ops, doc)
         if errors:
@@ -272,17 +339,25 @@ def apply_plan(src, plan, out_path=None):
         post_doc = ezdxf.readfile(out)
         post_sigs, post_fp = _snapshot(post_doc.modelspace())
         post_prot = _protected_fp(post_fp)
+        post_prot_ent = _protected_entities_fp(post_doc.modelspace())
         prot_layers = sorted(set(pre_prot) | set(post_prot))
         changed = [l for l in prot_layers if pre_prot.get(l) != post_prot.get(l)]
-        if changed or _sha(src) != pre_src_sha:
+        ent_changed = pre_prot_ent != post_prot_ent
+        if changed or ent_changed or _sha(src) != pre_src_sha:
             try:
                 os.remove(out)
             except OSError:
                 pass
-            code = "PROTECTED_LAYER_CHANGED" if changed else "SOURCE_CHANGED"
-            return {"ok": False, "status": "failed", "code": code,
-                    "detail": "受保护图层在保存后发生变化：%s；已删除本次副本，拒绝交付" % changed if changed
-                              else "原图 SHA256 在执行期间变化，已删除副本，拒绝交付"}
+            code = ("PROTECTED_LAYER_CHANGED" if changed else
+                    "PROTECTED_ENTITY_CHANGED" if ent_changed else "SOURCE_CHANGED")
+            if changed:
+                detail = "受保护图层在保存后发生变化：%s；已删除本次副本，拒绝交付" % changed
+            elif ent_changed:
+                detail = "受保护标题栏/签章内容在保存后发生变化（前 %d 个/后 %d 个）；已删除本次副本，拒绝交付" % (
+                    pre_prot_ent["count"], post_prot_ent["count"])
+            else:
+                detail = "原图 SHA256 在执行期间变化，已删除副本，拒绝交付"
+            return {"ok": False, "status": "failed", "code": code, "detail": detail}
         added = post_sigs - pre_sigs
         removed = pre_sigs - post_sigs
         by_layer = {}
@@ -302,7 +377,8 @@ def apply_plan(src, plan, out_path=None):
                 "diff": {"added": sum(added.values()), "removed": sum(removed.values()),
                          "by_layer": by_layer, "samples": samples},
                 "protected": {"layers": prot_layers, "unchanged": True,
-                              "sha256": {l: post_prot.get(l, {}).get("sha256") for l in prot_layers}},
+                              "sha256": {l: post_prot.get(l, {}).get("sha256") for l in prot_layers},
+                              "entities": post_prot_ent["count"], "entities_sha256": post_prot_ent["sha256"]},
                 "source_sha256": pre_src_sha, "output_sha256": _sha(out), "output_bytes": os.path.getsize(out),
                 "note": "只改副本；原图未动；受保护图层两级校验通过"}
     except Exception as e:
@@ -320,8 +396,10 @@ def render_text(r):
     lines = ["改图完成（只改副本）：%s → %s" % (os.path.basename(r["source"]), os.path.basename(r["output"])),
              "- 已执行 %d 条操作；修订对比：新增 %d 个实体，删除 %d 个实体" % (r["ops_applied"], d.get("added", 0), d.get("removed", 0)),
              "- 按图层：%s" % ("；".join("%s +%d/-%d" % (k, v["added"], v["removed"]) for k, v in (d.get("by_layer") or {}).items()) or "无变化"),
-             "- 受保护图层未变：%s（%s）" % ("是" if (r.get("protected") or {}).get("unchanged") else "否",
-                                        "、".join((r.get("protected") or {}).get("layers") or []) or "无"),
+             "- 受保护图层未变：%s（%s）；受保护标题栏/签章实体 %d 个未变" % (
+                 "是" if (r.get("protected") or {}).get("unchanged") else "否",
+                 "、".join((r.get("protected") or {}).get("layers") or []) or "无",
+                 (r.get("protected") or {}).get("entities") or 0),
              "- 原图 SHA256 未变：%s…；副本 %d 字节 SHA256 %s…" % (r["source_sha256"][:16], r["output_bytes"], r["output_sha256"][:16])]
     return "\n".join(lines)
 

@@ -405,6 +405,41 @@ def test_drawing_edit_protected_layers_and_bad_plans(tmp_path):
     assert sorted(os.listdir(os.path.dirname(src))) == ["plate.dxf"]
     assert not de.check_plan(str(tmp_path / "nope.dxf"), plan)["ok"]
 
+    # 真机校准补丁（2026-12-26）：SolidWorks 导出的工程图 DXF 全部在图层 0（无受保护图层名），
+    # 标题栏/签章字段（含 \U+XXXX 转义）按文字内容识别为受保护实体，计划级 + 结果级同样强制。
+    import ezdxf
+    d0 = tmp_path / "layer0"
+    d0.mkdir()
+    p0 = str(d0 / "sw_base.dxf")
+    doc0 = ezdxf.new("R2010")
+    msp0 = doc0.modelspace()
+    msp0.add_mtext("签\\U+540D", dxfattribs={"layer": "0", "char_height": 3.5}).set_location((10, 10))
+    msp0.add_text("审核", dxfattribs={"layer": "0", "height": 3.5}).set_placement((10, 20))
+    msp0.add_text("未注倒角 C1", dxfattribs={"layer": "0", "height": 3.5}).set_placement((10, 50))
+    msp0.add_line((0, 0), (100, 0), dxfattribs={"layer": "0"})
+    doc0.saveas(p0)
+    ents = list(ezdxf.readfile(p0).modelspace())
+    sign_h = [e.dxf.handle for e in ents if e.dxftype() == "MTEXT"][0]
+    note_h = [e.dxf.handle for e in ents if e.dxftype() == "TEXT" and e.dxf.text == "未注倒角 C1"][0]
+    line_h = [e.dxf.handle for e in ents if e.dxftype() == "LINE"][0]
+    assert de.is_protected_entity(ezdxf.readfile(p0).entitydb[sign_h])       # \U+540D 解码为「签名」
+    for bad_plan, code in (
+            ({"ops": [{"op": "move_entity", "handle": sign_h, "dx": 999, "dy": 999}]}, "PROTECTED_ENTITY"),
+            ({"ops": [{"op": "delete_entity", "handle": sign_h}]}, "PROTECTED_ENTITY"),
+            ({"ops": [{"op": "add_text", "text": "批准", "at": [0, 0], "layer": "0"}]}, "PROTECTED_TEXT"),
+            ({"ops": [{"op": "add_line", "start": [0, 0], "end": [1, 1], "layer": "0"},
+                      {"op": "delete_entity", "handle": sign_h}]}, "PROTECTED_ENTITY")):
+        rb = de.apply_plan(p0, bad_plan)
+        assert not rb["ok"] and rb["status"] == "failed" and rb["code"] == code, (bad_plan, rb)
+    assert sorted(os.listdir(str(d0))) == ["sw_base.dxf"]        # 被拒时不留任何副本
+    assert de.check_plan(p0, {"ops": [{"op": "delete_entity", "handle": sign_h}]})["code"] == "PROTECTED_ENTITY"
+    # 普通标注/线仍在图层 0，可按白名单改（只写副本；受保护实体指纹核对通过）
+    r0 = de.apply_plan(p0, {"ops": [{"op": "move_entity", "handle": note_h, "dx": 1, "dy": 1},
+                                    {"op": "delete_entity", "handle": line_h}]})
+    assert r0["ok"] and r0["status"] == "ok" and r0["protected"]["entities"] == 2
+    assert r0["protected"]["unchanged"] is True and r0["output"].endswith("sw_base_rev1.dxf")
+    assert de._sha(p0) == r0["source_sha256"]
+
 
 # ---------------------------------------------------------------- 智能体 dispatch 与 MCP 版本
 def test_agent_dispatch_v32(step_box, tmp_path):

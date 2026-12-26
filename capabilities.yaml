@@ -131,8 +131,8 @@ entries:
   kind: tool
   level: pilot
   title: 图纸改图守卫（白名单计划 + 受保护图层两级强制 + 副本与修订对比）
-  evidence: tests/test_v32_open_adapters.py：受保护图层 TITLE/SEAL/REVISION 的写入/移动/删除全部 PROTECTED_LAYER；只写 _revN 副本、原图 SHA256 不变、修订对比计数正确
-  limitation: 仅 DXF 白名单操作（add_text/add_line/move_entity/delete_entity）；不支持 DWG/PDF、不自动新建图层；不接 LLM
+  evidence: tests/test_v32_open_adapters.py：受保护图层 TITLE/SEAL/REVISION 的写入/移动/删除全部 PROTECTED_LAYER；真机 SolidWorks 2023 导出 drawings/base.dxf（全 0 层）按文字内容识别 18 个受保护标题栏/签章实体：移动/删除签名→PROTECTED_ENTITY、新增批准→PROTECTED_TEXT，正常 add_text/add_line 写 _rev1 副本原图 SHA 不变；只写 _revN 副本、修订对比计数正确
+  limitation: 仅 DXF 白名单操作（add_text/add_line/move_entity/delete_entity）；不支持 DWG/PDF、不自动新建图层；不接 LLM；真机 SW 导出图的受保护内容按文字/块名识别，标题栏边框 LINE（0 层）不做几何区保护
 - id: solid_metrics
   kind: tool
   level: pilot

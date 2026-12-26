@@ -10,7 +10,7 @@
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
-| [3.3.0](#330--2026-12-26) | 2026-12-26 | 评估里「只借思路、不接代码」的 3 项按建议落地：CADSmith→实体数值硬校验 `solid_metrics`（视觉评判前的数值门）；Multi-Agent-CAD→五角色评审链 `role_review`（规划/几何/实现/修复/独立评判 + 可审计中间产物 + 修复历史）；SOMA→只留功能路线图文档（GPL 不拷代码）；工具 21→23，能力矩阵 28→30 项，129 passed |
+| [3.3.0](#330--2026-12-26) | 2026-12-26 | 评估里「只借思路、不接代码」的 3 项按建议落地：CADSmith→实体数值硬校验 `solid_metrics`（视觉评判前的数值门）；Multi-Agent-CAD→五角色评审链 `role_review`（规划/几何/实现/修复/独立评判 + 可审计中间产物 + 修复历史）；SOMA→只留功能路线图文档（GPL 不拷代码）；工具 21→23，能力矩阵 28→30 项，129 passed；同日真机 SolidWorks 2023 全链路验证，修复 `drawing_edit` 在 0 层导出图上的标题栏内容保护 |
 | [3.2.0](#320--2026-12-26) | 2026-12-26 | 第二梯队 4 个开源项目接入：ISO 286 配合查表 `fits_check` / 尺寸链蒙特卡洛+灵敏度 / 隔离 venv 真 STEP 复测 `step_verify` / 交付契约复测 `contract_verify`（fail-closed，接风险分与交付判定）/ DXF 改图守卫 `drawing_edit`；工具 17→21，能力矩阵 24→28 项，117 passed |
 | [3.1.0](#310--2026-12-26) | 2026-12-26 | 可信交付层：能力矩阵 24 项 / 统一状态词表+Trace / 新鲜度门禁+artifacts 清单 / 0–100 风险分 / 图纸追加 4 项检查 / 知识库 SHA256 溯源+人工审核 / 尺寸链 / 审批审计链 / 43 可靠性场景 |
 | [3.0.0](#300--2026-12-25) | 2026-12-25 | 粮仓节点板 φ18 通孔实建（96 孔）+ 柱间支撑复核计算书（7 项校核），VERIFY_V30 76 项 PASS |
@@ -33,6 +33,16 @@
 ## [3.3.0] — 2026-12-26
 
 把第二梯队评估里定为「只借思路、不接代码」的 3 个项目，**按评估建议逐项落到系统**（不是只写建议，也不是拷代码）：CADSmith → 实体数值硬校验 `solid_metrics`；Multi-Agent-CAD → 五角色评审链 `role_review`；SOMA → 只留功能路线图文档，仓库不含任何 SOMA 代码。不改 V3.0 粮仓、V2 流水线、V3.2 接入模块的既有行为；`review.visual_llm` 仍为 blocked。
+
+### 真机 SolidWorks 验证补丁（2026-12-26 同日）
+
+首轮真机验证（SolidWorks 2023 SP，RevisionNumber `31.1.0`，COM 早绑定 typelib 31；设计单 `pipeline/specs/bracket_100x80.json`，输出 `D:\deliverables\接收项目\2026-12-23\pipeline_out\bracket_100x80_realmachine_20261226`）暴露并修复 1 处缺陷：
+
+- **修复 `drawing_edit` 在真机 SW 导出图上的保护缺口**：SolidWorks 导出的工程图 DXF 所有实体都在 `0` 层（标题栏「审核/校对/设计/标记/签章…」是 `0` 层 MTEXT，含 `\U+XXXX` 转义），原来只按图层名判定受保护内容，移动「签名」文字被放行。现增加**内容级**受保护实体识别（`PROTECTED_TEXT_TOKENS` + `\U+XXXX` 解码；TEXT/MTEXT/ATTRIB/ATTDEF 文字与 INSERT 块名）+ 计划级拒绝 `PROTECTED_ENTITY` / `PROTECTED_TEXT` + 结果级保存后重读盘比对受保护实体指纹（变了删副本报 `PROTECTED_ENTITY_CHANGED`）。
+- 真机复测（`drawings/base.dxf`）：识别受保护实体 18 个；`add_text`/`add_line` 在 `0` 层正常写副本 `base_rev1.dxf`（新增 2、删除 0，原图 SHA 不变，再跑自动 `base_rev2.dxf`）；`move_entity B9（签\U+540D）` → `PROTECTED_ENTITY` 且不留副本。
+- 真机全链路证据：`runner.py` 真机 143.66 s / 0 错误 / 配合 9 条全生效 / 干涉 0 处 / 契约复测 22-22；真机 SLDPRT 经 SolidWorks `SaveAs3` 导出 STEP 3 件 → `step_verify` 3×5 项、`solid_metrics` 3×10 项全过（隔离 venv OCP 回读体积与 SW 一致：61964.248 / 48000 / 3600 mm³）；`role_review` 真机输出 verdict pass（22/22 + 实体数值门 6/6、0 分歧）；`fits_check`/`tolerance_chain` 以真机量测尺寸（φ9、100/12）锚定；工具层 `dispatch` 7 个新工具全 ok。
+- 边界：SLDASM→STEP 经 `SaveAs3` 导出时 SolidWorks 2023 崩溃（已重启恢复，未重试）；本次 100×80 支架工程图自动尺寸 0 个（3 条 warning → 风险分 6/100、状态 `needs_input`）；标题栏边框 LINE 仍在 `0` 层不做几何区保护。
+- 回归：`tests/test_v32_open_adapters.py` 14 项（含新断言）；全量 **129 passed, 1 deselected**；`test_reliability.py` **43/43**。报告：`D:\deliverables\solidworks-copilot优化参考\2026-12-26\V3.3.0_真机SolidWorks验证报告.md`。
 
 ### 版本概览
 

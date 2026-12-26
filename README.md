@@ -477,6 +477,23 @@ python -m pytest tests\test_v33_advisory_adapters.py -q
 
 边界见第 13 节「V3.3.0 接入边界（只借思路的 3 项）」。
 
+### 8.12 V3.3.0 真机 SolidWorks 验证（2026-12-26，SolidWorks 2023 / 31.1.0）
+
+对 V3.2 + V3.3 接入的 7 个开源项目模块做首轮真机验证：SolidWorks 2023 真机跑 `runner.py`（`bracket_100x80.json` → `pipeline_out\bracket_100x80_realmachine_20261226`），产出真机 SLDPRT/SLDASM/SLDDRW/PDF/DXF 与下料清单，再用这些真机产物逐模块复测。
+
+| 模块（来源） | 真机验证做法 | 实测结果 |
+|---|---|---|
+| `step_verify`（SimpleCADAPI） | 真机 3 件 SLDPRT 经 SolidWorks `SaveAs3` 导出 STEP → 隔离 venv OCP 只读重开，与 SW 报告的包围盒/体积比对 | base/upright/gusset 3×5 项全过；OCP 体积 61964.248 / 48000 / 3600 mm³ 与 SW 一致；错期望 bbox → `failed/STEP_CHECK_FAILED` |
+| `solid_metrics`（CADSmith 思路） | 同上 3 个真机 STEP：硬规则 6 项 + 期望（bbox/实体/面数/体积） | 3×10 项全过（面数 14 / 6 / 5）；期望面数写 8 → `failed` 列 `faces` |
+| `contract_verify`（datumguard 思路） | 真机输出目录独立复测；篡改副本 `C-01` 孔圆半径 4.5→5.5；删 `C-02_upright.dxf` | 22/22 通过（0.74 s）；篡改 → `CONTRACT_FAILED` 仅 `C-01.hole_d_mm` 失败；缺件 → `CONTRACT_UNVERIFIED` |
+| `role_review`（Multi-Agent-CAD 思路） | 真机输出目录 + 真机 `base.step` 走五角色 | `verdict=pass`，几何 22/22、实体数值门 6/6、0 轮修复、0 分歧；7 份审计产物落 `role_review\`；篡改孔径副本 → `reject` |
+| `drawing_edit`（cad-ai-agent 思路） | 真机 SolidWorks 导出工程图 `drawings\base.dxf` 副本改图 | 正常 `add_text`+`add_line`（`0` 层）→ `base_rev1.dxf`（+2/-0，原图 SHA 不变）；再跑自动 `base_rev2.dxf`；**发现缺口并修复**：真机 DXF 全在 `0` 层，原图层名保护放行「签名」移动 → 新增内容级受保护实体（识别 18 个），移动 `B9` → `PROTECTED_ENTITY`、新增「批准」→ `PROTECTED_TEXT` |
+| `fits_check` / `tolerance_chain`（cad-design-review） | 纯计算，不调 SW；以真机量测尺寸（孔 φ9、总长 100/边距 12）锚定 | φ9 H7/g6 → 孔 [0,+15]、轴 [−14,−5] µm，间隙 [5,29] µm；两孔中心距链 76，MC 均值 75.9994、σ 0.0998；`dispatch` 7 个新工具全 `ok` |
+
+**真机流水线实测**：耗时 143.66 s、0 错误、3 条 warning（3 张零件图未带出自动尺寸）→ 风险分 6/100、状态 `needs_input`；配合 9 条全生效、干涉 0 处、总重 0.9198 kg、新鲜度 46 个产物全本轮新写、`delivery_status.contract` 22/22；`drawing_checks` 4 张 `warn`（PDF 文本层回读基线判定）。
+
+**已知边界（本轮真机暴露）**：① SLDASM→STEP 经 `SaveAs3` 导出时 SolidWorks 2023 崩溃（RPC 不可用，已重启恢复，未重试；装配体 STEP 未验证）；② 真机工程图自动尺寸为 0 个（设计单 100×80 的既有行为，未改动）；③ 改图守卫的受保护内容按图层名 + 文字/块名识别，标题栏边框 LINE 仍在 `0` 层不做几何区保护；内容词表可能误拦含「设计/材料/比例」等词的普通注释（fail-closed）。完整报告：`D:\deliverables\solidworks-copilot优化参考\2026-12-26\V3.3.0_真机SolidWorks验证报告.md`。
+
 ---
 
 ## 9. 已交付工程项目记录（参数化建模模块）
@@ -641,15 +658,15 @@ python tests\test_reliability.py
 3. `tolerance_chain` 的蒙特卡洛是**建模抽样**：默认各环独立均匀分布 `U(−tol_minus, +tol_plus)`；正态分布必须显式给 `dist:"normal"` 与 `cpk`（`σ = 半公差 / (3·Cpk)`），缺 Cpk 判 `needs_input`，不设默认；固定种子（默认 20261226）结果可复现；样本数上限 1,000,000，默认 20,000（σ 估计误差约 1% 量级）。Cpk 是按抽样均值/σ 反算的建模值，不是过程实测。
 4. `step_verify` 依赖隔离 venv `D:\deliverables\接收项目\2026-12-23\venvs\simplecadapi`（Python 3.13.14 + SimpleCADAPI 2.3.0.post1，约 493 MB），**不入主环境**、不在 `requirements.txt`；venv 不存在时返回 `failed/BACKEND_UNAVAILABLE`（可用环境变量 `SWCOPILOT_STEP_PYTHON` 指定别的解释器）。只读重开 STEP 做几何复测，不能反推建模历史；`expect` 仅支持 `bbox_mm`/`solids`/`volume_mm3`/`surface_area_mm2`。
 5. `contract_verify` 只核对设计单能独立量出的量：三件 DXF 的 `bbox_mm`、`t_mm`、`qty`、`holes_n`、`hole_d_mm`、`outline_area_mm2`、`net_area_mm2`、标注文本、单重与下料单总重；不核对形位公差、粗糙度、焊接符号、装配关系。缺 DXF 判 `CONTRACT_UNVERIFIED`（不通过），改图/改标注与设计单不符判 `CONTRACT_FAILED`。
-6. `drawing_edit` 只支持 DXF 白名单 4 种操作（`add_text`/`add_line`/`move_entity`/`delete_entity`），只写副本 `<stem>_rev<N>.dxf`，拒绝覆盖原图与已存在文件；受保护图层按标题栏关键词（中英文）识别，两级强制（计划校验 + 保存后重开比对指纹），不识别图框内的非受保护图层内容是否被「合法操作」改错。DWG 不支持。
+6. `drawing_edit` 只支持 DXF 白名单 4 种操作（`add_text`/`add_line`/`move_entity`/`delete_entity`），只写副本 `<stem>_rev<N>.dxf`，拒绝覆盖原图与已存在文件；受保护内容按「图层名 + 文字/块名」两级强制（计划校验 + 保存后重开比对受保护图层与受保护实体指纹）：真机 SolidWorks 导出图全部在 `0` 层，标题栏字段（含 `\U+XXXX` 转义）按内容识别并保护；标题栏边框 LINE 仍不做几何区保护，内容词表可能误拦普通注释（fail-closed）。DWG 不支持。
 7. SimpleCADAPI 为 Apache-2.0，单独装在 venvs（不在项目树内再分发）；datumguard 为 MIT，只借鉴 fail-closed 契约复测思路，未拷代码；cad-ai-agent 仓库许可证未标，本系统只借「白名单计划改副本 + 受保护图层」架构，代码为自写。
-8. 本轮未连接真机 SolidWorks；全部为离线单测 + 故障注入 + 真实历史输出回放（`D:\deliverables\接收项目\2026-12-23\pipeline_out\bracket_100x80_20261224_082136`）。
+8. 已完成真机 SolidWorks 2023 验证（见 8.12 与 `V3.3.0_真机SolidWorks验证报告.md`）：真机 `runner.py` 输出 + 真机 SLDPRT 导出 STEP 3 件；装配体 SLDASM→STEP 导出时 SW 崩溃，装配体 STEP 未验证。
 
 **V3.3.0 接入边界（只借思路的 3 项）**
 
-1. `solid_metrics` 依赖同一个隔离 venv（`2026-12-23\venvs\simplecadapi`）；venv 缺 → `failed/BACKEND_UNAVAILABLE`，不降级成通过。硬规则只作底线（有效 BREP、≥1 实体、体积/面积/包围盒三向 >0、面数 ≥4），不是设计合规判定；未在真实 SolidWorks 导出的 STEP 上校准。
+1. `solid_metrics` 依赖同一个隔离 venv（`2026-12-23\venvs\simplecadapi`）；venv 缺 → `failed/BACKEND_UNAVAILABLE`，不降级成通过。硬规则只作底线（有效 BREP、≥1 实体、体积/面积/包围盒三向 >0、面数 ≥4），不是设计合规判定；已在真机 SolidWorks 导出的 3 个零件 STEP 上校准（见 8.12），装配体 STEP 未验证。
 2. 数值门通过 ≠ 视觉评审通过：`review.visual_llm` 仍为 blocked（无视觉模型 API key 与预算）；`solid_metrics` 只返回 `visual_layer{status:"blocked"}` 挂点，不调用任何视觉/LLM API，也不接 Anthropic。
-3. `role_review` 是**交付后审计链**，不是生成链：不改模型、不改 DXF；除 `<out_dir>/role_review/` 外不写任何文件。默认修复角色只诊断不改产物（每项给建议、动作记 `none`），要真正修复须调用方传 `repair_hook(round, issues, out_dir)`，是否动产物由调用方负责并复测；`max_rounds` 0~3（默认 2）。只做过 1 个真实历史输出回放 + 夹具测试，缺多项目校准。
+3. `role_review` 是**交付后审计链**，不是生成链：不改模型、不改 DXF；除 `<out_dir>/role_review/` 外不写任何文件。默认修复角色只诊断不改产物（每项给建议、动作记 `none`），要真正修复须调用方传 `repair_hook(round, issues, out_dir)`，是否动产物由调用方负责并复测；`max_rounds` 0~3（默认 2）。已做真机 SolidWorks 输出（带真机 STEP）1 次 + 真实历史输出回放 + 夹具测试；仍缺多项目校准。
 4. `role_review` 的评判者独立性靠「只传 `(out_dir, spec, step_path)`、自己重新起子进程重测并重算指纹」实现；它和几何/实现角色用的是同一套确定性检查（`contract_verify`/`solid_metrics`），不是另一个模型，所以它能抓「文件被改/漏件/算错」，抓不到「规则本身没想到的问题」。分歧时以评判者为准并写入 `disagreements`。
 5. SOMA（GPL-3.0）只有 `docs/SOMA_roadmap_功能路线图.md` 一份路线图文档，**没有任何 SOMA 代码/资源**；路线图里的功能均未实现，不得在对外材料里写成已有能力（`assembly.exploded_view` 等仍在能力矩阵里标 blocked）。
 6. CADSmith 许可证仍未核实：只借鉴「实体先量数值」这一思路，代码为自写，未拷 CADSmith 任何代码；Multi-Agent-CAD 为 MIT 但环境冲突（conda + Python 3.11 + build123d<0.13 + numpy 1.x），未装其依赖栈、未拷代码，只借鉴角色分工与审计产物做法。
