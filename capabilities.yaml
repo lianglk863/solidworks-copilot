@@ -1,4 +1,4 @@
-version: '1.0'
+version: '1.1'
 updated: '2026-12-26'
 policy: Tool success != Task success：每个能力必须标明证据等级；blocked 一律返回 CAPABILITY_GAP，不谎报成功；没有真机/实测证据的能力不得标 verified。
 levels:
@@ -106,9 +106,33 @@ entries:
 - id: tolerance_chain_check
   kind: tool
   level: pilot
-  title: 尺寸链/公差累积计算（极值法+均方根法）
-  evidence: pipeline/tolerance_chain.py 确定性数学 + tests/test_v31_trust.py 数值断言
-  limitation: RSS 按 ±3σ 对称分布假设；尚未用真实产品尺寸链校准
+  title: 尺寸链/公差累积计算（极值法+均方根法+蒙特卡洛+灵敏度）
+  evidence: pipeline/tolerance_chain.py 确定性数学 + tests/test_v31_trust.py 数值断言 + tests/test_v32_open_adapters.py（MC 固定种子可复现、灵敏度、normal 缺 Cpk 拒绝）
+  limitation: RSS 按 ±3σ 对称分布假设；蒙特卡洛默认均匀分布、normal 须显式给 Cpk，结果为建模抽样非实测能力；尚未用真实产品尺寸链校准
+- id: fits_check
+  kind: tool
+  level: stable
+  title: 极限与配合查表（ISO 286-1:2010 / GB/T 1800.1 已验证子集）
+  evidence: standards/iso286-1-2010.json（源自 cad-design-review MIT 核查子集，保留许可）+ pipeline/fits_check.py；已知值核对 φ50 H7/g6 间隙 9~50 µm、H7/k6 -18~+23 µm、H7/p6@25 -35~-1 µm、H7/s6@50 -59~-18 µm；tests/test_v32_open_adapters.py
+  limitation: 仅覆盖 0<D≤500 mm、IT5–IT11 与子集字母，超出即拒绝（fail closed）；只给标准数值，不给适用性结论
+- id: step_verify
+  kind: tool
+  level: pilot
+  title: STEP 独立复测（隔离 venv SimpleCADAPI/OCP 子进程）
+  evidence: 隔离 venv venvs/simplecadapi（SimpleCADAPI 2.3.0.post1，Apache-2.0）实跑 100×80×10 盒子 STEP → BREP 有效、1 实体、包围盒 [100,80,10]、体积 80000、面积 19600；tests/test_v32_open_adapters.py 覆盖合格/不符/垃圾文件/缺后端
+  limitation: 需隔离 venv 在位（缺失返回 BACKEND_UNAVAILABLE，不降级成通过）；只读 STEP 量测不建模；未在真实 SolidWorks 导出的 STEP 上校准
+- id: contract_verify
+  kind: tool
+  level: pilot
+  title: 交付契约复测（独立子进程重开下料 DXF，fail-closed）
+  evidence: 真实历史输出 pipeline_out/bracket_100x80_20261224_082136 实跑 22/22 通过；tests/test_v32_open_adapters.py 覆盖缺件/改尺寸/改孔径/缺标注 → failed
+  limitation: 契约只覆盖下料 DXF 可量测量（轮廓/孔/标注/总重），不读 SLDPRT 或 PDF 文本层；需要 cutlist/*.dxf 在位
+- id: drawing_edit
+  kind: tool
+  level: pilot
+  title: 图纸改图守卫（白名单计划 + 受保护图层两级强制 + 副本与修订对比）
+  evidence: tests/test_v32_open_adapters.py：受保护图层 TITLE/SEAL/REVISION 的写入/移动/删除全部 PROTECTED_LAYER；只写 _revN 副本、原图 SHA256 不变、修订对比计数正确
+  limitation: 仅 DXF 白名单操作（add_text/add_line/move_entity/delete_entity）；不支持 DWG/PDF、不自动新建图层；不接 LLM
 - id: model.general_topology
   kind: capability
   level: blocked

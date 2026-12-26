@@ -599,6 +599,61 @@ def tolerance_chain_check(chain=None):
     return dict(r, text=tc.render_text(r))
 
 
+def fits_check(designation="", size=None, hole="", shaft="", basis="", fit_type="", min_mm=None, max_mm=None):
+    """极限与配合查表（V3.2）：ISO 286-1:2010 / GB/T 1800.1 已验证子集，算偏差/间隙/过盈或推荐候选配合。"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import fits_check as fc
+    if designation or (hole and shaft):
+        payload = {"designation": designation, "hole": hole, "shaft": shaft, "size": size}
+    elif basis or fit_type:
+        payload = {"basis": basis, "type": fit_type, "size": size, "min_mm": min_mm, "max_mm": max_mm}
+    else:
+        payload = {}
+    r = fc.check(payload)
+    return dict(r, text=fc.render_text(r))
+
+
+def step_verify(file_path="", expect=None, tol_mm=0.05):
+    """STEP 独立复测（V3.2）：隔离 venv 的 SimpleCADAPI/OCP 子进程只读重开 STEP，量测并与期望比对。"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import step_verify as sv
+    r = sv.verify(file_path, expect=expect, tol_mm=tol_mm)
+    return dict(r, text=sv.render_text(r))
+
+
+def contract_verify(out_dir="", spec=None):
+    """交付契约复测（V3.2）：独立子进程重开下料 DXF，按设计单契约逐项实测比对（fail-closed）。"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import contract_verify as cv
+    if isinstance(spec, str):
+        if os.path.isfile(spec):
+            with open(spec, "r", encoding="utf-8") as f:
+                spec = json.load(f)
+        else:
+            try:
+                spec = json.loads(spec)
+            except Exception as e:
+                return {"ok": False, "status": "needs_input", "text": "spec 解析失败：%s" % e}
+    r = cv.verify_dir(out_dir, spec=spec)
+    return dict(r, text=cv.render_text(r))
+
+
+def drawing_edit(file_path="", plan=None, out_path=None, dry_run=False):
+    """图纸改图守卫（V3.2）：按白名单计划改 DXF 副本，受保护图层强制不动，返回修订对比。"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import drawing_edit as de
+    r = de.check_plan(file_path, plan) if dry_run else de.apply_plan(file_path, plan, out_path or None)
+    return dict(r, text=de.render_text(r))
+
+
 def kb_provenance(entry_id=""):
     """知识库来源指纹与人工审核状态核验（V3.1）。"""
     kb_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "knowledge")
@@ -694,6 +749,11 @@ def result_summary(report):
         rk = report.get("risk") or {}
         lines.append("交付状态：%s%s" % (report["status"], (
             "｜风险分 %s/100（%s）" % (rk.get("score"), rk.get("level"))) if rk else ""))
+    cv = report.get("contract_verify")
+    if cv:
+        lines.append("交付契约复测：%s（%s/%s 项通过）%s" % (
+            cv.get("status"), cv.get("passed"), len(cv.get("checks") or []),
+            ("：" + cv["detail"]) if cv.get("status") != "ok" and cv.get("detail") else ""))
     lines.append("设计单：%s，材料 %s" % (s.get("title"), s.get("material")))
     parts = report.get("parts") or {}
     for k, label in (("base", "底板"), ("upright", "立板"), ("gusset", "筋板")):
@@ -827,7 +887,9 @@ def agent_help(args=None):
         "6) 查产物：「有哪些输出」「读一下某某目录的报告」。",
         "7) 查制图标准与知识库：「焊缝符号怎么标」「GB/T 324」「孔边距要求」→ kb_search；给参数做出图前合规预检 → preflight_check。",
         "8) 查能力等级与边界：「这个系统能做什么/哪些不能做」→ capability_matrix（verified/stable/pilot/blocked 四级标签；blocked 能力返回 CAPABILITY_GAP，不谎报成功）。",
-        "9) 算公差链：「A 40±0.05、B 30±0.03、槽宽 4±0.02 减环，总长公差多少」→ tolerance_chain_check（极值法+均方根法）；查知识库来源指纹与人工审核状态 → kb_provenance。",
+        "9) 算公差链：「A 40±0.05、B 30±0.03、槽宽 4±0.02 减环，总长公差多少」→ tolerance_chain_check（极值法+均方根法+蒙特卡洛+灵敏度排序）；查知识库来源指纹与人工审核状态 → kb_provenance。",
+        "10) 查配合：「φ50 H7/g6 间隙多少」「基孔制间隙配合 φ25 要 0.01~0.06 选什么」→ fits_check（ISO 286-1:2010 已验证子集，超出范围直接拒绝不猜）。",
+        "11) 复核与改图：STEP 独立复测 → step_verify；输出目录交付契约复测 → contract_verify；DXF 按计划改副本（不动受保护图层与原图）→ drawing_edit。",
         "未确认前不会动 SolidWorks；自动建模范围目前是「底板+立板+1~2 片三角筋板」这一种板式支架。",
     ])}
 
@@ -897,6 +959,32 @@ TOOL_SPECS = [
     {"name": "kb_provenance", "fn": lambda entry_id="": kb_provenance(entry_id),
      "description": "知识库来源核验：每条国标条目的内容 SHA256 指纹与人工审核状态（已审核/待人工复核/被改过）。",
      "parameters": {"type": "object", "properties": {"entry_id": {"type": "string", "description": "可选：看某条详情"}}}},
+    {"name": "fits_check", "fn": fits_check,
+     "description": "极限与配合查表（ISO 286-1:2010 / GB/T 1800.1 已验证子集，0<D≤500 mm，IT5–IT11）：给配合代号+公称尺寸算孔/轴极限偏差与最小/最大间隙（过盈为负）；或给 basis(hole 基孔制 / shaft 基轴制)+fit_type(clearance/transition/interference)+size+min_mm/max_mm 推荐候选配合。超出子集一律拒绝，不猜数值。",
+     "parameters": {"type": "object", "properties": {
+         "designation": {"type": "string", "description": "配合代号，如 H7/g6"},
+         "size": {"type": "number", "description": "公称尺寸 mm"},
+         "hole": {"type": "string", "description": "孔代号（与 shaft 搭配可替代 designation），如 H7"},
+         "shaft": {"type": "string", "description": "轴代号，如 g6"},
+         "basis": {"type": "string", "description": "推荐用：hole 基孔制 / shaft 基轴制"},
+         "fit_type": {"type": "string", "description": "推荐用：clearance / transition / interference"},
+         "min_mm": {"type": "number", "description": "推荐用：最小间隙/过盈 mm（负值为过盈）"},
+         "max_mm": {"type": "number", "description": "推荐用：最大间隙/过盈 mm"}}}},
+    {"name": "step_verify", "fn": step_verify,
+     "description": "STEP 独立复测（pilot）：用隔离 venv 的 SimpleCADAPI/OCP 子进程只读重开 .step/.stp，量出 BREP 有效性、实体数、包围盒外形、体积、表面积；给 expect={bbox_mm:[长,宽,高], solids:1, volume_mm3:..., surface_area_mm2:...} 则逐项比对，不符即 failed。不经过 SolidWorks；后端缺失/超时一律 failed，不谎报通过。",
+     "parameters": {"type": "object", "properties": {"file_path": {"type": "string", "description": "STEP 文件完整路径"},
+                                                              "expect": {"type": "object", "description": "可选期望：{bbox_mm, solids, volume_mm3, surface_area_mm2}"},
+                                                              "tol_mm": {"type": "number", "description": "包围盒允差 mm，默认 0.05"}}, "required": ["file_path"]}},
+    {"name": "contract_verify", "fn": contract_verify,
+     "description": "交付契约复测（pilot，fail-closed）：把设计单锁成契约，独立子进程重开输出目录下 cutlist/*.dxf 实测轮廓包围盒/面积/孔数孔径/标注厚度数量材质/总重，与契约逐项比对，任何不符或缺件 → failed 拒绝放行。",
+     "parameters": {"type": "object", "properties": {"out_dir": {"type": "string", "description": "流水线输出目录（含 cutlist/ 与 report.json）"},
+                                                              "spec": {"type": "object", "description": "可选设计单；不给则读 out_dir/report.json 里的 spec"}}, "required": ["out_dir"]}},
+    {"name": "drawing_edit", "fn": drawing_edit,
+     "description": "图纸改图守卫（pilot）：只按白名单编辑计划改 DXF 副本（add_text/add_line/move_entity/delete_entity），受保护图层（TITLE/SEAL/REVISION/图框/标题栏/会签/审核等）两级强制不动，永不覆盖原图；返回修订对比。dry_run=true 只校验计划不写文件。",
+     "parameters": {"type": "object", "properties": {"file_path": {"type": "string", "description": "原 DXF 路径（只读）"},
+                                                              "plan": {"type": "object", "description": "编辑计划 {ops:[...]}"},
+                                                              "out_path": {"type": "string", "description": "副本输出路径（可选，不给自动 _revN.dxf）"},
+                                                              "dry_run": {"type": "boolean", "description": "只校验计划不写文件"}}, "required": ["file_path", "plan"]}},
 ]
 
 _TOOLS = {t["name"]: t for t in TOOL_SPECS}

@@ -4,12 +4,13 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**3.1.0**（2026-12-26）。
+- 当前版本：**3.2.0**（2026-12-26）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| [3.2.0](#320--2026-12-26) | 2026-12-26 | 第二梯队 4 个开源项目接入：ISO 286 配合查表 `fits_check` / 尺寸链蒙特卡洛+灵敏度 / 隔离 venv 真 STEP 复测 `step_verify` / 交付契约复测 `contract_verify`（fail-closed，接风险分与交付判定）/ DXF 改图守卫 `drawing_edit`；工具 17→21，能力矩阵 24→28 项，117 passed |
 | [3.1.0](#310--2026-12-26) | 2026-12-26 | 可信交付层：能力矩阵 24 项 / 统一状态词表+Trace / 新鲜度门禁+artifacts 清单 / 0–100 风险分 / 图纸追加 4 项检查 / 知识库 SHA256 溯源+人工审核 / 尺寸链 / 审批审计链 / 43 可靠性场景 |
 | [3.0.0](#300--2026-12-25) | 2026-12-25 | 粮仓节点板 φ18 通孔实建（96 孔）+ 柱间支撑复核计算书（7 项校核），VERIFY_V30 76 项 PASS |
 | [2.9.0](#290--2026-12-25) | 2026-12-25 | 粮仓柱间支撑按市场对标重做：每跨 2 道横撑 + 1 根斜撑、32 块 t12 竖放节点板插板式、96 套 M16×110，864 实体 / 11820.576 kg |
@@ -25,6 +26,109 @@
 | [2.1.0](#210--2026-12-24) | 2026-12-24 | 自建智能体：12 个工具 + 离线路由 + OpenAI 兼容工具循环 + 交互 CLI + MCP stdio 服务 |
 | [2.0.0](#200--2026-12-24) | 2026-12-24 | V2 流水线补全：工程图自动带尺寸、gb_steel 材质写入、基准面配合 + 真实干涉检查、LLM 确认闭环 |
 | [1.0.0](#100--2026-12-24) | 2026-12-24 | 首个正式打包版本：V1 面板基线（只读状态/建议卡/白名单采纳/交图体检/T3/T4/交付门禁/权限分级/真机验收/GD&T/DFM/自启与 TaskPane） |
+
+---
+
+## [3.2.0] — 2026-12-26
+
+把第二梯队评估里点名的 4 个开源项目**实际接入系统**（不是只写调研）：cad-design-review、SimpleCADAPI、datumguard、cad-ai-agent。全部接在 V3.1 的可信交付层（L4）上，给尺寸链补概率与灵敏度、给 STEP 补独立复测、给交付前补 fail-closed 契约复测、给图纸修改补副本守卫。不改 V3.0 粮仓与 V2 流水线既有模型逻辑。
+
+### 版本概览
+
+| # | 来源（许可） | 接入机制 | 模块 | 要点 |
+|---|---|---|---|---|
+| 1 | cad-design-review（MIT） | 尺寸链蒙特卡洛 + 灵敏度 | `pipeline/tolerance_chain.py` | 默认 20000 样本、固定种子 20261226；均匀/正态（正态必须给 Cpk）；合格率、建模 Cpk、三列灵敏度 |
+| 2 | cad-design-review（MIT） | ISO 286-1:2010 / GB/T 1800.1 配合查表与选配 | `pipeline/fits_check.py` + `standards/iso286-1-2010.json` | 0<D≤500、IT5–IT11、孔 33/轴 29 代号；超子集 `needs_input`，不猜 |
+| 3 | SimpleCADAPI（Apache-2.0） | STEP 独立复测 | `pipeline/step_verify.py` + `_step_worker.py` | 隔离 venv 子进程只读重开，BRepCheck 有效性 + bbox/体积/面积/拓扑 + 期望比对 |
+| 4 | datumguard（MIT，只借做法） | 交付契约复测（fail-closed） | `pipeline/contract_verify.py` + `_dxf_measure_worker.py`，接 `runner.py` / `risk.py` | 独立进程重开下料 DXF 按设计单契约逐项实测；缺件 `CONTRACT_UNVERIFIED`，不符 `CONTRACT_FAILED` |
+| 5 | cad-ai-agent（许可未标，只借架构） | DXF 改图守卫 | `pipeline/drawing_edit.py` | 4 种白名单操作只写 `_rev<N>.dxf` 副本；受保护图层两级强制；输出 diff 与指纹 |
+
+### 新增文件
+
+| 文件 | 行数 | 作用 |
+|---|---|---|
+| `pipeline/fits_check.py` | 286 | `deviations(code, size, hole)`、`calculate(designation, size)`、`recommend(basis, kind, size, min, max)`、`check(payload)`、`render_text()`；CLI：位置参数配合代号 / `--hole --shaft --size` / `--recommend BASIS TYPE --min --max` |
+| `pipeline/step_verify.py` | 170 | `backend_python()`（显式 > `SWCOPILOT_STEP_PYTHON` > `2026-12-23\venvs\simplecadapi`）、`measure()`、`verify(path, expect, tol_mm=0.05, tol_rel=0.005)`、`render_text()`；CLI `--expect-bbox --volume-mm3 --area-mm2 --solids --tol-mm --tol-rel --json` |
+| `pipeline/_step_worker.py` | 73 | 隔离 venv 探针：`simplecadapi.kernel.ocp_export.export_step_shapes` 不参与，只用 `inspect.brep.inspect_step_rbrepinspection` 读回；`SENTINEL = "__STEP_PROBE__ "` 单行 JSON 回传，OCP 标准输出重定向吞掉 |
+| `pipeline/contract_verify.py` | 246 | `contract_from_spec(spec)`、`evaluate(contract, measured, cutlist)`、`verify_dir(out_dir, spec=None)`、`render_text()`；CLI `<out_dir> --spec --json` |
+| `pipeline/_dxf_measure_worker.py` | 87 | 独立进程 ezdxf 重开：逐文件闭合外轮廓（面积/包围盒）、圆（直径/位置）、文本、按图层统计；`SENTINEL = "__DXF_MEASURE__ "` |
+| `pipeline/drawing_edit.py` | 345 | `PROTECTED_TOKENS`、`is_protected_layer()`、`check_plan()`（干跑）、`apply_plan(src, plan, out_path)`、`render_text()`；CLI `plan src --out --dry-run --json` |
+| `standards/iso286-1-2010.json` | 813 | ISO 286-1:2010 公差数据（上游 `RamunasSab/cad-design-review` 的 `references/iso-286-1-2010.json` 原样下载，10.6 KB） |
+| `standards/LICENSE.cad-design-review.txt` | 21 | 上游 MIT 许可全文（数据再分发保留） |
+| `tests/test_v32_open_adapters.py` | 435 | 14 项单测（覆盖全部 V3.2 模块与集成点，含真 STEP 生成与真实历史输出回放） |
+| `E:\...\2026-12-23\venvs\simplecadapi\`（项目外） | — | 隔离 venv：Python 3.13.14 + SimpleCADAPI 2.3.0.post1（安装后约 493 MB）；不入主环境、不进 `requirements.txt` |
+
+### 修改文件
+
+| 文件 | 改动 |
+|---|---|
+| `pipeline/tolerance_chain.py`（+172 行） | 新增 `DEFAULT_MC_SAMPLES=20000` / `MAX_MC_SAMPLES=1000000` / `DEFAULT_MC_SEED=20261226`；`_mc_setup()` 校验 `mc.samples/seed/dist/cpk/spec/requirement`；`_monte_carlo()` 用 `np.random.default_rng(seed)` 抽样，返回均值/σ/分位/抽样范围/`out_of_spec_pct`/`cpk`/`worst_case_pass`；`check()` 输出增 `mc` 与 `sensitivity`（`variance_pct / worst_case_pct / corr`，按方差贡献降序）；`render_text()` 增三行；`links` 记录带入 `dist`/`cpk` |
+| `risk.py`（+19 行） | `WEIGHTS` 增 `contract_fail: 25`、`contract_incomplete: 8`；`BLOCKING` 增 `contract_fail`；`score(..., contract=None)`：契约 `failed` 且无其他阻断时扣 25 并阻断，`needs_input` 扣 8 不阻断 |
+| `pipeline/runner.py`（+55 行） | 新增第 5.2 步「交付契约复测（独立进程重开 DXF）」写 `report["contract_verify"]`；`compute_delivery` 把契约 `failed` 写进 `errors`、`needs_input` 写进 `warnings` 并传 `contract=` 给 `risk.score`；`_write_report` 增契约行；`write_delivery_files` 的 `delivery_status.json` 增 `contract{status,code,passed,failed,detail,source}`，`code` 判定增 `CONTRACT_FAILED`，`delivery_blocked.json` 的 `next_actions` 在 `CONTRACT_FAILED` 时追加核对指引 |
+| `pipeline/agent.py`（+90 行） | 新增工具 `fits_check` / `step_verify` / `contract_verify` / `drawing_edit`（17→21 个）；`tolerance_chain_check` 透传新字段并附文本；`agent_help` 补第 10/11 条；`result_summary` 增交付契约复测行 |
+| `pipeline/agent_mcp.py` | `SERVER_VERSION` 3.1.0 → 3.2.0；`INSTRUCTIONS` 补 4 个新工具、尺寸链新字段与状态说明 |
+| `capabilities.yaml` + `capabilities.json` | `version: '1.1'`、`updated: 2026-12-26`；`tolerance_chain_check` 证据/限制更新；登记 `fits_check`（stable）、`step_verify` / `contract_verify` / `drawing_edit`（pilot），每条带 evidence 与 limitation；`export` 同步生成 JSON 镜像（28 项） |
+| `VERSION` | 3.1.0 → 3.2.0 |
+| `requirements.txt` | 追加 `numpy>=1.26  # 尺寸链蒙特卡洛抽样（V3.2）` |
+| `tests/test_v31_trust.py` | 两处硬编码随登记数更新：能力矩阵计数改为 `total 28 / verified 13 / stable 4 / pilot 4 / blocked 7`，导出条目 28 |
+| `README.md` | 标题与第 0 节改 V3.2.0；第 7 节工具表 17→21；第 8 节补 8.4 契约扣分、8.7 蒙特卡洛+灵敏度、8.8 落盘新字段、新增 8.10 接入表与验证命令；第 10–15 节同步（目录树、测试表 117、V3.2 边界 8 条、来源 4 项、版本 3.2.0） |
+
+### 新增
+
+#### 1) 尺寸链蒙特卡洛 + 灵敏度（cad-design-review → `tolerance_chain.py`）
+- 默认各环独立均匀分布 `U(−tol_minus, +tol_plus)`（σ = 总公差 / √12）；`"dist":"normal"` 须显式给 `"cpk"`（σ = 半公差 / (3·Cpk)），**缺 Cpk 判 `needs_input`，不设默认**。
+- 固定种子可复现；`samples` 默认 20000、上限 1000000；非法样本数/种子/分布名判 `needs_input`。
+- 给 `spec:{value,tol}` 或 `requirement:{min,max}` 时返回 `out_of_spec_pct`、建模 `cpk`、`worst_case_pass`；超差进 `warnings`。
+- 灵敏度每环给 `variance_pct`（σi²/Σσ²）、`worst_case_pct`（Ti/ΣT）、`corr`（与闭环值的皮尔逊相关系数），按方差贡献降序——直接告诉设计者哪一环最该收紧。
+- 实测（内置样例，20000 样本）：σ 0.035419（理论 0.035590），灵敏度 段2 65.8% / 槽 23.7% / 段1 10.5%；`spec 66±0.12` → 合格率 100%、Cpk 1.126。
+
+#### 2) ISO 286 配合查表与选配（cad-design-review 数据 → `fits_check.py`）
+- 已验证子集：0 < D ≤ 500 mm、IT5–IT11，孔 33 个 / 轴 29 个基本偏差代号；偏差计算用 `Decimal`，按标准公式处理 j/js 与 k/m/n/p/r/s 的 Δ 修正。
+- `calculate` 返回孔/轴上下偏差（µm）、极限尺寸（mm）、有符号间隙/过盈（µm 与 mm）、配合类型 `clearance / transition / interference`；`recommend` 按基准制 × 配合类型 × 尺寸区间筛 `first_choice` 候选，无候选 `NO_MATCH_IN_VERIFIED_SUBSET`。
+- 已知值核对：φ50 H7/g6 → 孔 [0,+25]、轴 [−25,−9] µm，间隙 [9,50] µm；H7/k6@50 → [−18,+23]（过渡）；H7/p6@25 → [−35,−1]；H7/s6@50 → [−59,−18]（过盈）；`H13/g6`、`H7/z9`、D=600 全部被拒（闭世界，不编值）。
+
+#### 3) STEP 独立复测（SimpleCADAPI → `step_verify.py`）
+- 只认磁盘上的 STEP 文件，隔离 venv 子进程只读重开，不回写、不改模型。
+- 返回：`valid`（BRepCheck）、实体数、`bbox_size_mm`、`volume_mm3`、`surface_area_mm2`、面/边类型统计。
+- 给 `expect` 时逐项比对（`bbox_mm` 降序比允差 `tol_mm` 默认 0.05 mm；`volume_mm3`/`surface_area_mm2` 相对允差 `tol_rel` 默认 0.5%；`solids` 精确相等），未知期望键 `UNKNOWN_EXPECT`（`needs_input`）。
+- 失败闭世界：BREP 无效/无实体/实测不符 → `failed/STEP_CHECK_FAILED`；垃圾文件 → `failed/STEP_READ_FAILED`；文件不存在 → `needs_input/FILE_NOT_FOUND`；venv 缺失 → `failed/BACKEND_UNAVAILABLE`；超时 → `failed/BACKEND_TIMEOUT`。
+- 实测：100×80×10 长方体 STEP（15488 字节）→ 1 实体、6 面 12 边 8 顶点、bbox [100,80,10]、体积 80000、面积 19600，全部通过；改期望即列失配项。
+
+#### 4) 交付契约复测（datumguard 模式 → `contract_verify.py` + `runner.py` + `risk.py`）
+- `contract_from_spec(spec)` 从设计单取三件板（C-01 底板 / C-02 立板 / C-03 三角筋板）的 `bbox_mm`、`t_mm`、`qty`、`holes_n`、`hole_d_mm`、`outline_area_mm2`、`net_area_mm2`、标注关键字与单重，外加 `total_kg`。
+- 独立子进程（ezdxf）重开下料 DXF 实测；`evaluate()` 逐项比：可读、外轮廓闭合、包围盒、轮廓面积、孔数、孔径、孔在轮廓内、标注文本、单重、与 `cutlist.json` 总重对账。
+- fail-closed：缺 DXF → `failed/CONTRACT_UNVERIFIED`；实测不符 → `failed/CONTRACT_FAILED` 并列 `failed` 项与期望/实测；未给设计单 → `needs_input/NO_SPEC`；目录不存在 `NO_OUTPUT_DIR`。
+- 接进交付链：`run_pipeline` 在第 5.2 步自动跑；失败写 `report["errors"]` 并让 `delivery_status.json` 的 `code=CONTRACT_FAILED`、`delivery_blocked.json` 带核对指引；`risk.score` 新增 `contract_fail`（25，阻断）与 `contract_incomplete`（8）。
+- 实测：真实历史输出 `pipeline_out\bracket_100x80_20261224_082136` **22/22 项通过**（0.9197 kg 对 `cutlist.json` 0.9198 kg）；改孔径 5.0、改轮廓、删标注均 `CONTRACT_FAILED`；缺 DXF `CONTRACT_UNVERIFIED`。
+
+#### 5) DXF 改图守卫（cad-ai-agent 架构 → `drawing_edit.py`）
+- 只认 4 种白名单操作：`add_text / add_line / move_entity / delete_entity`，最多 200 条，其余 `UNSUPPORTED_OP`；`add_*` 必须给图层。
+- 受保护图层两级强制：① 计划校验阶段命中 `PROTECTED_TOKENS`（TITLE/SEAL/REVISION/TITLEBLOCK/STAMP/BORDER/FRAME/SIGNATURE 与 标题栏/图框/会签/盖章/签章/签署/审核/批准/修订/签名/签字）→ `PROTECTED_LAYER`；② 保存副本后重新打开，比对受保护图层几何指纹（签名计数 + 每层 SHA256），变了就删副本并判 `failed/PROTECTED_LAYER_CHANGED`；原图 SHA256 前后不一致 → `failed/SOURCE_CHANGED`。
+- 只写副本：默认 `<原名>_rev<N>.dxf`（自动递增不覆盖），显式 `out_path` 等于原图 → `OVERWRITE_REFUSED`，目标已存在 → `OUTPUT_EXISTS`；`--dry-run` 只校验不写盘。
+- 返回 `diff{added, removed, by_layer, samples}` 与 `protected{layers, unchanged, sha256}`、前后 SHA256。
+- 实测：受保护层上加/移/删全部拒绝且不留副本；合法 4 条操作只改副本，`protected.unchanged=True`，原图 SHA256 不变；再改一次自动出 `_rev2.dxf`。
+
+#### 6) 工具与能力矩阵
+- 智能体工具 17 → **21**：新增 `fits_check`、`step_verify`、`contract_verify`、`drawing_edit`。
+- 能力矩阵 24 → **28 项**：工具 21 个 = verified 13 / stable 4 / pilot 4 + blocked 7（未变）。
+
+### 修复
+
+- `tolerance_chain` 校验顺序：`tol_total` 原来在 `_mc_setup` 里被提前引用（`KeyError`），改为在函数内按 `tol_minus + tol_plus` 现算。
+- 尺寸链「正态分布缺 Cpk 不报错」：`links` 记录原先丢掉 `dist`/`cpk`，已带入，实测缺 Cpk 正确返回 `needs_input`。
+- `step_verify.backend_python` 首次实现把非 Windows 路径拼成 `bin/bin/python`、`_step_worker` 误用 `box`（需 `box.wrapped`）与不存在的 `simplecadapi.__version__`，均已修正并实跑通过。
+
+### 测试与验收（2026-12-26，Python 3.13.14）
+
+- 新增 `tests/test_v32_open_adapters.py`：**14 passed in 15.00s**。
+- 全量（排除基线既有失败）：**117 passed, 1 deselected in 39.72s**（V3.1 为 103 passed）。
+- `tests/test_reliability.py`：**43/43 pass, 0 fail**。
+- `capabilities.py check` → `{"ok": true, "issues": [], "missing_tools": [], "unknown_tools": []}`；计数 `{'total': 28, 'verified': 13, 'stable': 4, 'pilot': 4, 'blocked': 7}`。
+- 基线既有失败不变：`tests/test_three_localized.py::test_sw_connection_self_heal` 自 V3.0 起失败，本轮未动该测试。
+
+### 已知边界
+
+见 `README.md` 第 13 节「V3.2.0 接入边界」：配合表只覆盖已验证子集；蒙特卡洛为建模抽样、Cpk 为建模值；STEP 复测依赖隔离 venv；契约只核对 DXF 可独立量出的量；改图只支持 DXF 4 种白名单操作；cad-ai-agent 许可未标只借架构未拷代码；本轮未连真机 SolidWorks。
 
 ---
 

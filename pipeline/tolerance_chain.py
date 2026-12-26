@@ -7,6 +7,13 @@
 - 均方根法（RSS，统计公差）：T0 = sqrt(Σ Ti²)，按 ±3σ、各组成环对称独立分布假设；
 - 输出各环贡献比（Ti / ΣTi），并给出异常校验（缺字段/非数/负公差/公称≤0）；
 - 只算不猜：缺信息返回 needs_input 列出缺什么，绝不补默认值。
+- V3.2（借鉴 RamunasSab/cad-design-review stackup.py，MIT）：蒙特卡洛抽样 + 灵敏度排序
+  （方差贡献 % / 最坏情况贡献 % / 与结果的相关系数）。
+  * 默认每环均匀分布 U(-tol_minus, +tol_plus)（无过程数据时的保守假设），固定 seed 可复现；
+  * 某环要按正态分布须显式给 `"dist": "normal", "cpk": 1.33`（sigma = 半公差 / (3·Cpk)），
+    不给 Cpk 一律 needs_input，不拿 1.33 当默认能力；
+  * 可选 `"spec": {nominal, tol_plus, tol_minus}` 或 `"requirement": {min, max}` 作为合格区间，
+    给出蒙特卡洛超差比例与装配 Cpk（建模值，不是实测能力）。
 
 用法：
     python pipeline/tolerance_chain.py chain.json
@@ -30,6 +37,9 @@ for _p in (ROOT, HERE):
         sys.path.insert(0, _p)
 
 _DIR_MAP = {1: 1, "+1": 1, "+": 1, "增环": 1, "inc": 1, -1: -1, "-1": -1, "-": -1, "减环": -1, "dec": -1}
+DEFAULT_MC_SAMPLES = 20000
+MAX_MC_SAMPLES = 1000000
+DEFAULT_MC_SEED = 20261226
 
 
 def _num(x):
@@ -46,6 +56,98 @@ def _dir(x):
     if isinstance(x, str):
         return _DIR_MAP.get(x.strip().lower()) or _DIR_MAP.get(x.strip())
     return _DIR_MAP.get(x)
+
+
+def _mc_setup(chain, links):
+    """校验蒙特卡洛配置并给每环补 dist/cpk/sigma。返回 (cfg, missing)。"""
+    mcfg = chain.get("mc") if isinstance(chain.get("mc"), dict) else {}
+    norm = {"均匀": "uniform", "正态": "normal"}
+    default_dist = str(mcfg.get("dist") or chain.get("dist") or "uniform").strip().lower()
+    default_dist = norm.get(default_dist, default_dist)
+    if default_dist not in ("uniform", "normal"):
+        return None, ["dist（只支持 uniform / normal）"]
+    missing = []
+    samples = mcfg.get("samples", chain.get("samples", DEFAULT_MC_SAMPLES))
+    seed = mcfg.get("seed", chain.get("seed", DEFAULT_MC_SEED))
+    if isinstance(samples, bool) or not isinstance(samples, int) or not 1 <= samples <= MAX_MC_SAMPLES:
+        missing.append("samples（1–%d 的整数）" % MAX_MC_SAMPLES)
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        missing.append("seed（整数）")
+    for l in links:
+        dist = str(l.get("dist") or default_dist).strip().lower()
+        dist = norm.get(dist, dist)
+        tol_total = l["tol_plus"] + l["tol_minus"]
+        if dist not in ("uniform", "normal"):
+            missing.append("%s.dist（只支持 uniform / normal）" % l["name"])
+            continue
+        l["dist"] = dist
+        if dist == "normal":
+            cpk = _num(l.get("cpk", mcfg.get("cpk", chain.get("cpk"))))
+            if cpk is None or cpk <= 0:
+                missing.append("%s.cpk（normal 分布必须给 Cpk > 0，不设默认值）" % l["name"])
+                continue
+            l["cpk"] = cpk
+            l["sigma"] = round(tol_total / (6.0 * cpk), 8)     # 半公差 / (3·Cpk)
+        else:
+            l.pop("cpk", None)
+            l["sigma"] = round(tol_total / math.sqrt(12.0), 8)  # U(-EI, +ES) 标准差
+    sp = None
+    req, spec = chain.get("requirement"), chain.get("spec")
+    if isinstance(req, dict) and req:
+        lo, hi = _num(req.get("min")), _num(req.get("max"))
+        if lo is None or hi is None or lo > hi:
+            missing.append("requirement（min ≤ max，均为数值）")
+        else:
+            sp = {"lower": lo, "upper": hi, "source": "requirement"}
+    elif isinstance(spec, dict) and spec:
+        nom, tp, tm = _num(spec.get("nominal")), _num(spec.get("tol_plus")), _num(spec.get("tol_minus"))
+        if None in (nom, tp, tm) or tp < 0 or tm < 0:
+            missing.append("spec（nominal 与非负的 tol_plus / tol_minus）")
+        else:
+            sp = {"lower": nom - tm, "upper": nom + tp, "source": "spec"}
+    return {"samples": samples, "seed": seed, "dist": default_dist, "spec": sp}, missing
+
+
+def _monte_carlo(links, nominal, cfg):
+    """确定性蒙特卡洛抽样（numpy PCG64 固定 seed）。返回均值/σ/分位点/超差率（可选）与相关系数。"""
+    try:
+        import numpy as np
+    except Exception as e:  # pragma: no cover - 依赖缺失时如实说明，极值/RSS 仍有效
+        return {"available": False, "note": "未安装 numpy，跳过蒙特卡洛（极值法/RSS 结果仍有效）：%s" % e}
+    samples, seed = cfg["samples"], cfg["seed"]
+    rng = np.random.default_rng(seed)
+    total = np.zeros(samples, dtype=float)
+    cols = []
+    for l in links:
+        if l["dist"] == "normal":
+            mid = (l["tol_plus"] - l["tol_minus"]) / 2.0
+            x = mid + rng.normal(0.0, l["sigma"], samples)
+        else:
+            x = rng.uniform(-l["tol_minus"], l["tol_plus"], samples)
+        c = l["dir"] * x
+        cols.append(c)
+        total += c
+    vals = nominal + total
+    mean, std = float(total.mean()) + nominal, float(total.std(ddof=0))
+    p = np.percentile(total, [0.135, 0.5, 99.5, 99.865])
+    out = {"available": True, "samples": samples, "seed": seed, "dist": cfg["dist"],
+           "mean": round(mean, 6), "sigma": round(std, 6),
+           "min": round(float(vals.min()), 6), "max": round(float(vals.max()), 6),
+           "p0_135": round(nominal + float(p[0]), 6), "p99_865": round(nominal + float(p[3]), 6),
+           "p0_5": round(nominal + float(p[1]), 6), "p99_5": round(nominal + float(p[2]), 6),
+           "assumption": "各环独立；默认均匀分布 U(-EI,+ES)；normal 须显式给 cpk（sigma=半公差/(3·Cpk)）；结果为建模抽样，不是实测能力"}
+    sp = cfg.get("spec")
+    if sp:
+        lower, upper = sp["lower"], sp["upper"]
+        bad = int(((vals < lower - 1e-12) | (vals > upper + 1e-12)).sum())
+        cpk = min((upper - mean) / (3.0 * std), (mean - lower) / (3.0 * std)) if std > 0 else None
+        out["spec"] = {"lower": lower, "upper": upper, "source": sp["source"],
+                       "out_of_spec_samples": bad, "out_of_spec_pct": round(100.0 * bad / samples, 4),
+                       "cpk": round(cpk, 3) if cpk is not None else None}
+    tstd = float(total.std())
+    out["_corr"] = [round(float(np.corrcoef(c, total)[0, 1]), 3) if float(c.std()) > 0 and tstd > 0 else 0.0
+                    for c in cols]
+    return out
 
 
 def check(chain):
@@ -75,13 +177,22 @@ def check(chain):
         if nom <= 0:
             bad.append("%s：公称尺寸必须 > 0（当前 %g）" % (nm, nom))
             continue
-        links.append({"name": nm, "nominal": nom, "tol_plus": tp, "tol_minus": tm, "dir": d})
+        rec = {"name": nm, "nominal": nom, "tol_plus": tp, "tol_minus": tm, "dir": d}
+        for _k in ("dist", "cpk"):   # V3.2：把分布配置带进后续蒙特卡洛校验
+            if it.get(_k) is not None:
+                rec[_k] = it[_k]
+        links.append(rec)
     if missing:
         return {"ok": False, "status": "needs_input", "code": "NEEDS_INPUT",
                 "missing": missing, "bad": bad, "detail": "缺少或非法字段：" + "、".join(missing[:10])}
     if bad:
         return {"ok": False, "status": "failed", "code": "INVALID_CHAIN",
                 "bad": bad, "detail": "尺寸链数据非法：" + "；".join(bad[:5])}
+    cfg, mc_missing = _mc_setup(chain, links)
+    if mc_missing:
+        return {"ok": False, "status": "needs_input", "code": "NEEDS_INPUT",
+                "missing": mc_missing,
+                "detail": "蒙特卡洛/合格区间配置不完整：" + "、".join(mc_missing[:10])}
 
     nominal = sum(l["dir"] * l["nominal"] for l in links)
     es = sum(l["tol_plus"] if l["dir"] == 1 else l["tol_minus"] for l in links)
@@ -93,9 +204,46 @@ def check(chain):
         l["tol_total"] = l["tol_plus"] + l["tol_minus"]
         l["contrib_pct"] = round(100.0 * l["tol_total"] / sum_t, 1)
 
+    # V3.2 蒙特卡洛 + 灵敏度（方差贡献 / 最坏情况贡献 / 相关系数）
+    sigma_sq = sum(l["sigma"] ** 2 for l in links) or 1.0
+    tol_sum = sum(l["tol_total"] for l in links) or 1.0
+    mc = _monte_carlo(links, nominal, cfg)
+    corr = mc.pop("_corr", None)
+    sensitivity = []
+    for i, l in enumerate(links):
+        row = {"name": l["name"], "dir": l["dir"], "tol_total": round(l["tol_total"], 6),
+               "sigma": round(l["sigma"], 6),
+               "variance_pct": round(100.0 * l["sigma"] ** 2 / sigma_sq, 1),
+               "worst_case_pct": round(100.0 * l["tol_total"] / tol_sum, 1)}
+        if corr is not None:
+            row["corr"] = corr[i]
+        sensitivity.append(row)
+    sensitivity.sort(key=lambda r: (-r["variance_pct"], r["name"]))
+    if cfg.get("spec") and mc.get("available"):
+        sp = mc["spec"]
+        sp["worst_case_pass"] = bool(nominal + ei >= sp["lower"] - 1e-9 and nominal + es <= sp["upper"] + 1e-9)
+    mc_note = None
+    if mc.get("available"):
+        mc_note = "蒙特卡洛：N=%d，seed=%d，默认分布 %s（均匀 U(-EI,+ES) / 正态 sigma=半公差/(3·Cpk)）；固定种子可复现" % (
+            mc["samples"], mc["seed"], mc["dist"])
+        if mc.get("spec"):
+            sp = mc["spec"]
+            mc_note += "；合格区间 [%g, %g]（%s）：蒙特卡洛超差 %.4f%%（%d/%d），装配 Cpk=%s（建模值，非实测）" % (
+                sp["lower"], sp["upper"], sp["source"], sp["out_of_spec_pct"], sp["out_of_spec_samples"],
+                mc["samples"], sp["cpk"])
+    else:
+        mc_note = mc.get("note") or "蒙特卡洛未执行"
+
     notes = ["极值法：完全互换，T0 = 各环公差之和（%d 环）" % len(links),
-             "均方根法：按 ±3σ、各环对称独立分布假设，T0 = sqrt(ΣTi²)，未乘分布系数，量产后须用实测数据复核"]
+             "均方根法：按 ±3σ、各环对称独立分布假设，T0 = sqrt(ΣTi²)，未乘分布系数，量产后须用实测数据复核",
+             mc_note]
     warnings = []
+    if mc.get("spec") and not mc["spec"].get("worst_case_pass", True):
+        sp = mc["spec"]
+        warnings.append("极值法范围 [%g, %g] 超出合格区间 [%g, %g]" % (nominal + ei, nominal + es, sp["lower"], sp["upper"]))
+    if len(links) > 1 and sensitivity:
+        notes.append("灵敏度第一：%s 方差贡献 %.1f%%（最坏情况 %.1f%%）" % (
+            sensitivity[0]["name"], sensitivity[0]["variance_pct"], sensitivity[0]["worst_case_pct"]))
     if nominal <= 0:
         warnings.append("封闭环公称尺寸为 %g ≤ 0，请检查增环/减环方向或公称值" % nominal)
     max_link = max(links, key=lambda l: l["tol_total"])
@@ -110,7 +258,8 @@ def check(chain):
         "rss": {"tolerance": round(t_rss, 6), "half": round(t_rss / 2.0, 6),
                 "upper": round(nominal + t_rss / 2.0, 6), "lower": round(nominal - t_rss / 2.0, 6),
                 "assumption": "±3σ 对称独立分布"},
-        "links": links, "warnings": warnings, "notes": notes,
+        "links": links, "mc": mc, "sensitivity": sensitivity,
+        "warnings": warnings, "notes": notes,
     }
 
 
@@ -141,6 +290,23 @@ def render_text(r):
              "- 均方根法（±3σ 假设）：T0=%g，范围 [%g, %g]" % (rs["tolerance"], rs["lower"], rs["upper"]),
              "- 各环贡献：" + "；".join("%s(%s) T=%g 占 %.1f%%" % (
                  l["name"], "增" if l["dir"] == 1 else "减", l["tol_total"], l["contrib_pct"]) for l in r["links"])]
+    mc = r.get("mc") or {}
+    if mc.get("available"):
+        lines.append("- 蒙特卡洛（N=%d，seed=%d，默认 %s）：均值 %g，σ %g，P0.135~P99.865 [%g, %g]，抽样范围 [%g, %g]" % (
+            mc["samples"], mc["seed"], mc["dist"], mc["mean"], mc["sigma"],
+            mc["p0_135"], mc["p99_865"], mc["min"], mc["max"]))
+        sp = mc.get("spec")
+        if sp:
+            lines.append("- 合格区间 [%g, %g]（%s）：蒙特卡洛超差 %.4f%%（%d/%d），装配 Cpk=%s（建模值）；极值法%s" % (
+                sp["lower"], sp["upper"], sp["source"], sp["out_of_spec_pct"], sp["out_of_spec_samples"],
+                mc["samples"], sp["cpk"], "在区间内" if sp.get("worst_case_pass") else "超出区间"))
+    elif mc:
+        lines.append("- 蒙特卡洛未执行：%s" % mc.get("note"))
+    sens = r.get("sensitivity") or []
+    if sens:
+        lines.append("- 灵敏度排序（方差贡献 / 最坏情况贡献）：" + "；".join(
+            "%s %.1f%% / %.1f%%%s" % (x["name"], x["variance_pct"], x["worst_case_pct"],
+                                      (" 相关 %.2f" % x["corr"]) if "corr" in x else "") for x in sens))
     for n in r["notes"]:
         lines.append("- 注：%s" % n)
     for w_ in r["warnings"]:

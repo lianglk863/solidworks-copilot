@@ -12,10 +12,11 @@ WEIGHTS = {
     "error": 25, "warning": 2, "gate_fail": 25, "gate_warn": 8, "gate_manual": 3,
     "dfm_ng": 10, "drawing_missing": 12, "drawing_mismatch": 12, "drawing_fail": 20,
     "extra_fail": 12, "extra_warn": 6, "interference": 20, "stale": 40,
+    "contract_fail": 25, "contract_incomplete": 8,
     "unreviewed_kb": 2, "unreviewed_cap": 0,
 }
 BLOCKING = {"error", "gate_fail", "drawing_missing", "drawing_mismatch", "drawing_fail",
-            "extra_fail", "interference", "stale"}
+            "extra_fail", "interference", "stale", "contract_fail"}
 LEVEL_BOUNDS = ((80, "critical"), (50, "high"), (20, "medium"), (0, "low"))
 LEVEL_CN = {"low": "低", "medium": "中", "high": "高", "critical": "极高"}
 
@@ -28,8 +29,12 @@ def level_of(score):
 
 
 def score(errors=None, warnings=None, gates=None, dfm=None, drawing=None,
-          drawing_checks=None, interference=None, freshness=None, unreviewed_kb=0):
-    """汇总风险。各入参为对应模块的原样输出（可为 None）。返回 {score, level, status, blocking, factors}。"""
+          drawing_checks=None, interference=None, freshness=None, unreviewed_kb=0, contract=None):
+    """汇总风险。各入参为对应模块的原样输出（可为 None）。返回 {score, level, status, blocking, factors}。
+
+    V3.2：contract = contract_verify 的结果；status=failed → contract_fail（阻断，+25）；
+    未完成（needs_input / 缺契约）→ contract_incomplete（+8，不阻断但需人工）。
+    """
     factors = []
 
     def add(code, pts, detail=""):
@@ -76,6 +81,14 @@ def score(errors=None, warnings=None, gates=None, dfm=None, drawing=None,
     fr = freshness or {}
     if fr and not fr.get("ok", True):
         add("stale", WEIGHTS["stale"], fr.get("detail") or fr.get("code") or "交付新鲜度门禁未通过")
+    cv = contract or {}
+    if cv and cv.get("status") == "failed":
+        # 已作为 errors 计入的不重复扣分（error 本身已阻断）；单独调用时由 contract_fail 阻断
+        if not (errors or []):
+            add("contract_fail", WEIGHTS["contract_fail"],
+                "交付契约复测未通过：%s" % (cv.get("detail") or cv.get("code") or "")[:160])
+    elif cv and cv.get("status") == "needs_input":
+        add("contract_incomplete", WEIGHTS["contract_incomplete"], "交付契约复测未完成：%s" % (cv.get("detail") or "")[:160])
     if unreviewed_kb:
         add("unreviewed_kb", WEIGHTS["unreviewed_kb"] * min(int(unreviewed_kb), 10), "引用未人工审核知识条目 %d 条" % unreviewed_kb)
 

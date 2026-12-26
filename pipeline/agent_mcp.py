@@ -24,7 +24,7 @@ for _p in (ROOT, HERE):
 import agent  # noqa: E402
 
 SERVER_NAME = "solidworks-copilot-agent"
-SERVER_VERSION = "3.1.0"
+SERVER_VERSION = "3.2.0"
 PROTOCOL_VERSION = "2024-11-05"
 INSTRUCTIONS = (
     "SolidWorks Copilot 自建智能体（AI 设计辅助人工作图）。"
@@ -34,7 +34,11 @@ INSTRUCTIONS = (
     "用户明确回复确认后才调 run_pipeline(confirmed=true)，未确认前绝不建模；"
     "检查 PDF/DXF 图纸用 check_drawing；DFM 参数体检用 dfm_check；"
     "查能力等级与边界用 capability_matrix（blocked 能力返回 CAPABILITY_GAP，不谎报）；"
-    "算尺寸链/公差累积用 tolerance_chain_check；查知识库来源与审核状态用 kb_provenance。"
+    "算尺寸链/公差累积用 tolerance_chain_check（极值法+RSS+蒙特卡洛+灵敏度）；"
+    "查极限配合用 fits_check（ISO 286/GB/T 1800 已验证子集）；"
+    "STEP 独立复测用 step_verify；输出目录交付契约复测用 contract_verify；"
+    "DXF 改图只按白名单计划写副本、受保护图层不动，用 drawing_edit；"
+    "查知识库来源与审核状态用 kb_provenance。"
     "所有工具结果都有统一 status：ok / needs_input / deck_only / failed。"
 )
 

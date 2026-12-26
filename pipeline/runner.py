@@ -50,13 +50,27 @@ def _origin_close(a_mm, b_mm, tol=0.5):
 
 
 def compute_delivery(out_dir, report, run_start, before=None):
-    """V3.1：交付新鲜度门禁 + 0–100 风险分 → 写回 report 的 status/risk/freshness。"""
+    """V3.1：交付新鲜度门禁 + 0–100 风险分 → 写回 report 的 status/risk/freshness。
+
+    V3.2：交付契约复测（report["contract_verify"]）failed → 记入 errors（阻断交付）；needs_input → warnings。
+    """
     fr = freshness.check(out_dir, before=before, run_start=run_start)
     if not fr["ok"]:
         report["errors"].append("交付新鲜度门禁未通过（%s）：%s" % (fr.get("code"), fr.get("detail")))
+    cv = report.get("contract_verify")
+    if isinstance(cv, dict):
+        if cv.get("status") == "failed":
+            msg = "交付契约复测未通过（%s）：%s" % (cv.get("code") or "CONTRACT_FAILED", cv.get("detail") or "")
+            if msg not in report["errors"]:
+                report["errors"].append(msg)
+        elif cv.get("status") == "needs_input":
+            msg = "交付契约复测未完成：%s" % (cv.get("detail") or "")
+            if msg not in report["warnings"]:
+                report["warnings"].append(msg)
     rk = risk.score(errors=report.get("errors"), warnings=report.get("warnings"), dfm=report.get("dfm"),
                     drawing_checks=report.get("drawing_checks"),
-                    interference=(report.get("assembly") or {}).get("interference"), freshness=fr)
+                    interference=(report.get("assembly") or {}).get("interference"), freshness=fr,
+                    contract=report.get("contract_verify"))
     report["status"] = rk["status"]
     report["risk"] = rk
     report["freshness"] = {k: fr.get(k) for k in ("ok", "checked", "code", "detail")}
@@ -80,6 +94,8 @@ def write_delivery_files(out_dir, report, trace=None, extra_meta=None):
     code = None
     if fr and fr.get("ok") is False:
         code = fr.get("code") or "STALE_ARTIFACT"
+    elif (report.get("contract_verify") or {}).get("status") == "failed":
+        code = "CONTRACT_FAILED"
     elif report.get("errors"):
         code = "HAS_ERRORS"
     failed_stage = None
@@ -96,14 +112,22 @@ def write_delivery_files(out_dir, report, trace=None, extra_meta=None):
         "elapsed_s": report.get("elapsed_s"),
         "finished_at": datetime.datetime.now().isoformat(timespec="seconds"),
     }
+    cv = report.get("contract_verify")
+    if cv:
+        status_doc["contract"] = {"status": cv.get("status"), "code": cv.get("code"), "passed": cv.get("passed"),
+                                  "failed": cv.get("failed"), "detail": cv.get("detail"),
+                                  "source": "contract_verify (独立子进程重开下料 DXF)"}
     with open(os.path.join(out_dir, "delivery_status.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(status_doc, f, ensure_ascii=False, indent=1)
     blocked_path = os.path.join(out_dir, "delivery_blocked.json")
     if status_doc["status"] == "failed":
+        actions = ["按 report.md『错误』节逐条修复后，用全新输出目录重跑",
+                   "若 code=STALE_ARTIFACT：不要复用旧输出目录，或先清掉旧文件再交付"]
+        if (report.get("contract_verify") or {}).get("status") == "failed":
+            actions.append("若 code=CONTRACT_FAILED：看 delivery_status.json 的 contract.detail，核对下料 DXF 与设计单后重跑")
         blocked = {"status": "failed", "code": code or "FAILED", "failed_stage": failed_stage,
                    "errors": status_doc["errors"], "blocked_at": status_doc["finished_at"],
-                   "next_actions": ["按 report.md『错误』节逐条修复后，用全新输出目录重跑",
-                                    "若 code=STALE_ARTIFACT：不要复用旧输出目录，或先清掉旧文件再交付"]}
+                   "next_actions": actions}
         with open(blocked_path, "w", encoding="utf-8", newline="\n") as f:
             json.dump(blocked, f, ensure_ascii=False, indent=1)
     elif os.path.isfile(blocked_path):
@@ -318,6 +342,23 @@ def run(spec_path, out_dir=None, do_drawings=True):
             _log("  WARN drawing_check: %r" % (e,))
     report["drawing_checks"] = chk
 
+    # 5.2) 交付契约复测（V3.2，借鉴 datumguard fail-closed）：独立子进程重开下料 DXF，按设计单契约实测比对
+    if report.get("cutlist_files"):
+        step("交付契约复测（独立进程重开 DXF）")
+        try:
+            import contract_verify
+            cv = contract_verify.verify_dir(out_dir, spec=spec)
+            report["contract_verify"] = cv
+            _log("  contract_verify status=%s checks=%d failed=%s" % (
+                cv.get("status"), len(cv.get("checks") or []),
+                [c["id"] for c in cv.get("checks") or [] if not c["ok"]][:5]))
+            # failed/needs_input 统一在 compute_delivery 里写入 errors/warnings（避免重复计分）
+        except Exception as e:
+            report["contract_verify"] = {"ok": False, "status": "failed", "code": "CONTRACT_ERROR",
+                                         "detail": "契约复测异常：%r" % (e,)}
+            report["errors"].append("交付契约复测异常：%s" % e)
+            _log("  FAIL contract_verify: %r" % (e,))
+
     # 6) 清理：关闭本轮打开的文档，避免 SW 积累过多文档而崩溃
     step("关闭本轮文档")
     try:
@@ -396,6 +437,12 @@ def _write_report(report, out_dir):
     fr = report.get("freshness")
     if fr:
         lines.append("- 交付新鲜度：%s（%s）" % ("通过" if fr.get("ok") else "未通过", fr.get("detail")))
+    cv = report.get("contract_verify")
+    if cv:
+        lines.append("- 交付契约复测：%s（%s 项，通过 %s，未通过 %s）%s" % (
+            {"ok": "通过", "failed": "未通过（拒绝交付）", "needs_input": "未完成"}.get(cv.get("status"), cv.get("status")),
+            len(cv.get("checks") or []), cv.get("passed"), len(cv.get("failed") or []),
+            ("：" + cv.get("detail")) if cv.get("status") != "ok" and cv.get("detail") else ""))
     lines.append("")
     lines.append("## 1. 设计单")
     lines.append("")

@@ -495,12 +495,13 @@ def test_capabilities_yaml_is_source_and_json_mirror():
         j = json.load(f)
     assert y == j, "capabilities.yaml 与 capabilities.json 不一致（改完跑 python capabilities.py export）"
     assert capabilities.load() == capabilities.load(yml) == capabilities.load(js)
-    assert capabilities.matrix()["counts"] == {"total": 24, "verified": 13, "stable": 3, "pilot": 1, "blocked": 7}
+    # V3.2：24 项为 V3.1 基线；V3.2 新增 4 项工具登记（fits_check/step_verify/contract_verify/drawing_edit）
+    assert capabilities.matrix()["counts"] == {"total": 28, "verified": 13, "stable": 4, "pilot": 4, "blocked": 7}
     assert capabilities.validate()["ok"] is True
     td = _tmp()
     try:
         out = capabilities.export(yaml_path=os.path.join(td, "c.yaml"), json_path=os.path.join(td, "c.json"))
-        assert out["entries"] == 24
+        assert out["entries"] == 28
         with io.open(out["yaml"], encoding="utf-8") as f:
             assert yaml.safe_load(f) == y
         with io.open(out["json"], encoding="utf-8") as f:
