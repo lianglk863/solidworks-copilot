@@ -58,14 +58,36 @@ def _dir(x):
     return _DIR_MAP.get(x)
 
 
+def _process_samples(l):
+    """取某环的实测样本（V3.17）：link.samples 或 link.process.samples（mm 绝对尺寸，≥2 个数值）。"""
+    proc = l.get("process") if isinstance(l.get("process"), dict) else {}
+    raw = l.get("samples", proc.get("samples"))
+    if raw is None:
+        return None, None
+    if not isinstance(raw, (list, tuple)) or len(raw) < 2:
+        return None, "%s.samples（实测样本须为 ≥2 个数值的数组，单位 mm 绝对尺寸）" % l["name"]
+    vals = []
+    for x in raw:
+        v = _num(x)
+        if v is None:
+            return None, "%s.samples（含非数值项）" % l["name"]
+        vals.append(v)
+    return vals, None
+
+
 def _mc_setup(chain, links):
-    """校验蒙特卡洛配置并给每环补 dist/cpk/sigma。返回 (cfg, missing)。"""
+    """校验蒙特卡洛配置并给每环补 dist/cpk/sigma。返回 (cfg, missing)。
+
+    V3.17：每环可给实测样本 samples=[..]（或 process={"samples":[..]}）→ dist="measured"，
+    均值/样本标准差（ddof=1）由样本直接算出，蒙特卡洛从样本经验分布有放回抽样；
+    不再允许给它再套 uniform/normal 假设；样本方差为 0 → needs_input（无法标定能力）。
+    """
     mcfg = chain.get("mc") if isinstance(chain.get("mc"), dict) else {}
-    norm = {"均匀": "uniform", "正态": "normal"}
+    norm = {"均匀": "uniform", "正态": "normal", "实测": "measured", "measured": "measured"}
     default_dist = str(mcfg.get("dist") or chain.get("dist") or "uniform").strip().lower()
     default_dist = norm.get(default_dist, default_dist)
-    if default_dist not in ("uniform", "normal"):
-        return None, ["dist（只支持 uniform / normal）"]
+    if default_dist not in ("uniform", "normal", "measured"):
+        return None, ["dist（只支持 uniform / normal / measured）"]
     missing = []
     samples = mcfg.get("samples", chain.get("samples", DEFAULT_MC_SAMPLES))
     seed = mcfg.get("seed", chain.get("seed", DEFAULT_MC_SEED))
@@ -74,11 +96,31 @@ def _mc_setup(chain, links):
     if isinstance(seed, bool) or not isinstance(seed, int):
         missing.append("seed（整数）")
     for l in links:
+        vals, err = _process_samples(l)
+        if err:
+            missing.append(err)
+            continue
+        if vals is not None:
+            n = len(vals)
+            mean = sum(vals) / n
+            var = sum((x - mean) ** 2 for x in vals) / (n - 1)
+            sd = math.sqrt(max(var, 0.0))
+            if sd <= 1e-12:
+                missing.append("%s.samples（实测样本方差为 0，无法标定过程能力）" % l["name"])
+                continue
+            l["dist"] = "measured"
+            l["measured"] = {"n": n, "mean": round(mean, 8), "sigma": round(sd, 8)}
+            l["sigma"] = round(sd, 8)
+            l.pop("cpk", None)
+            continue
         dist = str(l.get("dist") or default_dist).strip().lower()
         dist = norm.get(dist, dist)
         tol_total = l["tol_plus"] + l["tol_minus"]
+        if dist == "measured":
+            missing.append("%s.dist=measured 但未给 samples（实测样本）" % l["name"])
+            continue
         if dist not in ("uniform", "normal"):
-            missing.append("%s.dist（只支持 uniform / normal）" % l["name"])
+            missing.append("%s.dist（只支持 uniform / normal / measured）" % l["name"])
             continue
         l["dist"] = dist
         if dist == "normal":
@@ -119,7 +161,11 @@ def _monte_carlo(links, nominal, cfg):
     total = np.zeros(samples, dtype=float)
     cols = []
     for l in links:
-        if l["dist"] == "normal":
+        if l["dist"] == "measured":
+            raw = l.get("samples", (l.get("process") or {}).get("samples"))
+            arr = np.asarray([float(v) for v in raw], dtype=float) - l["nominal"]
+            x = rng.choice(arr, size=samples, replace=True)
+        elif l["dist"] == "normal":
             mid = (l["tol_plus"] - l["tol_minus"]) / 2.0
             x = mid + rng.normal(0.0, l["sigma"], samples)
         else:
@@ -178,7 +224,7 @@ def check(chain):
             bad.append("%s：公称尺寸必须 > 0（当前 %g）" % (nm, nom))
             continue
         rec = {"name": nm, "nominal": nom, "tol_plus": tp, "tol_minus": tm, "dir": d}
-        for _k in ("dist", "cpk"):   # V3.2：把分布配置带进后续蒙特卡洛校验
+        for _k in ("dist", "cpk", "samples", "process"):   # V3.2/V3.17：把分布与实测样本配置带进后续校验
             if it.get(_k) is not None:
                 rec[_k] = it[_k]
         links.append(rec)
@@ -222,6 +268,48 @@ def check(chain):
     if cfg.get("spec") and mc.get("available"):
         sp = mc["spec"]
         sp["worst_case_pass"] = bool(nominal + ei >= sp["lower"] - 1e-9 and nominal + es <= sp["upper"] + 1e-9)
+
+    # V3.17 过程能力标定：每环 Cpk（实测样本 / 声明 Cpk / 均匀假设）+ 装配能力（方差传播 + 正态良率）
+    cap_rows = []
+    src_cn = {"measured": "实测样本", "declared_cpk": "声明Cpk", "assumed_uniform": "均匀假设"}
+    for l in links:
+        usl, lsl = l["nominal"] + l["tol_plus"], l["nominal"] - l["tol_minus"]
+        if l["dist"] == "measured":
+            mean, sigma, src = l["measured"]["mean"], l["measured"]["sigma"], "measured"
+            n_obs = l["measured"]["n"]
+        elif l["dist"] == "normal":
+            mean, sigma, src = l["nominal"] + (l["tol_plus"] - l["tol_minus"]) / 2.0, l["sigma"], "declared_cpk"
+            n_obs = None
+        else:
+            mean, sigma, src = l["nominal"] + (l["tol_plus"] - l["tol_minus"]) / 2.0, l["sigma"], "assumed_uniform"
+            n_obs = None
+        cpk_i = min(usl - mean, mean - lsl) / (3.0 * sigma) if sigma > 0 else None
+        row = {"name": l["name"], "source": src, "source_text": src_cn[src], "mean_mm": round(mean, 6),
+               "bias_mm": round(mean - l["nominal"], 6), "sigma_mm": round(sigma, 6),
+               "lsl": round(lsl, 6), "usl": round(usl, 6),
+               "cpk_link": round(cpk_i, 4) if cpk_i is not None else None}
+        if n_obs is not None:
+            row["n"] = n_obs
+        cap_rows.append(row)
+    asm_mean = nominal + sum(l["dir"] * (r["mean_mm"] - l["nominal"]) for l, r in zip(links, cap_rows))
+    asm_sigma = math.sqrt(sum(r["sigma_mm"] ** 2 for r in cap_rows))
+    cap = {"links": cap_rows,
+           "assembly": {"mean_mm": round(asm_mean, 6), "sigma_mm": round(asm_sigma, 6)},
+           "measured_links": [r["name"] for r in cap_rows if r["source"] == "measured"],
+           "assumed_links": [r["name"] for r in cap_rows if r["source"] != "measured"],
+           "basis": "Cpk_link = min(USL−均值, 均值−LSL)/(3σ)；σ 来源：实测样本（ddof=1）/ normal 声明 Cpk（σ=T/(6·Cpk)）/ "
+                    "默认均匀假设（σ=T/√12，隐含 Cpk≈0.577，不代表过程能力）"}
+    if cfg.get("spec") and asm_sigma > 0:
+        lo, hi = cfg["spec"]["lower"], cfg["spec"]["upper"]
+        z1, z2 = (lo - asm_mean) / asm_sigma, (hi - asm_mean) / asm_sigma
+        y = 0.5 * (math.erf(z2 / math.sqrt(2.0)) - math.erf(z1 / math.sqrt(2.0)))
+        cap["assembly"].update({"cpk": round(min(hi - asm_mean, asm_mean - lo) / (3.0 * asm_sigma), 4),
+                                "spec_lower": lo, "spec_upper": hi,
+                                "yield_est_pct": round(100.0 * y, 5), "dpmo_est": round((1.0 - y) * 1e6, 1),
+                                "note": "装配均值含各环均值漂移（按 dir 传播）；良率为正态近似估计，不是实测良率"})
+        cap["sigma_budget"] = {"cpk_1.0": round((hi - lo) / 6.0, 6), "cpk_1.33": round((hi - lo) / 6.0 / 1.33, 6),
+                               "cpk_1.67": round((hi - lo) / 6.0 / 1.67, 6),
+                               "note": "装配均值居中于规格中点时，Cpk≥目标 允许的总 σ 上限 (USL−LSL)/(6·Cpk_target)"}
     mc_note = None
     if mc.get("available"):
         mc_note = "蒙特卡洛：N=%d，seed=%d，默认分布 %s（均匀 U(-EI,+ES) / 正态 sigma=半公差/(3·Cpk)）；固定种子可复现" % (
@@ -249,9 +337,18 @@ def check(chain):
     max_link = max(links, key=lambda l: l["tol_total"])
     if max_link["contrib_pct"] >= 50 and len(links) > 1:
         notes.append("公差贡献最大：%s 占 %.1f%%，收紧它最有效" % (max_link["name"], max_link["contrib_pct"]))
+    cap_note = "过程能力：%d 环中实测 %d 环、假设/声明 %d 环；装配 σ=%.6g mm，均值 %.6g mm" % (
+        len(cap_rows), len(cap["measured_links"]), len(cap["assumed_links"]), asm_sigma, asm_mean)
+    if cap["assembly"].get("cpk") is not None:
+        cap_note += "，装配 Cpk=%.3f（正态近似良率 %.4f%%，DPMO≈%s）" % (
+            cap["assembly"]["cpk"], cap["assembly"]["yield_est_pct"], cap["assembly"]["dpmo_est"])
+    if cap["assumed_links"]:
+        cap_note += "；未实测环按假设分布，其 Cpk 仅表示假设口径，不是过程能力"
+    notes.append(cap_note)
     return {
         "ok": True, "status": "ok", "name": chain.get("name") or "封闭环",
         "method": chain.get("method") or "both",
+        "capability": cap,
         "nominal": round(nominal, 6),
         "worst": {"es": round(es, 6), "ei": round(ei, 6), "tolerance": round(t_worst, 6),
                   "upper": round(nominal + es, 6), "lower": round(nominal + ei, 6)},
@@ -307,6 +404,15 @@ def render_text(r):
         lines.append("- 灵敏度排序（方差贡献 / 最坏情况贡献）：" + "；".join(
             "%s %.1f%% / %.1f%%%s" % (x["name"], x["variance_pct"], x["worst_case_pct"],
                                       (" 相关 %.2f" % x["corr"]) if "corr" in x else "") for x in sens))
+    cap = r.get("capability") or {}
+    if cap.get("links"):
+        lines.append("- 过程能力（每环 Cpk，来源）：" + "；".join(
+            "%s σ=%g Cpk=%s（%s）" % (x["name"], x["sigma_mm"], x["cpk_link"], x["source_text"]) for x in cap["links"]))
+        a = cap.get("assembly") or {}
+        lines.append("- 装配能力：均值 %g，σ %g%s" % (
+            a.get("mean_mm"), a.get("sigma_mm"),
+            "，Cpk=%s，正态近似良率 %s%%，DPMO≈%s" % (a.get("cpk"), a.get("yield_est_pct"), a.get("dpmo_est"))
+            if a.get("cpk") is not None else ""))
     for n in r["notes"]:
         lines.append("- 注：%s" % n)
     for w_ in r["warnings"]:

@@ -125,6 +125,6 @@ def test_agent_schema_and_capability_document_concentric():
         assert k in spec["parameters"]["properties"]["mates"]["description"]
     entries = {e["id"]: e for e in agent.capabilities.load()["entries"]}
     assert "concentric" in entries["assembly_delivery"]["limitation"]
-    adv = entries["assembly.advanced_mates"]["limitation"]
-    assert "同轴心" in adv and "已" in adv
+    adv = entries["assembly.advanced_mates"]
+    assert adv["level"] == "pilot" and "FreeCAD" in adv["limitation"] and "确定性" in adv["limitation"]
     assert entries["assembly_delivery"]["level"] == "pilot"

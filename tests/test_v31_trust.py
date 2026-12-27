@@ -496,7 +496,7 @@ def test_capabilities_yaml_is_source_and_json_mirror():
     assert y == j, "capabilities.yaml 与 capabilities.json 不一致（改完跑 python capabilities.py export）"
     assert capabilities.load() == capabilities.load(yml) == capabilities.load(js)
     # V3.3：30 项；V3.4 新增 5 工具（cad_build/sw_export/drawing_annotate/assembly_op/sw_addins）+ 5 blocked 能力 + 3 项升级
-    assert capabilities.matrix()["counts"] == {"total": 63, "verified": 17, "stable": 6, "pilot": 34, "blocked": 6}
+    assert capabilities.matrix()["counts"] == {"total": 63, "verified": 17, "stable": 6, "pilot": 35, "blocked": 5}
     assert capabilities.validate()["ok"] is True
     td = _tmp()
     try:

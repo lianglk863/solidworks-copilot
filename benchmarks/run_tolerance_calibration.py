@@ -166,7 +166,13 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=os.path.join(HERE, "tolerance_chains", "calibration_report.json"))
     a = ap.parse_args(argv)
-    files = sorted(f for f in os.listdir(CHAIN_DIR) if f.endswith(".json") and f != "calibration_report.json")
+    files = []
+    for f in sorted(os.listdir(CHAIN_DIR)):
+        if not f.endswith(".json") or f == "calibration_report.json":
+            continue
+        with open(os.path.join(CHAIN_DIR, f), "r", encoding="utf-8") as fh:
+            if "links" in json.load(fh):          # 只取尺寸链夹具（跳过 capability_report.json 等报告）
+                files.append(f)
     rows = [calibrate_chain(os.path.join(CHAIN_DIR, f)) for f in files]
     products = sorted({r["product"] for r in rows if r.get("product")})
     summary = {

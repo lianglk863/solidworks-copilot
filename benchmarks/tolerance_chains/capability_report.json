@@ -1,0 +1,500 @@
+{
+  "schema": "tolerance-capability/1",
+  "chains": [
+    {
+      "id": "liangcang_v30_total_height",
+      "ok": true,
+      "nominal": 30000.0,
+      "rss_tolerance": 16.446276,
+      "worst_tolerance": 25.2,
+      "capability": {
+        "links": [
+          {
+            "name": "底脚板 t12（z0..12）",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 12.0,
+            "bias_mm": 0.0,
+            "sigma_mm": 0.11547,
+            "lsl": 11.8,
+            "usl": 12.2,
+            "cpk_link": 0.5774
+          },
+          {
+            "name": "方管支腿长 1762（z12..1774）",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 1762.0,
+            "bias_mm": 0.0,
+            "sigma_mm": 0.69282,
+            "lsl": 1760.8,
+            "usl": 1763.2,
+            "cpk_link": 0.5774
+          },
+          {
+            "name": "支腿顶连接板 t10（z1774..1784）",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 10.0,
+            "bias_mm": 0.0,
+            "sigma_mm": 0.11547,
+            "lsl": 9.8,
+            "usl": 10.2,
+            "cpk_link": 0.5774
+          },
+          {
+            "name": "环梁下翼缘 t14（z1784..1798）",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 14.0,
+            "bias_mm": 0.0,
+            "sigma_mm": 0.11547,
+            "lsl": 13.8,
+            "usl": 14.2,
+            "cpk_link": 0.5774
+          },
+          {
+            "name": "环梁腹板高 178（z1798..1976）",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 178.0,
+            "bias_mm": 0.0,
+            "sigma_mm": 0.288675,
+            "lsl": 177.5,
+            "usl": 178.5,
+            "cpk_link": 0.5774
+          },
+          {
+            "name": "环梁上翼缘 t14（z1976..1990）",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 14.0,
+            "bias_mm": 0.0,
+            "sigma_mm": 0.11547,
+            "lsl": 13.8,
+            "usl": 14.2,
+            "cpk_link": 0.5774
+          },
+          {
+            "name": "波纹筒身板高 26482（z1990..28472）",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 26482.0,
+            "bias_mm": 0.0,
+            "sigma_mm": 4.618802,
+            "lsl": 26474.0,
+            "usl": 26490.0,
+            "cpk_link": 0.5774
+          },
+          {
+            "name": "檐口下法兰 t14（z28472..28486）",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 14.0,
+            "bias_mm": 0.0,
+            "sigma_mm": 0.11547,
+            "lsl": 13.8,
+            "usl": 14.2,
+            "cpk_link": 0.5774
+          },
+          {
+            "name": "檐口上法兰 t14（z28486..28500）",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 14.0,
+            "bias_mm": 0.0,
+            "sigma_mm": 0.11547,
+            "lsl": 13.8,
+            "usl": 14.2,
+            "cpk_link": 0.5774
+          },
+          {
+            "name": "伞形仓顶高 1300（z28500..29800）",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 1300.0,
+            "bias_mm": 0.0,
+            "sigma_mm": 0.69282,
+            "lsl": 1298.8,
+            "usl": 1301.2,
+            "cpk_link": 0.5774
+          },
+          {
+            "name": "顶帽高 200（z29800..30000）",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 200.0,
+            "bias_mm": 0.0,
+            "sigma_mm": 0.288675,
+            "lsl": 199.5,
+            "usl": 200.5,
+            "cpk_link": 0.5774
+          }
+        ],
+        "assembly": {
+          "mean_mm": 30000.0,
+          "sigma_mm": 4.747631
+        },
+        "measured_links": [],
+        "assumed_links": [
+          "底脚板 t12（z0..12）",
+          "方管支腿长 1762（z12..1774）",
+          "支腿顶连接板 t10（z1774..1784）",
+          "环梁下翼缘 t14（z1784..1798）",
+          "环梁腹板高 178（z1798..1976）",
+          "环梁上翼缘 t14（z1976..1990）",
+          "波纹筒身板高 26482（z1990..28472）",
+          "檐口下法兰 t14（z28472..28486）",
+          "檐口上法兰 t14（z28486..28500）",
+          "伞形仓顶高 1300（z28500..29800）",
+          "顶帽高 200（z29800..30000）"
+        ],
+        "basis": "Cpk_link = min(USL−均值, 均值−LSL)/(3σ)；σ 来源：实测样本（ddof=1）/ normal 声明 Cpk（σ=T/(6·Cpk)）/ 默认均匀假设（σ=T/√12，隐含 Cpk≈0.577，不代表过程能力）"
+      },
+      "checks": [
+        {
+          "what": "link:底脚板 t12（z0..12）",
+          "ok": true,
+          "ref_sigma": 0.11547005,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "link:方管支腿长 1762（z12..1774）",
+          "ok": true,
+          "ref_sigma": 0.69282032,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "link:支腿顶连接板 t10（z1774..1784）",
+          "ok": true,
+          "ref_sigma": 0.11547005,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "link:环梁下翼缘 t14（z1784..1798）",
+          "ok": true,
+          "ref_sigma": 0.11547005,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "link:环梁腹板高 178（z1798..1976）",
+          "ok": true,
+          "ref_sigma": 0.28867513,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "link:环梁上翼缘 t14（z1976..1990）",
+          "ok": true,
+          "ref_sigma": 0.11547005,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "link:波纹筒身板高 26482（z1990..28472）",
+          "ok": true,
+          "ref_sigma": 4.61880215,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "link:檐口下法兰 t14（z28472..28486）",
+          "ok": true,
+          "ref_sigma": 0.11547005,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "link:檐口上法兰 t14（z28486..28500）",
+          "ok": true,
+          "ref_sigma": 0.11547005,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "link:伞形仓顶高 1300（z28500..29800）",
+          "ok": true,
+          "ref_sigma": 0.69282032,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "link:顶帽高 200（z29800..30000）",
+          "ok": true,
+          "ref_sigma": 0.28867513,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "assembly_sigma",
+          "ok": true,
+          "ref": 4.74763098,
+          "tool": 4.747631
+        }
+      ],
+      "note": "封闭环公称 = Σ增环 = 30000，与交付主参数 H30000 一致；公差为按标准表的工程假设，不代表实测工艺能力"
+    },
+    {
+      "id": "liangcang_v30_bolt_clearance",
+      "ok": true,
+      "nominal": 2.0,
+      "rss_tolerance": 0.50774,
+      "worst_tolerance": 0.7,
+      "capability": {
+        "links": [
+          {
+            "name": "法兰/节点板孔 φ18 H14",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 18.215,
+            "bias_mm": 0.215,
+            "sigma_mm": 0.12413,
+            "lsl": 18.0,
+            "usl": 18.43,
+            "cpk_link": 0.5774
+          },
+          {
+            "name": "M16 螺栓杆 h13",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 15.865,
+            "bias_mm": -0.135,
+            "sigma_mm": 0.077942,
+            "lsl": 15.73,
+            "usl": 16.0,
+            "cpk_link": 0.5774
+          }
+        ],
+        "assembly": {
+          "mean_mm": 2.35,
+          "sigma_mm": 0.146572,
+          "cpk": 0.796,
+          "spec_lower": 1.0,
+          "spec_upper": 2.7,
+          "yield_est_pct": 99.15278,
+          "dpmo_est": 8472.2,
+          "note": "装配均值含各环均值漂移（按 dir 传播）；良率为正态近似估计，不是实测良率"
+        },
+        "measured_links": [],
+        "assumed_links": [
+          "法兰/节点板孔 φ18 H14",
+          "M16 螺栓杆 h13"
+        ],
+        "basis": "Cpk_link = min(USL−均值, 均值−LSL)/(3σ)；σ 来源：实测样本（ddof=1）/ normal 声明 Cpk（σ=T/(6·Cpk)）/ 默认均匀假设（σ=T/√12，隐含 Cpk≈0.577，不代表过程能力）",
+        "sigma_budget": {
+          "cpk_1.0": 0.283333,
+          "cpk_1.33": 0.213033,
+          "cpk_1.67": 0.169661,
+          "note": "装配均值居中于规格中点时，Cpk≥目标 允许的总 σ 上限 (USL−LSL)/(6·Cpk_target)"
+        }
+      },
+      "checks": [
+        {
+          "what": "link:法兰/节点板孔 φ18 H14",
+          "ok": true,
+          "ref_sigma": 0.12413031,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "link:M16 螺栓杆 h13",
+          "ok": true,
+          "ref_sigma": 0.07794229,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "assembly_sigma",
+          "ok": true,
+          "ref": 0.14657194,
+          "tool": 0.146572
+        },
+        {
+          "what": "assembly_cpk_yield",
+          "ok": true,
+          "ref_cpk": 0.796,
+          "ref_yield_pct": 99.15277
+        }
+      ],
+      "note": "未计入装配错位（孔位偏移）；错位余量在报告中单独用单边间隙 1.0 mm 对照"
+    },
+    {
+      "id": "drum_screen_v2_center_height",
+      "ok": true,
+      "nominal": 930.0,
+      "rss_tolerance": 2.262742,
+      "worst_tolerance": 3.2,
+      "capability": {
+        "links": [
+          {
+            "name": "机壳底标高 ZB（基准面至机壳底）",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 430.0,
+            "bias_mm": 0.0,
+            "sigma_mm": 0.46188,
+            "lsl": 429.2,
+            "usl": 430.8,
+            "cpk_link": 0.5774
+          },
+          {
+            "name": "前脸圆心至机壳底",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 500.0,
+            "bias_mm": 0.0,
+            "sigma_mm": 0.46188,
+            "lsl": 499.2,
+            "usl": 500.8,
+            "cpk_link": 0.5774
+          }
+        ],
+        "assembly": {
+          "mean_mm": 930.0,
+          "sigma_mm": 0.653197
+        },
+        "measured_links": [],
+        "assumed_links": [
+          "机壳底标高 ZB（基准面至机壳底）",
+          "前脸圆心至机壳底"
+        ],
+        "basis": "Cpk_link = min(USL−均值, 均值−LSL)/(3σ)；σ 来源：实测样本（ddof=1）/ normal 声明 Cpk（σ=T/(6·Cpk)）/ 默认均匀假设（σ=T/√12，隐含 Cpk≈0.577，不代表过程能力）"
+      },
+      "checks": [
+        {
+          "what": "link:机壳底标高 ZB（基准面至机壳底）",
+          "ok": true,
+          "ref_sigma": 0.46188022,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "link:前脸圆心至机壳底",
+          "ok": true,
+          "ref_sigma": 0.46188022,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "assembly_sigma",
+          "ok": true,
+          "ref": 0.65319727,
+          "tool": 0.653197
+        }
+      ],
+      "note": "430 + 500 = 930，与 V2 修正后的中心高一致；说明闭合环名义值须用 V2 基准值（V1 的 1030 会凭空多出 +100）"
+    },
+    {
+      "id": "drum_screen_v2_discharge_clearance",
+      "ok": true,
+      "nominal": 48.0,
+      "rss_tolerance": 4.308132,
+      "worst_tolerance": 5.6,
+      "capability": {
+        "links": [
+          {
+            "name": "前脸圆心至机壳底",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 500.0,
+            "bias_mm": 0.0,
+            "sigma_mm": 0.46188,
+            "lsl": 499.2,
+            "usl": 500.8,
+            "cpk_link": 0.5774
+          },
+          {
+            "name": "筛筒外半径（φ904/2）",
+            "source": "assumed_uniform",
+            "source_text": "均匀假设",
+            "mean_mm": 452.0,
+            "bias_mm": 0.0,
+            "sigma_mm": 1.154701,
+            "lsl": 450.0,
+            "usl": 454.0,
+            "cpk_link": 0.5774
+          }
+        ],
+        "assembly": {
+          "mean_mm": 48.0,
+          "sigma_mm": 1.243651,
+          "cpk": 7.5048,
+          "spec_lower": 20.0,
+          "spec_upper": 80.0,
+          "yield_est_pct": 100.0,
+          "dpmo_est": 0.0,
+          "note": "装配均值含各环均值漂移（按 dir 传播）；良率为正态近似估计，不是实测良率"
+        },
+        "measured_links": [],
+        "assumed_links": [
+          "前脸圆心至机壳底",
+          "筛筒外半径（φ904/2）"
+        ],
+        "basis": "Cpk_link = min(USL−均值, 均值−LSL)/(3σ)；σ 来源：实测样本（ddof=1）/ normal 声明 Cpk（σ=T/(6·Cpk)）/ 默认均匀假设（σ=T/√12，隐含 Cpk≈0.577，不代表过程能力）",
+        "sigma_budget": {
+          "cpk_1.0": 10.0,
+          "cpk_1.33": 7.518797,
+          "cpk_1.67": 5.988024,
+          "note": "装配均值居中于规格中点时，Cpk≥目标 允许的总 σ 上限 (USL−LSL)/(6·Cpk_target)"
+        }
+      },
+      "checks": [
+        {
+          "what": "link:前脸圆心至机壳底",
+          "ok": true,
+          "ref_sigma": 0.46188022,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "link:筛筒外半径（φ904/2）",
+          "ok": true,
+          "ref_sigma": 1.15470054,
+          "ref_cpk": 0.5774
+        },
+        {
+          "what": "assembly_sigma",
+          "ok": true,
+          "ref": 1.24365054,
+          "tool": 1.243651
+        },
+        {
+          "what": "assembly_cpk_yield",
+          "ok": true,
+          "ref_cpk": 7.5048,
+          "ref_yield_pct": 100.0
+        }
+      ],
+      "note": "极值下限 45.2 mm > 20 mm → 排料净空在任何公差组合下均成立；若误把机壳底同时写进增环与减环会造成重复计入（链应取最短独立环）"
+    }
+  ],
+  "all_ok": true,
+  "silo_shell_channel": {
+    "status": "awaiting_measured_samples",
+    "detail": "未找到 benchmarks/tolerance_chains/process_data/silo_shell_height_samples.csv（或样本不足）：筒身 ±8.0 mm 仍是工程假设，不是实测工艺能力；不得当作过程能力对外引用",
+    "what_if": [
+      {
+        "scenario": "uniform(present)",
+        "cpk_declared": null,
+        "shell_sigma_mm": 4.618802,
+        "shell_variance_pct": 94.6,
+        "assembly_rss_sigma_mm": 4.747631,
+        "rss_tolerance_mm": 16.446276
+      },
+      {
+        "scenario": "cpk_1.0",
+        "cpk_declared": 1.0,
+        "shell_sigma_mm": 2.666667,
+        "shell_variance_pct": 85.5,
+        "assembly_rss_sigma_mm": 2.884056,
+        "rss_tolerance_mm": 16.446276
+      },
+      {
+        "scenario": "cpk_1.33",
+        "cpk_declared": 1.33,
+        "shell_sigma_mm": 2.005013,
+        "shell_variance_pct": 76.9,
+        "assembly_rss_sigma_mm": 2.286207,
+        "rss_tolerance_mm": 16.446276
+      },
+      {
+        "scenario": "cpk_1.67",
+        "cpk_declared": 1.67,
+        "shell_sigma_mm": 1.596806,
+        "shell_variance_pct": 67.9,
+        "assembly_rss_sigma_mm": 1.938158,
+        "rss_tolerance_mm": 16.446276
+      }
+    ],
+    "measured_replaced": null,
+    "template_csv": "process_data/silo_shell_height_samples.template.csv"
+  }
+}

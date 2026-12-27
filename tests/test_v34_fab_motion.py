@@ -197,8 +197,8 @@ def test_motion_mock_and_paths(tmp_path):
 # ---------------------------------------------------------------- 4) 矩阵与登记
 def test_capabilities_v34_fab_registration():
     m = capabilities.matrix()
-    assert m["counts"] == {"total": 63, "verified": 17, "stable": 6, "pilot": 34, "blocked": 6}
-    assert m["version"] == "2.4"
+    assert m["counts"] == {"total": 63, "verified": 17, "stable": 6, "pilot": 35, "blocked": 5}
+    assert m["version"] == "2.5"
     v = capabilities.validate([t["name"] for t in agent.TOOL_SPECS])
     assert v["ok"], v
     assert len(agent.TOOL_SPECS) == 51 and len(agent.tool_schemas()) == 51
@@ -213,13 +213,14 @@ def test_capabilities_v34_fab_registration():
         assert capabilities.get(cid)["level"] == "pilot" and capabilities.gate(cid)["allowed"] is True
         ev = capabilities.get(cid)["evidence"]
         assert "20261226" in ev or "真机" in ev, cid
-    # 剩余 6 项 blocked 仍拒绝且带理由
+    # 剩余 5 项 blocked 仍拒绝且带理由（V3.17 assembly.advanced_mates → pilot）
     blocked = {"model.sweep_loft_rib_draft", "model.hole_wizard", "drawing.view_derived",
-               "assembly.advanced_mates", "addin.licensed_modules", "review.visual_llm"}
+               "addin.licensed_modules", "review.visual_llm"}
     assert {b["id"] for b in m["blocked"]} == blocked
     for cid in blocked:
         g = capabilities.gate(cid)
         assert g["allowed"] is False and g["code"] == "CAPABILITY_GAP" and g["reason"], cid
+    assert capabilities.get("assembly.advanced_mates")["level"] == "pilot"
 
 
 def test_agent_dispatch_v34_fab(tmp_path):

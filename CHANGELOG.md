@@ -4,12 +4,13 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**3.16.0**（2026-12-27）。
+- 当前版本：**3.17.0**（2026-12-27）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| [3.17.0 高级/机械配合 + 子装配 + 过程能力标定](#3170-高级机械配合--子装配--过程能力标定--2026-12-27) | 2026-12-27 | `assembly_delivery` 新增 `width/gear/rack/cam/slot/hinge` 六类 FreeCAD 侧确定性配合与 `subassemblies` 子装配（刚体复合、独立复核、fail-closed），`assembly.advanced_mates` blocked→pilot；`tolerance_chain_check` 新增过程能力标定（每环/装配 Cpk、良率/DPMO、σ 预算、实测样本通道 `samples → dist=measured`）与 `benchmarks/run_capability_calibration.py`（粮仓筒身 ±8 假设 → 实测通道 awaiting）；能力 version 2.5（63 项：pilot 35 / blocked 5），VERSION 3.17.0 |
 | [3.16.0 同轴心配合与尺寸链真实产品校准](#3160-同轴心配合与尺寸链真实产品校准--2026-12-27) | 2026-12-27 | `assembly_delivery` 新增 `concentric` 同轴心配合（圆柱面轴线识别/自动旋转对齐/`offset_mm`/`flip`/`spin_deg`/几何复核 fail-closed，自由度报告绕轴自转）;`tolerance_chain_check` 在粮仓 V3.0、滚筒筛 V2 共 4 条真实尺寸链上校准（`benchmarks/tolerance_chains/` + 独立参考穷举复核 4/4），能力 pilot→stable;能力 version 2.4（stable 6 / pilot 34），VERSION 3.16.0 |
 | [3.15.0 草图翻译器补强与 B/C 遗留处置](#3150-草图翻译器补强与-bc-遗留处置--2026-12-27) | 2026-12-27 | 新增 `cadquery_sketch_translator`（纯 AST，CadQuery 2.6 Sketch 链：`sketch/segment/arc/close/push/circle/rect/assemble/reset/face/finalize/extrude/union/cut` 与 XY/ZX/YZ 等平面）；`sketch_kernel` 增 OCP 2D 面域布尔 `regions_from_ops`/`extrude_regions`；`cadcmd/1` 扩 `ADD_SKETCH/CUT_SKETCH.regions`；沙箱垫片 `shim_sketch/_cq_shim` 同步 2D 面语义；草图转 FreeCAD `Part::Extrusion` 可编辑树；`delivery_package` L1/L2 分档；`photo_pointcloud`+`engine_parity` 两新工具（`photo_to_pointcloud`、`engine_parity`）；`agent.tool_schemas` 注入 `level` 与 pilot/blocked 前缀；装配增 `angle`/自由度/`instance_placements`/`tolerance_chain`；真实 GPU 复测 1536 token `is_neural_inference=true` 5/5、命中率仍 0/5（失败已收敛为模型几何缺陷）；能力 version 2.3（63 项），VERSION 3.15.0 |
 | [3.14.0 WSL Linux 全量失败清零](#3140-wsl-linux-全量失败清零--2026-12-27) | 2026-12-27 | 按根因清零 V3.13 遗留 WSL `54 failed + 2 errors`：WSL 锁 `build123d==0.13.0` 去 `nanocct` 混装、补 FreeCAD 1.1.0 AppImage / `opencv-python-headless` / `simplecadapi` / `svglib` / `torch`；修 `addin_bridge` 反斜杠路径、`visual_judge` numpy 导入、`server.py` 文档键大小写、`_fc_drawing_worker` TechDraw 模板多版本路径、`tool_tier1_gate` 显式证据目录；Windows 专有与本机外置资产用例改显式 skipif；CI 锁版并扩可移植集；能力 version 2.2，VERSION 3.14.0 |
@@ -44,6 +45,34 @@
 | [1.0.0](#100--2026-12-24) | 2026-12-24 | 首个正式打包版本：V1 面板基线（只读状态/建议卡/白名单采纳/交图体检/T3/T4/交付门禁/权限分级/真机验收/GD&T/DFM/自启与 TaskPane） |
 
 ---
+
+## [3.17.0 高级/机械配合与子装配 + 过程能力标定] — 2026-12-27
+
+**新增**
+- `assembly_delivery`（`pipeline/_fc_assembly_worker.py` `solve_mates`、`pipeline/assembly_package.py` `_validate/_validate_subassemblies/build_assembly`、`pipeline/agent.py` schema）：
+  - `width` 宽度：`_world_planes/_width_faces` 选「夹住 a 包围盒中心、min(面积) 最大、同分取间距最小」的平行面，b 沿法向居中，`offset_mm`/`axis` 可选。
+  - `gear` 齿轮：`ratio` 或 `teeth_a/teeth_b`（默认外啮合反向），`angle_a`/`phase_deg`，两轮各自绕轴（`_pick_axis`）自转。
+  - `rack` 齿条：`pitch_radius_mm` 或 `module_mm×teeth_pinion/2`，位移 = `sign`·r·θ，沿 `travel_axis`（轴对齐），`base_at` 可选基准位。
+  - `cam` 凸轮：`profile`（[[deg,lift],…] 周期分段线性）或 `lift_mm`（简谐），从动件沿 `travel_axis` 位移 `offset_mm + lift(θ) − lift(0)`；`base_at`。
+  - `slot` 槽：`slot:{start,end}`（a 局部坐标）+ `distance_mm`（clamp 到槽长），销轴 `axis_b` 对准槽法向（自动取 a 上最大垂直平面或 `normal`），可选 `flip`/`spin_deg`。
+  - `hinge` 铰链：同轴心 + `angle_deg` + `limits_deg`（超限 `MATE_HINGE_LIMIT`）。
+  - `subassemblies:[{name,parts,mates}]`：组内独立求解 → `Part.makeCompound` 刚体伪零件 → 父级求解 → 刚体变换复合展开到叶零件。
+  - 旋转叠加统一为「基底朝向 `base_locked` ∘ 按序登记自转 `spins`」：同轴心 `spin_deg` 与 gear/rack/cam 转角可叠加、轮次迭代不累积；绝对角度配合（angle/fix(rot)）仍与其它来源冲突判 `MATE_CONFLICT`。
+  - 求解后独立复核 `advanced_verify`：width 中心误差、gear 转角关系误差、rack/凸轮从动位移、slot 点到线距离/行内/垂直度、hinge twist；不过 → `MATE_ADVANCED_VERIFY_FAILED` / `MATE_HINGE_VERIFY_FAILED`。
+  - `dof_analysis`：hinge 绕轴转动已约束（dof=0）；gear 记约束；rack/cam 从动件滑移轴与 slot 滑移+自转如实计入自由度。
+- `tolerance_chain_check`：`capability` 块（每环 Cpk/来源、装配均值漂移+方差传播、正态近似良率/DPMO、σ 预算）；实测样本通道 `samples`/`process.samples` → `dist="measured"`（ddof=1，MC 从样本经验分布重抽样；<2 或方差 0 → needs_input）；`render_text` 输出能力行。
+- `benchmarks/run_capability_calibration.py` + `benchmarks/tolerance_chains/capability_report.json` + `process_data/silo_shell_height_samples.template.csv`：4 条链能力核算 + 筒身 ±8 假设 what-if（Cpk 1.0/1.33/1.67 → σ 2.667/2.005/1.597，装配 σ 2.884/2.286/1.938）+ 实测样本替换通道。
+- 测试：`tests/test_v53_advanced_mates.py`（6 项）、`tests/test_v54_capability_calibration.py`（4 项）。
+
+**变更**
+- `capabilities.yaml`/`.json` version 2.4→**2.5**：`assembly.advanced_mates` blocked→**pilot**（FreeCAD 侧确定性实现；SW 原生高级配合与柔性装配仍未接入），计数 verified 17 / stable 6 / pilot 35 / blocked 5；`assembly_delivery`、`tolerance_chain_check` 证据与 limitation 更新。
+- `VERSION`/`agent_mcp.SERVER_VERSION`/`gated_pipeline` version → 3.17.0；相应测试断言同步（计数、版本、blocked 集合）。
+- `benchmarks/run_tolerance_calibration.py` 只取含 `links` 的链夹具（不再误读报告 JSON）。
+
+**已知边界**
+- 高级配合是 FreeCAD 侧确定性运动学，不是 SolidWorks 原生配合：齿轮无齿形接触/侧隙，凸轮无力/弹簧，槽仅直线槽且按点落位，子装配为刚体（无柔性）。
+- 过程能力：4 条链均无实测样本，Cpk 只是假设口径（均匀假设隐含 0.577）；筒身 ±8 mm 仍为假设，等待 `silo_shell_height_samples.csv` 实测数据。
+- 未做：sweep_loft_rib_draft、hole_wizard、view_derived、licensed_modules、visual_llm 五项 blocked；35 项 pilot 逐项校准；GPU 命中率 0/5。
 
 ## [3.16.0 同轴心配合与尺寸链真实产品校准] — 2026-12-27
 

@@ -294,7 +294,7 @@ def test_addin_tool_actions(tmp_path):
 # ---------------------------------------------------------------- 6) 工具登记 / 能力矩阵 / 版本
 def test_capabilities_v34_registration():
     m = capabilities.matrix()
-    assert m["counts"] == {"total": 63, "verified": 17, "stable": 6, "pilot": 34, "blocked": 6}
+    assert m["counts"] == {"total": 63, "verified": 17, "stable": 6, "pilot": 35, "blocked": 5}
     v = capabilities.validate([t["name"] for t in agent.TOOL_SPECS])
     assert v["ok"], v
     assert len(agent.TOOL_SPECS) == 51 and len(agent.tool_schemas()) == 51
@@ -310,9 +310,9 @@ def test_capabilities_v34_registration():
     # 3 项原 blocked 升级为 pilot
     for cid in ("model.general_topology", "drawing.gdt_auto_annotate", "assembly.exploded_view"):
         assert capabilities.get(cid)["level"] == "pilot" and capabilities.gate(cid)["allowed"] is True
-    # 6 项 blocked 全部仍拒绝且带替代理由（钣金/焊件/运动算例 V3.4.1 已升 pilot）
+    # 5 项 blocked 全部仍拒绝且带替代理由（钣金/焊件/运动算例 V3.4.1 已升 pilot；V3.17 assembly.advanced_mates → pilot）
     blocked = {"model.sweep_loft_rib_draft", "model.hole_wizard",
-               "drawing.view_derived", "assembly.advanced_mates",
+               "drawing.view_derived",
                "addin.licensed_modules", "review.visual_llm"}
     assert {b["id"] for b in m["blocked"]} == blocked
     for cid in blocked:
@@ -361,7 +361,7 @@ def test_agent_dispatch_v34(tmp_path):
 
 def test_mcp_and_version_v34():
     import agent_mcp
-    assert agent_mcp.SERVER_VERSION == "3.16.0"
-    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.16.0"
+    assert agent_mcp.SERVER_VERSION == "3.17.0"
+    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.17.0"
     for kw in ("cad_build", "sw_export", "drawing_annotate", "assembly_op", "sw_addins"):
         assert kw in agent_mcp.INSTRUCTIONS

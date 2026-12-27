@@ -332,13 +332,14 @@ def tool_sandbox_execute(code="", out_dir=None, name="sandbox", timeout_s=None):
 
 
 def tool_assembly_delivery(parts=None, mates=None, tree=None, out_dir=None, name="assembly",
-                           explode=None, instance_placements=None, tolerance_chain=None):
+                           explode=None, instance_placements=None, tolerance_chain=None,
+                           subassemblies=None):
     if assembly_package is None:
         return _v310_unavailable()
     r = assembly_package.build_assembly(parts or [], mates=mates, tree=tree, out_dir=out_dir,
                                         name=name, explode=explode,
                                         instance_placements=instance_placements,
-                                        tolerance_chain=tolerance_chain)
+                                        tolerance_chain=tolerance_chain, subassemblies=subassemblies)
     r.setdefault("status", "ok" if r.get("ok") else "failed")
     return r
 
@@ -1591,10 +1592,11 @@ TOOL_SPECS = [
          "timeout_s": {"type": "integer", "description": "超时秒数（默认 30）"}},
          "required": ["code"]}},
     {"name": "assembly_delivery", "fn": tool_assembly_delivery,
-     "description": "装配层级交付（pilot）：多零件（cadcmd/1 候选或 STEP）+ 轴对齐平移配合（fix/mate/coaxial）、显式单轴角度配合（angle/fix(rot)）与同轴心配合（concentric：圆柱面轴线对齐/自动旋转/offset_mm/spin_deg，求解后用实际几何复核轴线距离与夹角）确定性求解（冲突/欠约束/复核不过 fail-closed）+ 自由度分析 → FreeCAD App::Part 层级装配 FCStd → 两两干涉 → BOM 树与汇总 → 爆炸视图 FCStd/STEP/等轴测 SVG；可选 qty>1 实体实例偏移(instance_placements) 与装配尺寸链(tolerance_chain)；仍需人工确认。",
+     "description": "装配层级交付（pilot）：多零件（cadcmd/1 候选或 STEP）+ 轴对齐平移配合（fix/mate/coaxial）、显式单轴角度配合（angle/fix(rot)）、同轴心配合（concentric：圆柱面轴线对齐/自动旋转/offset_mm/spin_deg）与 V3.17 高级/机械配合（hinge 铰链/width 宽度/gear 齿轮/rack 齿条/cam 凸轮/slot 槽）及子装配（subassemblies）确定性求解（冲突/欠约束/复核不过 fail-closed）+ 自由度分析 → FreeCAD App::Part 层级装配 FCStd → 两两干涉 → BOM 树与汇总 → 爆炸视图 FCStd/STEP/等轴测 SVG；可选 qty>1 实体实例偏移(instance_placements) 与装配尺寸链(tolerance_chain)；仍需人工确认。",
      "parameters": {"type": "object", "properties": {
          "parts": {"type": "array", "description": "[{name, program?|step?, material?}]"},
-         "mates": {"type": "array", "description": "配合约束 [fix|mate|coaxial|angle|concentric]；concentric 可带 axis_a/axis_b（X|Y|Z 或 {dir,origin}，省略取最大圆柱面组）、offset_mm（沿 a 轴偏移，默认 0）、flip（反向对齐）、spin_deg（绕轴自转）"},
+         "mates": {"type": "array", "description": "配合约束 [fix|mate|coaxial|angle|concentric|hinge|width|gear|rack|cam|slot]；concentric 可带 axis_a/axis_b（X|Y|Z 或 {dir,origin}）、offset_mm、flip、spin_deg；hinge={a,b,angle_deg,limits_deg?,offset_mm?}；width={a,b,axis?,offset_mm}（b 在 a 两平行平面间居中）；gear={a,b,teeth_a,teeth_b|ratio,angle_a,phase_deg}；rack={a,b,pitch_radius_mm|module_mm+teeth_pinion,angle_deg,travel_axis,sign}；cam={a,b,profile:[[deg,lift]],|lift_mm,angle_deg,travel_axis,offset_mm}；slot={a,b,slot:{start,end},distance_mm,normal?,axis_b?}"},
+         "subassemblies": {"type": "array", "description": "子装配 [{name, parts:[零件名...], mates:[...]}]：组内先独立求解再作刚体，顶层 mates 可用子装配名作 a/b"},
          "tree": {"type": "object", "description": "BOM 结构树 {name, children:[{name,children}|{part,qty}]}"},
          "explode": {"type": "object", "description": "{mode:'direction'|'radial', direction:[x,y,z], spacing_mm}"},
          "instance_placements": {"type": "object", "description": "可选 qty>1 实体实例偏移 {part:[[dx,dy,dz],...]}；不提供则 qty 仅 BOM 计数"},

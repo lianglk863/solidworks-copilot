@@ -1,5 +1,5 @@
 {
-  "version": "2.4",
+  "version": "2.5",
   "updated": "2026-12-27",
   "policy": "Tool success != Task success：每个能力必须标明证据等级；blocked 一律返回 CAPABILITY_GAP，不谎报成功；没有真机/实测证据的能力不得标 verified。",
   "levels": {
@@ -142,8 +142,8 @@
       "kind": "tool",
       "level": "stable",
       "title": "尺寸链/公差累积计算（极值法+均方根法+蒙特卡洛+灵敏度）",
-      "evidence": "pipeline/tolerance_chain.py 确定性数学 + tests/test_v31_trust.py 数值断言 + tests/test_v32_open_adapters.py（MC 固定种子可复现、灵敏度、normal 缺 Cpk 拒绝）+ V3.16 真实产品校准 benchmarks/tolerance_chains/（粮仓 V3.0 11 环总高链 30000、M16 穿孔链 φ18 H14/16 h13 间隙 2.00~2.70；滚筒筛 V2 中心高链 930、排料净空链 48；独立参考角点穷举/解析 σ 复核 4/4 全过，tests/test_v52_tolerance_calibration.py）",
-      "limitation": "RSS 按 ±3σ 对称分布假设；蒙特卡洛默认均匀分布、normal 须显式给 Cpk，结果为建模抽样非实测能力；已在 2 个真实产品 4 条尺寸链上完成算法校准（公差取自 GB/T 1800.2 / GB/T 1804-m / GB/T 3103.1 或报告声明的工程假设，不是实测工艺数据，未标定过程能力 Cpk，也不含焊接变形/热影响等物理偏差）"
+      "evidence": "pipeline/tolerance_chain.py 确定性数学 + tests/test_v31_trust.py 数值断言 + tests/test_v32_open_adapters.py（MC 固定种子可复现、灵敏度、normal 缺 Cpk 拒绝）+ V3.16 真实产品校准 benchmarks/tolerance_chains/（粮仓 V3.0 11 环总高链 30000、M16 穿孔链 φ18 H14/16 h13 间隙 2.00~2.70；滚筒筛 V2 中心高链 930、排料净空链 48；独立参考角点穷举/解析 σ 复核 4/4 全过，tests/test_v52_tolerance_calibration.py）+ V3.17 过程能力标定 benchmarks/run_capability_calibration.py（每环 Cpk 与来源、装配均值漂移+方差传播 Cpk、正态近似良率/DPMO、σ 预算；实测样本通道 link.samples/process.samples → dist=measured；4 条链独立解析复核全过，tests/test_v54_capability_calibration.py）",
+      "limitation": "RSS 按 ±3σ 对称分布假设；蒙特卡洛默认均匀分布、normal 须显式给 Cpk，结果为建模抽样非实测能力；已在 2 个真实产品 4 条尺寸链上完成算法校准（公差取自 GB/T 1800.2 / GB/T 1804-m / GB/T 3103.1 或报告声明的工程假设，不是实测工艺数据）；V3.17 增加过程能力标定：capability 块给每环 Cpk 及来源（实测样本 / 声明 Cpk / 均匀假设）、装配 Cpk 与正态近似良率/DPMO、σ 预算；实测样本通道（link.samples / process.samples，ddof=1，经验分布重抽样）已就绪但 4 条链目前均无实测样本，其 Cpk 仅表示假设口径；粮仓筒身 ±8 mm 仍为工程假设、替换通道 awaiting_measured_samples；不含焊接变形/热影响等物理偏差"
     },
     {
       "id": "fits_check",
@@ -324,10 +324,10 @@
     {
       "id": "assembly.advanced_mates",
       "kind": "capability",
-      "level": "blocked",
-      "title": "高级/机械配合、子装配、柔性装配",
-      "evidence": "主流程仍只用 AddMate5 的基准面重合/距离；assembly_op 对 mate 返回 OPS_INVALID；FreeCAD 侧同轴心配合 V3.16 已由 assembly_delivery 的 concentric 实现（圆柱面轴线识别→旋转对齐→轴线重合→几何复核，tests/test_v51_concentric_mate.py）",
-      "limitation": "同轴心配合已接入 assembly_delivery（FreeCAD 侧，非 SolidWorks 原生配合）；SolidWorks 原生高级配合与其余高级/机械配合（宽度/齿轮/齿条/凸轮/槽/铰链）及子装配、柔性装配仍未接入"
+      "level": "pilot",
+      "title": "高级/机械配合、子装配、柔性装配（FreeCAD 侧确定性实现）",
+      "evidence": "V3.16 同轴心 concentric（tests/test_v51_concentric_mate.py）；V3.17 高级/机械配合与子装配全部接入 assembly_delivery：width 宽度（夹住 a 包围盒中心、面积最大/间距最小的平行面对中，offset_mm）、gear 齿轮（ratio 或 teeth_a/teeth_b，默认外啮合反向 −teeth_a/teeth_b，phase_deg）、rack 齿条（位移=sign·节圆半径·θ，pitch_radius_mm 或 module_mm×teeth_pinion/2）、cam 凸轮（profile 升程表周期线性插值或 lift_mm 简谐）、slot 槽（销轴对准槽法向并落在槽线起点+distance_mm，clamp 到槽长）、hinge 铰链（同轴心+angle_deg+limits_deg 限位）、subassemblies 子装配（组内独立求解→刚体复合，父级配合可引用子装配名）；每个配合求解后用最终 placement 独立复核（MATE_HINGE_LIMIT / MATE_ADVANCED_VERIFY_FAILED / MATE_HINGE_VERIFY_FAILED / SUBASSEMBLY_* fail-closed），dof_analysis 报告滑移/转动剩余自由度；tests/test_v53_advanced_mates.py 6 项全过",
+      "limitation": "FreeCAD 侧确定性运动学实现，不是 SolidWorks 原生配合，也不生成 SW 配合特征；齿轮只做转角传动比，不做齿形接触/侧隙/干涉啮合；凸轮只按升程函数给从动位移，不做接触力/弹簧/回程保持；槽为直线槽（无弧形槽），销轴按点落位不做间隙碰撞；宽度只自动选一对平行平面（显式两面选择未开放）；齿条/凸轮从动件沿轴对齐坐标轴平移；子装配为刚体复合，不含柔性子装配（组内零件不可在父级运动）；SolidWorks 原生高级配合、柔性装配仍未接入"
     },
     {
       "id": "assembly.motion_simulation",
@@ -495,7 +495,7 @@
       "level": "pilot",
       "title": "装配层级交付：多零件配合求解 + App::Part 装配 + 干涉 + BOM 树 + 爆炸视图",
       "evidence": "V3.10 实测 tests/test_v44_assembly_sandbox.py 与 _v310_verify/assembly：3 零件（base/plate/pin）3 条配合求解得 plate z=9.0、pin z=22.0，装配 FCStd 重开一致（3 App::Part 组/3 Part::Feature）；两两干涉 0 处；BOM 树 2 子层 3 行（实例 4、体积 70116.792 mm³、质量 0.5594 kg 占位）；爆炸图方向模式偏移 0/30/60 mm，输出 FCStd+STEP+等轴测 SVG(132 KB)；欠约束、配合冲突、输入非法均 fail-closed 返回明确码",
-      "limitation": "V3.15 新增显式单轴角度配合（angle/fix(rot)）、逐零件自由度报告（dof_analysis）、qty>1 实体实例偏移（instance_placements，逐实例干涉）与可选装配尺寸链（tolerance_chain）；V3.16 新增同轴心配合 concentric（两侧圆柱面轴线识别，axis_a/axis_b 可显式指定或省略取最大圆柱面组；自动旋转使两轴同向并令轴线重合；offset_mm 沿轴偏移、flip 反向、spin_deg 绕轴自转；求解后用实际几何复核轴线距离<1e-4 mm 与夹角<1e-4°，复核不过 MATE_CONCENTRIC_VERIFY_FAILED；无圆柱面 MATE_NO_CYLINDER、轴找不到 MATE_AXIS_NOT_FOUND；同一零件同时给 concentric 与 angle 按冲突处理）；轴向位置为「b 圆柱中点 = a 圆柱中点 + offset_mm」确定性约定，绕轴旋转自由（dof 报告为 1），机械上沿轴滑移未建模为约束；平移配合仍仅轴对齐，不含宽度/齿轮/齿条/凸轮/槽/铰链等其余高级配合与子装配；未提供 instance_placements 时 qty 仅 BOM 计数（qty_realization=bom_only）；无角度/同轴约束时旋转自由度未解、identity 朝向仅是默认初值；质量按 Q235B 占位密度估算；不含装配工艺分析，仍需人工确认"
+      "limitation": "V3.15 新增显式单轴角度配合（angle/fix(rot)）、逐零件自由度报告（dof_analysis）、qty>1 实体实例偏移（instance_placements，逐实例干涉）与可选装配尺寸链（tolerance_chain）；V3.16 新增同轴心配合 concentric（两侧圆柱面轴线识别，axis_a/axis_b 可显式指定或省略取最大圆柱面组；自动旋转使两轴同向并令轴线重合；offset_mm 沿轴偏移、flip 反向、spin_deg 绕轴自转；求解后用实际几何复核轴线距离<1e-4 mm 与夹角<1e-4°，复核不过 MATE_CONCENTRIC_VERIFY_FAILED；无圆柱面 MATE_NO_CYLINDER、轴找不到 MATE_AXIS_NOT_FOUND；同一零件同时给 concentric 与 angle 按冲突处理）；轴向位置为「b 圆柱中点 = a 圆柱中点 + offset_mm」确定性约定，绕轴旋转自由（dof 报告为 1），机械上沿轴滑移未建模为约束；平移配合仍仅轴对齐；V3.17 起高级/机械配合与子装配已接入（hinge/width/gear/rack/cam/slot/subassemblies，FreeCAD 侧确定性运动学，详见 assembly.advanced_mates）；未提供 instance_placements 时 qty 仅 BOM 计数（qty_realization=bom_only）；无角度/同轴约束时旋转自由度未解、identity 朝向仅是默认初值；质量按 Q235B 占位密度估算；不含装配工艺分析，仍需人工确认"
     },
     {
       "id": "photo_to_pointcloud",

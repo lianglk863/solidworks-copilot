@@ -1,4 +1,19 @@
-# SolidWorks Copilot V3.16.0
+# SolidWorks Copilot V3.17.0
+
+## V3.17.0 高级/机械配合 + 子装配 + 过程能力（Cpk）标定（2026-12-27）
+
+补齐 `assembly.advanced_mates` 的剩余 6 类 FreeCAD 侧确定性配合与子装配，并给 `tolerance_chain_check` 加过程能力标定与实测样本通道。
+
+| 项 | 改了什么 | 实测结果 |
+|---|---|---|
+| 高级/机械配合（`_fc_assembly_worker.solve_mates`） | `width` 宽度（取夹住 a 包围盒中心、面积最大、同分取间距最小的平行面，b 沿法向居中 + `offset_mm`）、`gear` 齿轮（`ratio` 或 `teeth_a/teeth_b`，默认外啮合反向 −teeth_a/teeth_b，`angle_a`/`phase_deg`）、`rack` 齿条（位移 = `sign`·节圆半径·θ；`pitch_radius_mm` 或 `module_mm×teeth_pinion/2`）、`cam` 凸轮（`profile` 升程表周期线性插值或 `lift_mm` 简谐升程）、`slot` 槽（销轴对准槽法向、落在槽线「起点 + `distance_mm`」，clamp 到槽长）、`hinge` 铰链（同轴心 + `angle_deg` + `limits_deg`）；旋转叠加统一为「基底朝向 ∘ 按序登记的自转」，同轴心 `spin_deg` 与 gear/rack/cam 转角可叠加不互判冲突 | `tests/test_v53_advanced_mates.py` 6 项：齿轮 20/40 齿 → 主动 90°、从动 −45°；齿条 r15、90° → 23.5619 mm；凸轮简谐 60° → 2.5 mm、升程表 90° → 6.0 mm；宽度在 ±20 立板间 `offset_mm=5` → 中心 x=5；槽 `distance=12` → 圆心 x=−18（垂直度 0、行内），超程 clamp 到槽长 75；铰链 30° → twist 30°、dof=0；全部求解后用最终 placement 独立复核 |
+| 子装配 `subassemblies` | 组内独立求解 → 合成刚体复合形状作伪零件进父级求解 → 父级刚体变换与内部变换按 `_off` 语义复合展开到叶零件；`assembly_package` 校验名称/成员/共享/组内配合；`tree` 原有嵌套节点即子装配层级 | 子装配 fix (100,0,0) + 绕 Z 90°：base→pin 相对向量 (30,10,0) → (−10,30,0)（刚性不变量），干涉 0；欠约束 → `SUBASSEMBLY_UNDERCONSTRAINED`，未知成员 → `SUBASSEMBLY_BAD_PARTS` |
+| 能力矩阵 | `assembly.advanced_mates` **blocked → pilot**（FreeCAD 侧确定性实现，非 SW 原生；仍无齿形接触/凸轮受力/柔性装配）；`assembly_delivery` limitation 更新；version 2.4→**2.5**（63 项：verified 17 / stable 6 / pilot 35 / blocked 5）；VERSION 3.17.0 | 工具数不变 51 |
+| 过程能力标定（`pipeline/tolerance_chain.check`） | `capability` 块：每环 σ/均值/Cpk 及来源（`measured` 实测样本 / `declared_cpk` 声明 Cpk / `assumed_uniform` 均匀假设=隐含 Cpk 0.577）；装配均值漂移（按 dir 传播）+ σ 方差传播 + 正态近似良率/DPMO + σ 预算（Cpk 1.0/1.33/1.67 允许总 σ）；实测样本通道 `link.samples` / `link.process.samples` → `dist=measured`（ddof=1，蒙特卡洛从样本经验分布有放回重抽样）；样本 <2 或方差为 0 → needs_input | `benchmarks/run_capability_calibration.py` 4 条链独立解析复核全过：粮仓总高装配 σ=4.74763；M16 穿孔 Cpk 0.796、良率 99.1528%、DPMO≈8472；滚筒筛中心高 σ=0.653197；排料净空 Cpk 7.5048；`tests/test_v54_capability_calibration.py` 4 项 |
+| 粮仓筒身 ±8 mm 假设 | 不编造实测数据：脚本读 `benchmarks/tolerance_chains/process_data/silo_shell_height_samples.csv`（列 `height_mm`，≥30 样本）有则替换复算，无则如实 `awaiting_measured_samples`，并给 what-if：筒身按 Cpk 1.0/1.33/1.67 时 σ 2.667/2.005/1.597 mm，装配 σ 2.884/2.286/1.938（现均匀假设 4.748） | 模板 `silo_shell_height_samples.template.csv`；通道已通（测试用合成样本验证 mean/σ/Cpk 与解析一致） |
+
+诚实边界：高级配合是 FreeCAD 侧确定性运动学（齿轮只做传动比、凸轮只按升程函数给位移、槽为直线槽、子装配为刚体复合），不是 SolidWorks 原生配合；过程能力只对「给得出实测样本或声明 Cpk」的环成立，4 条链目前全是标准表/工程假设口径，其 Cpk 只表示假设口径、不能当过程能力对外引用；筒身 ±8 mm 仍待实测替换。仍未做：其余 5 项 blocked（sweep_loft_rib_draft、hole_wizard、view_derived、licensed_modules、visual_llm）、35 项 pilot 的逐项校准、真实 GPU 命中率仍 0/5。
+
 
 给 SolidWorks 2023 配的本地「带教 + 交图把关 + 确认后替你干」工具。定位一句话：**AI 设计辅助人工作图**——人做决定、人点确认，机器负责查状态、给带数值的步骤、按设计单出图出料、并把每次交付的证据链落盘。
 
