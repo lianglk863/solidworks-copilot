@@ -20,8 +20,12 @@ _sys_path_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _sys_path_root not in sys.path:
     sys.path.insert(0, _sys_path_root)
 
-import pythoncom
-import win32com.client
+try:  # Windows 才有 pywin32；非 Windows 仅保证模块可导入，COM 函数调用时报错（CI Linux/macOS）
+    import pythoncom
+    import win32com.client
+except ImportError:  # pragma: no cover - 非 Windows 平台
+    pythoncom = None
+    win32com = None
 from pypdf import PdfReader
 
 from sw_conn import typed

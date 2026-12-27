@@ -239,7 +239,8 @@ def tool_upstream_catalog():
 def tool_cad_candidate_propose(photo_path=None, reference_mm=None, reference_px=None,
                                template="drum_screen", n_candidates=3,
                                upstream_model=None, allow_upstream=False,
-                               view_paths=None, candidate_programs=None):
+                               view_paths=None, candidate_programs=None,
+                               commercial_use=False):
     if cad_candidate is None or gen_adapter is None:
         return _v38_unavailable()
     adapter = None
@@ -248,7 +249,7 @@ def tool_cad_candidate_propose(photo_path=None, reference_mm=None, reference_px=
             upstream_model, observation={"photo_path": photo_path,
                                          "reference_mm": reference_mm,
                                          "reference_px": reference_px},
-            allow_upstream=allow_upstream)
+            allow_upstream=allow_upstream, commercial_use=bool(commercial_use))
     r = cad_candidate.local_propose(
         photo_path=photo_path, reference_mm=reference_mm, reference_px=reference_px,
         template=template, n_candidates=n_candidates, view_paths=view_paths,

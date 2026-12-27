@@ -1,5 +1,5 @@
 {
-  "version": "2.0",
+  "version": "2.1",
   "updated": "2026-12-27",
   "policy": "Tool success != Task success：每个能力必须标明证据等级；blocked 一律返回 CAPABILITY_GAP，不谎报成功；没有真机/实测证据的能力不得标 verified。",
   "levels": {
@@ -446,8 +446,8 @@
       "kind": "tool",
       "level": "pilot",
       "title": "生成式/反求 CAD 开源模型目录与诚实适配边界",
-      "evidence": "V3.8 实跑 pipeline/gen_adapter.py：登记 CAD-Recode(ICCV2025, CC-BY-NC-4.0, Qwen2-1.5B→CadQuery)、UniCAD-MLLM(arXiv:2606.05058, Qwen2-VL-2B→CadQuery)、VGGT-CAD(arXiv:2609.21225, VideoCAD 重渲染基准, IR=0.3020)、VGGT(CVPR2025)；本机 CUDA=False、CadQuery/OCP 不兼容、权重未缓存，默认返回 needs_adapter/UPSTREAM_UNAVAILABLE，拒绝直接执行模型输出的 Python 源码字符串；已打通 register_backend 与 SW_AI_NEURAL_BACKEND_CONFIG/HTTP 后端接线，provider_status 可查接线状态；B 方式 HTTP 配置后端已启用（config/neural_backends.json → 127.0.0.1:8090），服务端自报 backend_kind 优先于配置传输标签，http_json 模板下 mock_probe 仍标 is_neural_inference=False（_v40_verify/http_e2e.json）",
-      "limitation": "未完成 GPU+权重+兼容 CadQuery 实跑接线前不产出神经候选；干净重渲染基准向车间手机随手拍迁移未验证；CAD-Recode 权重/数据集非商用"
+      "evidence": "V3.8 实跑 pipeline/gen_adapter.py：登记 CAD-Recode(ICCV2025, CC-BY-NC-4.0, Qwen2-1.5B→CadQuery)、UniCAD-MLLM(arXiv:2606.05058, Qwen2-VL-2B→CadQuery)、VGGT-CAD(arXiv:2609.21225, VideoCAD 重渲染基准, IR=0.3020)、VGGT(CVPR2025)；本机 CUDA=False、CadQuery/OCP 不兼容、权重未缓存，默认返回 needs_adapter/UPSTREAM_UNAVAILABLE，拒绝直接执行模型输出的 Python 源码字符串；已打通 register_backend 与 SW_AI_NEURAL_BACKEND_CONFIG/HTTP 后端接线，provider_status 可查接线状态；B 方式 HTTP 配置后端已启用（config/neural_backends.json → 127.0.0.1:8090），服务端自报 backend_kind 优先于配置传输标签，http_json 模板下 mock_probe 仍标 is_neural_inference=False（_v40_verify/http_e2e.json）；V3.13 许可门禁：UPSTREAM_MODELS 每项带 license_spdx/commercial_use_allowed/commercial_block_reason （当前 4 模型均 commercial_use_allowed=false），propose_from_upstream(commercial_use=True) 在调用任何推理后端前返回 UPSTREAM_LICENSE_BLOCKED（测试计数确认 infer_fn 未被调用），所有返回带 license 字段，upstream_catalog 输出 license_gate 汇总（commercial_allowed_models 为空）；tests/test_v47_isolation_license.py 覆盖",
+      "limitation": "本机 RTX 2080 已实跑 CAD-Recode v1.5 推理（is_neural_inference=true 5/5，见 V3.12.0 实测报告），但真实命中率 0/5（翻译器/垫片未覆盖草图链）；干净重渲染基准向车间手机随手拍迁移未验证；CAD-Recode 权重/数据集 CC-BY-NC-4.0 非商用，商用路径由 commercial_use 门禁拦截（UPSTREAM_LICENSE_BLOCKED）；可商用权重尚未接入"
     },
     {
       "id": "cad_candidate_propose",
@@ -471,7 +471,7 @@
       "level": "pilot",
       "title": "C 路线安全翻译：CadQuery Python 源码→cadcmd/1 generic_csg（纯 AST 白名单）",
       "evidence": "V3.9 实测 tests/test_v42_c_route.py：合法 CSG 单根链（box/cut(cylinder)/union(box)）翻译为 3 条 generic_csg 命令并经 OCP 编译，体积 61989.4 mm³ 与解析值 100×60×10−π·8²·10+20×20×10 一致（误差<2 mm³）、STEP 复检有效；10 类白名单外输入（import os/for/def/fillet/faces/cutThruAll/双独立根/非字面量参数/YZ 平面/空串）全部 UNSUPPORTED_CADQUERY 拒绝且未执行任何输入代码；HTTP 后端返回 cadquery_code 经 gen_adapter 翻译进入程序（program_source=cadquery_translated），白名单外返回 UPSTREAM_TRANSLATE_FAILED；GPU 服务端 tools/cadrecode/server.py 只返回源码文本、不 exec（validate_points 256×3/语法体检/health 实测）",
-      "limitation": "仅覆盖轴对齐 XY 平面 box/cylinder 的单根 cut/union CSG；草图约束、扫掠、倒角、圆角、多根复合体一律拒绝，需走隔离沙箱 STEP 候选或人工；CAD-Recode 权重/代码 CC-BY-NC-4.0 非商用；本机无 CUDA/权重/兼容 OCP，真模型推理需外部 GPU 服务（未在本机实跑）"
+      "limitation": "仅覆盖轴对齐 XY 平面 box/cylinder 的单根 cut/union CSG；草图约束、扫掠、倒角、圆角、多根复合体一律拒绝，需走隔离沙箱 STEP 候选或人工；CAD-Recode 权重/代码 CC-BY-NC-4.0 非商用（V3.13 起 gen_adapter commercial_use=True 直接拦截）；V3.12 起本机 RTX 2080 已实跑真实模型推理（5 样本），但 5/5 为草图链输出、当前 CSG 子集命中 0/5"
     },
     {
       "id": "candidate_delivery",
@@ -485,9 +485,9 @@
       "id": "sandbox_execute",
       "kind": "tool",
       "level": "pilot",
-      "title": "CadQuery 源码隔离沙箱执行（AST 预检 + 独立子进程 + 受限运行环境 + STEP 内核复检）",
-      "evidence": "V3.10 实测 tests/test_v44_assembly_sandbox.py 与 _v310_verify/sandbox：合法 CadQuery 盒-孔-圆柱链在子进程(-I/临时cwd/最小环境/超时强杀)导出 STEP 体积 55460.4 mm³ 与解析值 100×60×10−π·15²×5−π×8²×5 一致并经 OCP 内核复检；静态白名单拒绝 import os / open(...) / 下划线属性 / with / 装饰器等且宿主未产生任何被写文件；垫片未实现的 fillet 如实返回 CQ_SHIM_UNSUPPORTED；isolation 字段自报 level=process_guarded、network_isolated=false、filesystem_isolated=false",
-      "limitation": "非容器/非网络隔离（本机无 Docker）；执行引擎为 OCP 直连垫片，仅覆盖 box/cylinder/sphere/circle/rect/extrude/cutBlind/cutThruAll/cut/union/faces(>Z/<Z)/workplane/translate/val，其余构造 CQ_SHIM_UNSUPPORTED；V3.11 起垫片执行时记录 CSG 图元 trace，可重建为 cadcmd/1 generic_csg 程序并经主内核体积交叉校验（≤0.005）后走 candidate_delivery 出可编辑特征树；但模型取 .val() 原始形或使用 sphere/cutThruAll 等无界/不可表达构造时 trace=None，仍降级为 STEP 候选（L2，program=None）；仍须视觉判官与人工确认"
+      "title": "CadQuery 源码隔离沙箱执行（AST 预检 + 独立子进程/可选 Docker 容器强隔离 + STEP 内核复检）",
+      "evidence": "V3.10 实测 tests/test_v44_assembly_sandbox.py 与 _v310_verify/sandbox：合法 CadQuery 盒-孔-圆柱链在子进程(-I/临时cwd/最小环境/超时强杀)导出 STEP 体积 55460.4 mm³ 与解析值 100×60×10−π·15²×5−π×8²×5 一致并经 OCP 内核复检；静态白名单拒绝 import os / open(...) / 下划线属性 / with / 装饰器等且宿主未产生任何被写文件；垫片未实现的 fillet 如实返回 CQ_SHIM_UNSUPPORTED；isolation 字段自报 level=process_guarded、network_isolated=false、filesystem_isolated=false；V3.13 新增 Docker 容器强隔离（isolation='docker'）：WSL2 Linux 真机 RTX2080 宿主实际运行，隔离参数 --network=none --read-only --memory=1g --memory-swap=1g --pids-limit=64 --cpus=1 --cap-drop=ALL --security-opt=no-new-privileges --user 65534:65534 + pipeline 只读挂载，同一盒-孔-柱样本 STEP 55460.4 mm³ 与解析值一致（elapsed_ms=8790，STEP 23155 B，内核复检 brep_valid=true），返回 isolation.level=container/container=true/network_isolated=true/filesystem_isolated=true；旁证：容器内 socket.create_connection 报 Errno 101 Network is unreachable、写 /etc 报 OSError、uid=65534、cgroup pids.max=64、memory.max=1073741824；显式 docker 但无 CLI/无镜像时 fail-closed （SANDBOX_DOCKER_UNAVAILABLE / SANDBOX_DOCKER_IMAGE_MISSING，未降级生成 STEP）；tests/test_v47_isolation_license.py 12 项（Linux 含真容器 test_docker_real_container_isolation 通过）",
+      "limitation": "默认 process 模式仍是进程级隔离（非容器/非网络隔离）；容器强隔离需自行构建镜像 docker/sandbox.Dockerfile（python3.12+cadquery-ocp 8.0.1.2.0，默认 sw-sandbox:py312-ocp801，可用 SW_SANDBOX_DOCKER_IMAGE 覆盖）且仅 isolation='docker' 显式启用（Windows 本机无 docker 时不可用，isolation='auto' 才回退 process 并在 isolation 字段如实标注）；镜像内执行引擎同样为 OCP 直连垫片，仅覆盖 box/cylinder/sphere/circle/rect/extrude/cutBlind/cutThruAll/cut/union/faces(>Z/<Z)/workplane/translate/val，其余构造 CQ_SHIM_UNSUPPORTED；V3.11 起垫片执行时记录 CSG 图元 trace，可重建为 cadcmd/1 generic_csg 程序并经主内核体积交叉校验（≤0.005）后走 candidate_delivery 出可编辑特征树；但模型取 .val() 原始形或使用 sphere/cutThruAll 等无界/不可表达构造时 trace=None，仍降级为 STEP 候选（L2，program=None）；仍须视觉判官与人工确认"
     },
     {
       "id": "assembly_delivery",

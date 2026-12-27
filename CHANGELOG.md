@@ -4,12 +4,13 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**3.12.0**（2026-12-27）。
+- 当前版本：**3.13.0**（2026-12-27）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| [3.13.0 Docker 容器强隔离 + 许可门禁 + CI](#3130-docker-容器强隔离--模型许可门禁--linuxmacos-ci--2026-12-27) | 2026-12-27 | `sandbox_exec` 增 `isolation="docker"`（--network=none --read-only --memory=1g --pids-limit=64 --cap-drop=ALL --security-opt=no-new-privileges --user 65534:65534，WSL2 Docker 29.1.3 真跑 55460.4 mm³、container/network_isolated/filesystem_isolated=true，缺 docker/镜像 fail-closed）；`gen_adapter` 加许可字段与 `commercial_use` 门禁（UPSTREAM_LICENSE_BLOCKED，4 模型全部不可商用）；`.github/workflows/ci.yml`（Linux/macOS 可移植子集 + Docker 隔离 job）、`docker/sandbox.Dockerfile`、`LICENSE` MIT、`THIRD_PARTY_NOTICES.md`；`drafting.py` 非 Windows 可导入；新增 `test_v47_isolation_license.py` 12 项；能力 version 2.1；VERSION 3.13.0 |
 | [3.12.0 真实 GPU 推理实测](#3120-真实-gpu-推理实测--2026-12-27) | 2026-12-27 | 本机 RTX 2080 8GB 真跑 CAD-Recode v1.5 + `server.py`：5 基准样本 `is_neural_inference=true`（5/5 自报）、`translate_hit_rate=0.0`、`sandbox_rescue_rate=0.0`；实测暴露并修 3 处契约：`measure_hit_rate.py` 请求体改成 `{model, observation:{points}}`、`server.py` 502 `EMPTY_OUTPUT` 带 `is_neural_inference=true`/`device`/`elapsed_s` 且测量端读回、`extract_model_class.py` 过滤 demo 专用 import；新增 `test_v46_gpu_measure_contract.py` 3 项；VERSION 3.12.0 |
 | [3.11.0 沙箱→可编辑特征树回退](#3110-沙箱可编辑特征树回退路径--2026-12-27) | 2026-12-27 | 新增 `pipeline/sandbox_feature.py`（沙箱 trace→cadcmd/1 generic_csg + 体积交叉校验 ≤0.005 + 可选 to_fcstd）；`_cq_shim.py` 记录 CSG 图元 trace；`gen_adapter` 沙箱成功优先 `program_source=sandbox_trace_rebuilt`、失败降级 `sandbox_step`+`editable_rebuild`；`sandbox_execute` 工具返回 `feature_program`/`feature_rebuild`；工具 49/能力 61 不变，VERSION 3.11.0 |
 | [3.10.0 装配层级与隔离沙箱](#3100-装配层级多零件配合bom-树爆炸图--隔离沙箱执行2026-12-27) | 2026-12-27 | 新增 `assembly_delivery`（多零件配合求解 fix/mate/coaxial、App::Part 层级装配、干涉、BOM 树、爆炸 FCStd+STEP+SVG）与 `sandbox_execute`（AST 预检+`-I` 子进程+受限运行环境+OCP 内核复检；`gen_adapter` allow_sandbox 承接翻译失败输出）；`tools/cadrecode/measure_hit_rate.py` 命中率测量（桩自检通过，真实 GPU 未跑）；工具 47→49、能力 59→61（version 2.0） |
@@ -37,6 +38,36 @@
 | [2.1.0](#210--2026-12-24) | 2026-12-24 | 自建智能体：12 个工具 + 离线路由 + OpenAI 兼容工具循环 + 交互 CLI + MCP stdio 服务 |
 | [2.0.0](#200--2026-12-24) | 2026-12-24 | V2 流水线补全：工程图自动带尺寸、gb_steel 材质写入、基准面配合 + 真实干涉检查、LLM 确认闭环 |
 | [1.0.0](#100--2026-12-24) | 2026-12-24 | 首个正式打包版本：V1 面板基线（只读状态/建议卡/白名单采纳/交图体检/T3/T4/交付门禁/权限分级/真机验收/GD&T/DFM/自启与 TaskPane） |
+
+---
+
+## [3.13.0 Docker 容器强隔离 + 模型许可门禁 + Linux/macOS CI] — 2026-12-27
+
+### 新增
+- **Docker 容器强隔离（`pipeline/sandbox_exec.py`）**：
+  - `execute_cadquery(..., isolation="process"|"docker"|"auto")`，默认 `process` 行为不变；`docker` 为容器执行，不可用时 fail-closed 返回 `SANDBOX_DOCKER_UNAVAILABLE`（无 CLI）/ `SANDBOX_DOCKER_IMAGE_MISSING`（镜像不在），**不降级**；`auto` 才回退 `process` 且 `isolation` 字段如实标 `process_guarded`。
+  - `CONTAINER_FLAGS`：`--rm --network=none --read-only --memory=1g --memory-swap=1g --pids-limit=64 --cpus=1 --cap-drop=ALL --security-opt=no-new-privileges --user 65534:65534 --tmpfs /tmp:rw,noexec,nosuid,size=16m`；`build_docker_argv()` 把仓库 `pipeline` 以 `:ro` 挂到 `/app/pipeline`，临时目录挂 `/work`，`python -I -B /app/pipeline/_sandbox_exec_worker.py`。
+  - `docker_status()` / `docker_image()`（镜像默认 `sw-sandbox:py312-ocp801`，`SW_SANDBOX_DOCKER_IMAGE` 覆盖）/ `process_isolation()` / `container_isolation()` / `sandbox_info().docker`。
+  - `docker/sandbox.Dockerfile`：`python:3.12-slim` + `cadquery-ocp==8.0.1.2.0` + `numpy` + `libgl1/libglib2.0-0/libgomp1/libx11-6/libxext6/libxrender1`（`ARG APT_MIRROR` 可换 apt 源）。
+- **模型许可门禁（`pipeline/gen_adapter.py`）**：`UPSTREAM_MODELS` 每项加 `license_spdx / commercial_use_allowed / commercial_block_reason`；`license_info(model)`；`propose_from_upstream(..., commercial_use=False)` 在商用请求且模型不可商用（NC/未核验）时、调用任何推理后端之前返回 `UPSTREAM_LICENSE_BLOCKED`；所有返回统一带 `license` 与 `commercial_use`；`upstream_catalog()` 增 `license_gate`；`agent.tool_cad_candidate_propose` 与 `gated_pipeline` 透传 `commercial_use`。
+- **CI / 开源发布准备**：`.github/workflows/ci.yml`（`portable-suite`：ubuntu-latest + macos-latest 跑 15 个可移植测试文件；`docker-isolation`：ubuntu-latest 构建镜像并跑真实容器用例）；`LICENSE`（MIT，自有代码）；`THIRD_PARTY_NOTICES.md`（CC-BY-NC 权重/代码不随仓库分发）。
+
+### 变更
+- `pipeline/drafting.py`：顶层 `import pythoncom / import win32com.client` 改为 `try/except ImportError`，非 Windows 可导入（COM 函数仍只在 Windows 可用）；Linux/macOS 测试收集不再因缺 pywin32 失败。
+- `capabilities.yaml` version `2.0`→`2.1`；更新 `sandbox_execute`（容器强隔离证据/限制）、`upstream_catalog`（许可门禁）、`cadquery_translate`（本机已真跑 0/5）三条 evidence/limitation；`capabilities.json` 重新导出（61 项不变）。
+- 版本：`VERSION`、`pipeline/agent_mcp.py`、`pipeline/gated_pipeline.py` → `3.13.0`；对应的 5 个测试文件版本断言同步；`tests/test_v33_advisory_adapters.py` / `tests/test_v34_fab_motion.py` 的 capabilities version 断言改 `2.1`。
+
+### 测试与实测
+- 新增 `tests/test_v47_isolation_license.py` 12 项：argv 隔离参数全覆盖、容器/进程 isolation 元数据契约、显式 docker 无 CLI/无镜像 fail-closed（且不产生 STEP）、`auto` 无 docker 回退 process 并诚实标注、非法 isolation 拒绝、真实容器隔离（有 docker+镜像才跑）、许可目录字段与门禁汇总、商用拦截且后端调用 0 次、研究用途放行并携带 license、agent 工具透传 commercial_use、未知模型处理。
+- WSL2 Linux 真机（Ubuntu 26.04 / Python 3.12.16 / OCP 8.0.1.2.0 / Docker 29.1.3）：`test_v47` 12 passed（含 `test_docker_real_container_isolation`）；可移植子集 15 文件 113 passed / 7 skipped (41.52 s)；全量 224 项 161 passed / 54 failed / 7 skipped / 2 errors——失败均为既有跨平台欠账（FreeCAD 未装 3+、win32com 4、未入库 `_v3x_verify` 产物 5、cv2 缺失 4、OCP 8.0.1.2.0 版本差异 12、其它断言 26），未在本轮修复，明细见交付报告。
+- Windows 全量：**223 passed / 1 skipped in 473.91 s（rc=0）**（`实测产物/_win_pytest_full2.log`；1 skipped 为 Windows 无 docker 的容器用例，Linux WSL 已真跑）。
+
+### 已知边界
+- Windows 本机 PATH 无 docker：默认仍 `process_guarded`；容器强隔离需 Linux/macOS 或 Docker Desktop 且镜像已构建。
+- 容器模式仍不隔离 CPU 侧信道/内核漏洞；`--network=none` 只断网络，不限制只读挂载内可读的源码。
+- `commercial_use_allowed=false` 是 fail-closed 默认：换成可商用权重后才可改 true，并须补对应证据。
+- 本仓库测试有 19 个文件依赖 Windows COM / FreeCAD 本地安装 / 未入库 `_v3x_verify` 产物，干净 Linux 上不可全绿；`ci.yml` 只跑实测可移植的 15 个文件。
+- 未推送 GitHub 远端（对外动作）；`LICENSE` 为 MIT 仅覆盖自有代码，CAD-Recode 权重/代码/数据集 CC-BY-NC-4.0 不随仓库分发。
 
 ---
 

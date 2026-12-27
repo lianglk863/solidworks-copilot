@@ -40,6 +40,9 @@ UPSTREAM_MODELS = {
         "repo": "https://github.com/filaPro/cad-recode",
         "paper": "arXiv:2412.14042 / ICCV 2025",
         "license": "code/model/dataset CC-BY-NC-4.0 (非商用)",
+        "license_spdx": "CC-BY-NC-4.0",
+        "commercial_use_allowed": False,
+        "commercial_block_reason": "权重/代码/数据集均为 CC-BY-NC-4.0：禁止商用；商用须换可商用权重或自训",
         "backbone": "Qwen2-1.5B + 单层点云线性投影",
         "output": "CadQuery Python 程序",
         "training_data": "100 万程序化生成的干净 CAD 点云（合成）",
@@ -55,6 +58,9 @@ UPSTREAM_MODELS = {
         "repo": "https://arxiv.org/abs/2606.05058",
         "paper": "arXiv:2606.05058 (SenseTime Research / Tetras.AI)",
         "license": "论文承诺开源数据集/代码/权重，商用许可需逐项核验",
+        "license_spdx": "UNVERIFIED",
+        "commercial_use_allowed": False,
+        "commercial_block_reason": "商用许可未核验（fail-closed 按不可商用处理）",
         "backbone": "Qwen2-VL-2B + 256 点 FPS 线性投影",
         "output": "CadQuery 程序 / CAD 问答文本",
         "training_data": "UniCAD 基准，4 个固定位姿重渲染视图 + 草图合成",
@@ -70,6 +76,9 @@ UPSTREAM_MODELS = {
         "repo": "https://arxiv.org/abs/2609.21225",
         "paper": "arXiv:2609.21225",
         "license": "未确认公开训练权重与代码仓库",
+        "license_spdx": "UNVERIFIED",
+        "commercial_use_allowed": False,
+        "commercial_block_reason": "权重/代码仓库与许可均未确认（fail-closed 按不可商用处理）",
         "backbone": "VGGT 几何先验 + 相机 token + 可变视图聚合 + 非自回归解码",
         "output": "草图/拉伸 CAD 命令序列",
         "training_data": "VideoCAD（ABC-mono 208853 模型重渲染 36 视图，7518708 帧）",
@@ -87,6 +96,9 @@ UPSTREAM_MODELS = {
         "repo": "https://github.com/facebookresearch/vggt",
         "paper": "CVPR 2025",
         "license": "代码允许商用；VGGT-1B 原始权重非商用，VGGT-1B-Commercial 另授权",
+        "license_spdx": "MIXED(code commercial / VGGT-1B weights non-commercial)",
+        "commercial_use_allowed": False,
+        "commercial_block_reason": "VGGT-1B 原始权重非商用；商用须改用 VGGT-1B-Commercial 另授权权重",
         "backbone": "前馈多视图 Transformer",
         "output": "相机内外参 / 深度 / 点图 / 点轨迹（不直接输出 CAD 命令）",
         "training_data": "多视图场景重建语料",
@@ -98,6 +110,19 @@ UPSTREAM_MODELS = {
         "domain_shift": "unverified",
     },
 }
+
+
+def license_info(model):
+    """模型许可元数据（供门禁与报告引用）；未登记模型 fail-closed。"""
+    meta = UPSTREAM_MODELS.get(model)
+    if not meta:
+        return {"model": model, "known": False, "license": None, "license_spdx": "UNKNOWN",
+                "commercial_use_allowed": False,
+                "commercial_block_reason": "未登记模型，按不可商用处理"}
+    return {"model": model, "known": True, "name": meta.get("name"),
+            "license": meta.get("license"), "license_spdx": meta.get("license_spdx"),
+            "commercial_use_allowed": bool(meta.get("commercial_use_allowed")),
+            "commercial_block_reason": meta.get("commercial_block_reason")}
 
 
 def _has_local_weights(repo_id):
@@ -173,6 +198,14 @@ def upstream_catalog():
         "backend_config_env": CONFIG_ENV, "backend_config_default": DEFAULT_CONFIG,
         "architecture": "AI出候选 → 几何内核校验 → 视觉判官打分 → 人工确认",
         "auto_release_allowed": False,
+        "license_gate": {
+            "enforced_at": "propose_from_upstream(commercial_use=True)",
+            "blocked_code": "UPSTREAM_LICENSE_BLOCKED",
+            "commercial_allowed_models": [m for m, x in UPSTREAM_MODELS.items()
+                                          if x.get("commercial_use_allowed")],
+            "blocked_for_commercial": [m for m, x in UPSTREAM_MODELS.items()
+                                       if not x.get("commercial_use_allowed")],
+        },
         "limits": [
             "训练/评测以干净重渲染 CAD 数据为主，车间手机随手拍迁移未验证",
             "命令序列失效率高（VGGT-CAD 论文 VideoCAD 多视角 IR=0.3020）",
@@ -315,16 +348,35 @@ def provider_status(config_path=None):
 
 def propose_from_upstream(model, observation=None, allow_upstream=False,
                           infer_fn=None, out_dir=None, config_path=None,
-                          allow_sandbox=False):
+                          allow_sandbox=False, commercial_use=False):
     """外部神经候选接线口：显式授权 + 真实推理后端 + 受控 cadcmd/1 输出。
 
     推断来源优先级：infer_fn 参数 → register_backend 注册函数 → HTTP 配置文件。
     拒绝执行任何 Python 源码字符串；不自动放行，必须进入四段式门禁。
+    V3.13 许可门禁：commercial_use=True 时，模型 license 非可商用（NC/未核验）一律在调用
+    任何推理后端之前返回 UPSTREAM_LICENSE_BLOCKED；返回值均携带 license 字段。
     """
     meta = UPSTREAM_MODELS.get(model)
     if not meta:
         return {"ok": False, "status": "needs_input", "code": "UNKNOWN_UPSTREAM_MODEL",
                 "text": "未登记的生成式模型：%r；可选 %s" % (model, ", ".join(UPSTREAM_MODELS))}
+    lic = license_info(model)
+    if commercial_use and not lic["commercial_use_allowed"]:
+        return {"ok": False, "status": "rejected", "code": "UPSTREAM_LICENSE_BLOCKED",
+                "model": model, "model_name": meta["name"], "license": lic,
+                "commercial_use": True, "auto_release_allowed": False,
+                "text": "%s 许可不允许商用（%s）：%s；未调用推理后端"
+                        % (meta["name"], lic["license_spdx"], lic["commercial_block_reason"])}
+    r = _propose_upstream_impl(model, meta, observation, allow_upstream, infer_fn, out_dir,
+                               config_path, allow_sandbox)
+    if isinstance(r, dict):
+        r.setdefault("license", lic)
+        r.setdefault("commercial_use", bool(commercial_use))
+    return r
+
+
+def _propose_upstream_impl(model, meta, observation, allow_upstream, infer_fn, out_dir,
+                           config_path, allow_sandbox):
     inferred, backend, err = _resolve_backend(
         model, allow_upstream, infer_fn, observation, config_path=config_path)
     if err:

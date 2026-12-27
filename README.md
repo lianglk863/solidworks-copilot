@@ -1,6 +1,19 @@
-# SolidWorks Copilot V3.12.0
+# SolidWorks Copilot V3.13.0
 
 给 SolidWorks 2023 配的本地「带教 + 交图把关 + 确认后替你干」工具。定位一句话：**AI 设计辅助人工作图**——人做决定、人点确认，机器负责查状态、给带数值的步骤、按设计单出图出料、并把每次交付的证据链落盘。
+
+## V3.13.0 Docker 容器强隔离 + 模型许可门禁 + Linux/macOS CI（2026-12-27）
+
+补上一轮列的「能力已建、缺真机或环境证据」三项；工具 49 个不变，能力 61 项不变（`capabilities.yaml` version 2.0→2.1），VERSION 3.13.0。
+
+| 项 | 改了什么 | 实测结果 |
+|---|---|---|
+| Docker 强隔离 | `pipeline/sandbox_exec.py` 新增 `isolation="docker"`（默认仍为 `process`，`auto` 才回退并如实标注）；`build_docker_argv()` 固定 `--network=none --read-only --memory=1g --memory-swap=1g --pids-limit=64 --cpus=1 --cap-drop=ALL --security-opt=no-new-privileges --user 65534:65534 --tmpfs /tmp(noexec,nosuid)` + pipeline `:ro` 挂载；`docker/sandbox.Dockerfile`（python3.12 + cadquery-ocp 8.0.1.2.0 + numpy + libGL 等系统库） | WSL2 Ubuntu 26.04 / Docker 29.1.3 真跑：同一盒-孔-柱样本 `ok=true`、55460.4 mm³、`elapsed_ms=8790`、STEP 23,155 B、内核 `brep_valid=true`，返回 `isolation.level=container / container=true / network_isolated=true / filesystem_isolated=true`；旁证：容器内联网 `Errno 101 Network is unreachable`、写 `/etc` 失败 `OSError`、`uid=65534`、`pids.max=64`、`memory.max=1073741824`；显式 docker 但缺 CLI/镜像 → `SANDBOX_DOCKER_UNAVAILABLE` / `SANDBOX_DOCKER_IMAGE_MISSING` fail-closed，不降级执行 |
+| 模型许可门禁 | `gen_adapter.UPSTREAM_MODELS` 每项加 `license_spdx / commercial_use_allowed / commercial_block_reason`；`propose_from_upstream(..., commercial_use=True)` 在调用任何推理后端之前拦截 → `UPSTREAM_LICENSE_BLOCKED`；所有返回带 `license` 字段；`upstream_catalog` 增 `license_gate` 汇总；`agent.cad_candidate_propose` 与 `gated_pipeline` 透传 `commercial_use` | 4 个上游模型（CAD-Recode CC-BY-NC-4.0、UniCAD-MLLM/VGGT-CAD 许可未核验、VGGT 权重非商用）全部 `commercial_use_allowed=false`；测试计数确认被拦时 `infer_fn` 调用 0 次；研究用途（默认 `commercial_use=false`）照常通过并携带许可字段 |
+| Linux/macOS CI | `.github/workflows/ci.yml`：`portable-suite`（ubuntu-latest + macos-latest 跑 15 个可移植测试文件）+ `docker-isolation`（ubuntu-latest 真构镜像跑容器隔离用例）；`pipeline/drafting.py` 顶层 `pythoncom/win32com` 改成非 Windows 可导入 | WSL Linux（Python 3.12）实跑：可移植子集 113 passed / 7 skipped；全量 224 项收集后 161 passed / 54 failed / 7 skipped / 2 errors——失败均为仓库既有跨平台欠账（FreeCAD 未装、win32com 仅 Windows、未入库 `_v3x_verify` 产物、OCP 版本差异），明细见交付报告 §3 |
+| 开源发布准备 | 新增 `LICENSE`（MIT，仅覆盖本仓库自有代码）与 `THIRD_PARTY_NOTICES.md`（CAD-Recode 权重/官方源码 CC-BY-NC-4.0 不随仓库分发、不进商用路径）；`.github/workflows/ci.yml` 可供 GitHub 公开仓库直接使用 | 220 个跟踪文件中无模型权重、无 `cadrecode_model.py`；未推送任何远端（对外动作需先确认） |
+
+测试：新增 `tests/test_v47_isolation_license.py` 12 项（默认隔离/argv 全参数/无 CLI 与无镜像 fail-closed/auto 回退/非法值拒绝/真实容器/许可目录/商用拦截/研究放行/工具透传/未知模型），Linux WSL 含真容器 12 passed；Windows 全量见下。诚实边界：Windows 本机 PATH 无 docker，仍走 `process_guarded`；容器强隔离只在 WSL2 Linux 实测；GitHub Actions 未实际触发（仓库无远端）；干净 Linux 上全量套件仍有 19 个测试文件不可移植（明细见 `2026-12-27_Docker隔离与许可门禁/V3.13.0_Docker隔离_许可门禁_CI实测报告.md` §3）。
 
 ## V3.12.0 真实 GPU 推理实测（2026-12-27）
 

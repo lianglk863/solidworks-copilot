@@ -51,7 +51,8 @@ def _stage1_propose(spec, out_dir):
                                    "reference_px": spec.get("reference_px")},
             allow_upstream=bool(spec.get("allow_upstream", False)),
             infer_fn=spec.get("infer_fn"), out_dir=out_dir,
-            config_path=spec.get("config_path"))
+            config_path=spec.get("config_path"),
+            commercial_use=bool(spec.get("commercial_use", False)))
     prop = cad_candidate.local_propose(
         photo_path=photo, reference_mm=spec.get("reference_mm"),
         reference_px=spec.get("reference_px"), template=tpl,
@@ -254,7 +255,7 @@ def run(spec=None, out_dir=None):
     os.makedirs(out_dir, exist_ok=True)
     t0 = time.time()
     trace = {
-        "ok": False, "status": "running", "version": "3.12.0",
+        "ok": False, "status": "running", "version": "3.13.0",
         "architecture": "AI出候选 → 几何内核校验 → 视觉判官打分 → 人工确认",
         "auto_release_allowed": False, "delivery_gate": "block",
         "input": {k: v for k, v in spec.items() if k not in ("infer_fn", "candidate_programs")},

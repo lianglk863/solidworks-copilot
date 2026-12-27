@@ -465,6 +465,6 @@ def test_agent_dispatch_v32(step_box, tmp_path):
 
 def test_mcp_version_bumped():
     import agent_mcp
-    assert agent_mcp.SERVER_VERSION == "3.12.0"
+    assert agent_mcp.SERVER_VERSION == "3.13.0"
     assert "fits_check" in agent_mcp.INSTRUCTIONS and "step_verify" in agent_mcp.INSTRUCTIONS
     assert "contract_verify" in agent_mcp.INSTRUCTIONS and "drawing_edit" in agent_mcp.INSTRUCTIONS

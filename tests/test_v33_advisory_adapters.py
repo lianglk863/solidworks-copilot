@@ -345,7 +345,7 @@ def test_capabilities_v33_registration():
     assert capabilities.gate("review.visual_llm")["allowed"] is False      # 视觉评审仍 blocked
     import yaml
     y = yaml.safe_load(open(os.path.join(ROOT, "capabilities.yaml"), encoding="utf-8"))
-    assert y["version"] == "2.0"
+    assert y["version"] == "2.1"
     lim = [e for e in y["entries"] if e["id"] == "review.visual_llm"][0]
     assert lim["level"] == "blocked" and "solid_metrics" in lim["evidence"]
 
@@ -371,6 +371,6 @@ def test_agent_dispatch_v33(tmp_path, step_box):
 
 def test_mcp_version_v33():
     import agent_mcp
-    assert agent_mcp.SERVER_VERSION == "3.12.0"
+    assert agent_mcp.SERVER_VERSION == "3.13.0"
     assert "solid_metrics" in agent_mcp.INSTRUCTIONS and "role_review" in agent_mcp.INSTRUCTIONS
-    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.12.0"
+    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.13.0"
