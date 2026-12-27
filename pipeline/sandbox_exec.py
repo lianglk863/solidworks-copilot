@@ -200,7 +200,8 @@ def execute_cadquery(code, out_dir=None, name="sandbox", timeout=DEFAULT_TIMEOUT
                 "elapsed_ms": int((time.time() - t0) * 1000),
                 "auto_release_allowed": False,
                 "text": ("沙箱执行成功：STEP %.1f mm³ 经 OCP 内核复检有效（进程级隔离，非容器；"
-                         "仍须视觉判官与人工确认）" % float(kc.get("volume_mm3") or 0.0))
+                         "仍须视觉判官与人工确认）"
+                         % float(kc.get("volume_mm3") or (child.get("stats") or {}).get("volume_mm3") or 0.0))
                         if ok else ("沙箱产出 STEP 未过内核复检：%s" % kc.get("code"))}
     finally:
         for p in (in_path, out_path):
