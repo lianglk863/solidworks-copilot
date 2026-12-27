@@ -1,0 +1,105 @@
+{
+  "schema": "tier1-p1-benchmark/1.0",
+  "name": "带标尺多视角工业件视觉-几何-可编辑性公开基准",
+  "scale_policy": "每个样本至少附一个已知毫米基准（参考物或参数化真值），无标尺样本一律不得进入绝对毫米评分",
+  "metric_groups": [
+    "geometry",
+    "visual",
+    "editability"
+  ],
+  "thresholds": {
+    "chamfer_mm_max": 20.0,
+    "bbox_iou_3d_min": 0.9,
+    "brep_valid_required": true,
+    "teal_iou_min": 0.7,
+    "window_iou_min": 0.5,
+    "contour_iou_min": 0.6,
+    "projection_iou_min": 0.7,
+    "silhouette_iou_min": 0.75
+  },
+  "real_samples": [
+    {
+      "id": "drum_front_v2",
+      "kind": "real_calibrated",
+      "description": "滚筒清理筛正面现场照（单扇门宽 559 mm / 550 px 定标）与 V2 彩色渲染 + V2 STEP",
+      "photo": "C:/Users/zhang/.workbuddy/clipboard-images/clipboard-2026-12-26T07-02-36-943Z-142b626c.jpg",
+      "render": "D:/deliverables/滚筒筛/2026-12-26/三维效果图/02_正视图.png",
+      "step": "D:/deliverables/滚筒筛/2026-12-26/滚筒筛.step",
+      "reference_mm": 559.0,
+      "reference_px": 550.0,
+      "expected_width_mm": 559.0,
+      "multiview": [
+        "D:/deliverables/滚筒筛/2026-12-26/三维效果图/02_正视图.png",
+        "D:/deliverables/滚筒筛/2026-12-26/三维效果图/03_右侧视图.png",
+        "D:/deliverables/滚筒筛/2026-12-26/三维效果图/04_俯视图.png",
+        "D:/deliverables/滚筒筛/2026-12-26/三维效果图/05_背面轴测.png"
+      ],
+      "expected_decision": "accept"
+    },
+    {
+      "id": "drum_front_v1_rework",
+      "kind": "real_negative",
+      "description": "V1 初版（人工判读差距大而返工）：应被独立视觉判官拒绝",
+      "photo": "C:/Users/zhang/.workbuddy/clipboard-images/clipboard-2026-12-26T07-02-36-943Z-142b626c.jpg",
+      "render": "benchmarks/samples/V1_front.png",
+      "step": "D:/deliverables/滚筒筛/2026-12-26/备份/V1_初版/滚筒筛.step",
+      "reference_mm": 559.0,
+      "reference_px": 550.0,
+      "expected_decision": "reject"
+    }
+  ],
+  "synthetic_templates": [
+    {
+      "id": "bracket_plate_scaled",
+      "template": "bracket_plate",
+      "params": {},
+      "candidate_params": {
+        "base_w": 210.0,
+        "upright_h": 190.0
+      },
+      "views": [
+        "front",
+        "right",
+        "iso"
+      ],
+      "expected_decision": "accept"
+    },
+    {
+      "id": "box_flange_scaled",
+      "template": "box_flange",
+      "params": {},
+      "candidate_params": {
+        "w": 410.0,
+        "h": 360.0
+      },
+      "views": [
+        "front",
+        "right",
+        "iso"
+      ],
+      "expected_decision": "accept"
+    },
+    {
+      "id": "frame_weld_scaled",
+      "template": "frame_weld",
+      "params": {},
+      "candidate_params": {
+        "w": 620.0,
+        "d": 410.0
+      },
+      "views": [
+        "front",
+        "right",
+        "iso"
+      ],
+      "expected_decision": "accept"
+    }
+  ],
+  "cross_topology_probe": {
+    "id": "cross_topology_box_flange_vs_drum",
+    "description": "异拓扑负探针：箱式法兰模型不得通过滚筒筛正面照视觉门",
+    "reference_sample": "drum_front_v2",
+    "candidate_template": "box_flange",
+    "expected_decision": "reject"
+  }
+}

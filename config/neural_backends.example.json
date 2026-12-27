@@ -1,0 +1,14 @@
+{
+  "_comment": "复制为 neural_backends.json 并改为真实推理服务地址；enabled=true 才会调用。示例骨架返回 mock_probe，非神经推理。",
+  "backends": [
+    {
+      "model": "cad_recode",
+      "endpoint": "http://127.0.0.1:8090/infer",
+      "backend_kind": "http_json",
+      "enabled": false,
+      "timeout_s": 30,
+      "allow_upstream": true,
+      "note": "示例：本地 CAD-Recode 推理服务，须输出 cadcmd/1 JSON（禁止 Python 源码字符串）"
+    }
+  ]
+}

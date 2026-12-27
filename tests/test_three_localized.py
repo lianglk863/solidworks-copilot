@@ -213,7 +213,7 @@ def test_sw_connection_self_heal():
              "selection": {"count": 0, "raw_types": []}, "mass": None}
 
     old = (srv.MOCK, srv._sw, srv._sw_error, srv._sw_last_try, srv.connect,
-           srv.collect_state, srv.LOG_DIR, srv._STATE_CACHE["t"])
+           srv.collect_state, srv.LOG_DIR, srv._STATE_CACHE["t"], srv.USE_WORKER)
     made = []
 
     def fake_connect(mock=False):
@@ -228,6 +228,7 @@ def test_sw_connection_self_heal():
     try:
         srv.LOG_DIR = tempfile.mkdtemp(prefix="sw_heal_")
         srv.MOCK = False
+        srv.USE_WORKER = False  # 本用例验证直连模式的 get_sw/_collect_with_retry 自愈分支
         srv.connect = fake_connect
         srv.collect_state = fake_collect
         srv._reset_doc_track()
@@ -260,7 +261,7 @@ def test_sw_connection_self_heal():
         assert st["doc"] is None and err is None and len(made) == n_before and srv._sw is made[-1]
     finally:
         (srv.MOCK, srv._sw, srv._sw_error, srv._sw_last_try, srv.connect,
-         srv.collect_state, srv.LOG_DIR, _t) = old
+         srv.collect_state, srv.LOG_DIR, _t, srv.USE_WORKER) = old
         srv._STATE_CACHE["t"] = _t
         srv._reset_doc_track()
     print("本地化4 COM 连接自愈：OK（SW 重启后 get_sw 丢弃重连 + 空文档不误判 + 采集中途断线重采）")

@@ -77,3 +77,34 @@ _tail_v29.py
 # V3.0 取景/草稿临时脚本（不入库；成品链路 _verify_silo_v30.py/_finalize_v30_images.py/gen_silo_v30_docs.py/pipeline/brace_check.py 入库）
 _shots_v30*.py
 _tail_v30.py
+
+# V3.5 开源补足实测产物（证据留在磁盘，不入库；报告另存交付目录）
+_oss_verify/
+_v35_pytest.log
+
+# V3.6 第一梯队硬门槛实测产物（FCStd/STEP/DXF/SVG/PDF 留在磁盘，不入库；报告另存交付目录）
+_v36_verify/
+_v36_pytest.log
+_v36_single.log
+
+# V3.7 P1 视觉闭环实测产物（判官热图/标定图/基准报告留在磁盘，不入库；报告另存交付目录）
+_v37_verify/
+_v37_pytest.log
+
+# V3.8-V3.10 实测/回归临时目录与运行产物（证据留在磁盘/交付目录，不入库）
+_v3[0-9]_*/
+_v3[0-9][0-9]_*/
+_v3[0-9][0-9][0-9]_*/
+_v3[0-9]_bt*/
+_v3[0-9]_tmp*/
+_v3[0-9]_verify/
+_v3[0-9]_[a-z]*/
+_v4*_bt*/
+_v4*_tmp*/
+_v4*_verify/
+_v4*_pytest_tmp/
+_v4*_probe*/
+_pt_tmp*/
+_shots_*/
+_delivery_out/
+_sandbox_out/

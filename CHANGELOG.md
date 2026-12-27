@@ -4,12 +4,18 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**3.4.0**（2026-12-26）。
+- 当前版本：**3.10.0**（2026-12-27）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| [3.10.0 装配层级与隔离沙箱](#3100-装配层级多零件配合bom-树爆炸图--隔离沙箱执行2026-12-27) | 2026-12-27 | 新增 `assembly_delivery`（多零件配合求解 fix/mate/coaxial、App::Part 层级装配、干涉、BOM 树、爆炸 FCStd+STEP+SVG）与 `sandbox_execute`（AST 预检+`-I` 子进程+受限运行环境+OCP 内核复检；`gen_adapter` allow_sandbox 承接翻译失败输出）；`tools/cadrecode/measure_hit_rate.py` 命中率测量（桩自检通过，真实 GPU 未跑）；工具 47→49、能力 59→61（version 2.0） |
+| [3.9.0 C 路线套件与缺口补齐](#390-c-路线套件与缺口补齐--2026-12-27) | 2026-12-27 | C 路线部署套件（Dockerfile/server/extract/Colab/set_backend）+ CadQuery→`cadcmd/1` 纯 AST 白名单翻译器 `cadquery_translate`（generic_csg，实测拒绝 10 类白名单外输入）；`candidate_delivery` 候选→可编辑 FreeCAD 特征树（Spreadsheet+原生 Part 特征+undo/redo）+ 图纸/BOM/干涉/公差链 + manifest；工具 45→47、能力 57→59（version 1.9）；文档 `CADRECODE_C_ROUTE_DEPLOY.md`、`V3.9.0_C路线与缺口补齐实测报告.md`；全量 197 passed / 1 failed（SW 未启动） |
+| [3.8.0 生成式候选与四段门禁](#380-生成式候选与四段门禁--2026-12-27) | 2026-12-27 | 登记并核验 CAD-Recode / UniCAD-MLLM / VGGT-CAD / VGGT（本机无 CUDA、CadQuery/OCP 冲突、权重未缓存 → `UPSTREAM_UNAVAILABLE`）；落地 `cadcmd/1` 受控候选 DSL 与有界修复（40 组损坏样本 85.0%→0.0%）、四段式强制门禁 `gated_pipeline`（skip/auto 拒绝、OCP+独立 STEP 复测、视觉判官、人工四项清单）；工具 42→45、能力 54→57（version 1.8）；实测报告 `V3.8.0_生成式候选与四段门禁实测报告.md` |
+| [3.7.0 P1 视觉闭环](#370-p1-视觉闭环--2026-12-27) | 2026-12-27 | 补 P1 三项：独立视觉判官 `visual_judge`（门板/窗/轮廓/STEP 投影 IoU + 差异热图 + 阻断门）、标尺与相机标定 `photo_scale`（无标尺强制「仅比例模型，待标定」、棋盘格内参/PnP/本质矩阵）、公开基准 `benchmark_run`（6 样本、几何/视觉/可编辑性三组指标、门禁准确率 1.0000）；修复 OCP STEP 网格化忽略面 `TopLoc_Location` 导致的投影镜像/错位；工具 39→42、能力 51→54（version 1.7）；实测报告 `V3.7.0_P1闭环实测报告.md` |
+| [3.6.0 第一梯队硬门槛](#360-第一梯队硬门槛--2026-12-27) | 2026-12-27 | 直接搬运 FreeCAD 1.1.0 + svglib + ezdxf + reportlab，补跨平台无头内核 `fc_runtime_status`、真参数化特征树 `fc_param_tree`（`.FCStd` + 30 表达式 + UndoMode=1 + 重开重算）、TechDraw 四视图工程图 `fc_drawing`（DXF/SVG/PDF + BOM + 干涉）、证据门禁 `tier1_gate`；工具 35→39、能力 47→51（version 1.6）；三平台 CI 配置落地；实测报告 `V3.6.0_第一梯队硬门槛实测报告.md` |
+| [3.5.0 开源补足](#350-开源补足--2026-12-26) | 2026-12-26 | 直接搬运 build123d/OCP/OpenCV/three.js/trimesh 补 6 条不足：新增无头参数化建模 `oss_build`（4 拓扑 + 384 真实冲孔）、系列派生 `oss_series`、照片量取 `oss_photo`、自包含 Web 预览 `oss_preview`；工具 31→35、能力 43→47（verified 14 / pilot 23 / blocked 6），160 passed；实测报告 `V3.5.0_开源补足实测报告.md` |
 | [3.4.0 补全](#340-补全--2026-12-26) | 2026-12-26 | 把 V3.4.0 保留 blocked 的 3 项接入并真机实测：钣金自动建模 `sheetmetal_build`（基体法兰 + 边线法兰 + 平板型式）、焊件自动建模 `weldment_build`（矩形草图 + 焊件文件夹 + `.sldlfp` 结构构件）、Motion 运动算例 `motion_sim`（装配体副本：引力 + 恒速旋转/直线马达 → 计算 → 判结果有效性）；工具 28→31，能力矩阵 40→43 项（pilot 14→20 / blocked 9→6，`version: 1.4`），148 passed；真机 17642.48 mm³（2/2）、80220.91 mm³ 4 实体、4/4 仿真结果有效 |
 | [3.4.0](#340--2026-12-26) | 2026-12-26 | 真机盘点里「已安装未调用 / 设计没用上」的 SolidWorks 原生功能接入：特征建模总线 `cad_build`、零件导出 `sw_export`（装配体拒绝自动导）、图纸副本补标 `drawing_annotate`、装配体副本爆炸 `assembly_op`、插件盘点 `sw_addins`；3 项 blocked 升 pilot（`model.general_topology`/`drawing.gdt_auto_annotate`/`assembly.exploded_view`），新增 5 项 blocked 如实保留；工具 23→28，能力矩阵 30→40 项，140 passed；真机 SolidWorks 2023 实跑 8/8、2/2、3/3、导出、补标、爆炸 0→1、插件 20/1（钣金/焊件/运动算例由同版补全接入，见上条） |
 | [3.3.0](#330--2026-12-26) | 2026-12-26 | 评估里「只借思路、不接代码」的 3 项按建议落地：CADSmith→实体数值硬校验 `solid_metrics`（视觉评判前的数值门）；Multi-Agent-CAD→五角色评审链 `role_review`（规划/几何/实现/修复/独立评判 + 可审计中间产物 + 修复历史）；SOMA→只留功能路线图文档（GPL 不拷代码）；工具 21→23，能力矩阵 28→30 项，129 passed；同日真机 SolidWorks 2023 全链路验证，修复 `drawing_edit` 在 0 层导出图上的标题栏内容保护 |
@@ -29,6 +35,114 @@
 | [2.1.0](#210--2026-12-24) | 2026-12-24 | 自建智能体：12 个工具 + 离线路由 + OpenAI 兼容工具循环 + 交互 CLI + MCP stdio 服务 |
 | [2.0.0](#200--2026-12-24) | 2026-12-24 | V2 流水线补全：工程图自动带尺寸、gb_steel 材质写入、基准面配合 + 真实干涉检查、LLM 确认闭环 |
 | [1.0.0](#100--2026-12-24) | 2026-12-24 | 首个正式打包版本：V1 面板基线（只读状态/建议卡/白名单采纳/交图体检/T3/T4/交付门禁/权限分级/真机验收/GD&T/DFM/自启与 TaskPane） |
+
+---
+
+## [3.10.0 装配层级与隔离沙箱] — 2026-12-27
+
+### 新增
+- `pipeline/assembly_package.py` + `pipeline/_fc_assembly_worker.py` + 工具 `assembly_delivery`：多零件（cadcmd/1 候选或 STEP）+ 轴对齐配合（fix/mate/coaxial）确定性求解，冲突/欠约束 fail-closed；FreeCAD `App::Part` 层级装配 FCStd；两两干涉（容差 1e-3 mm³）；BOM 树（子装配层级 + qty + 体积/质量占位）；爆炸视图 FCStd/STEP/等轴测 SVG；manifest 含 SHA256 与 limits。
+- `pipeline/sandbox_exec.py` + `pipeline/_sandbox_exec_worker.py` + `pipeline/_cq_shim.py` + 工具 `sandbox_execute`：AST 白名单预检（宿主+子进程双重）、`python -I` 子进程、临时 cwd、最小环境、超时强杀、受限 builtins 与导入白名单（仅 cadquery、math）、导出 STEP 后回交 OCP 内核复检；isolation 字段如实标注 `process_guarded` / `network_isolated=false` / `filesystem_isolated=false`。本机 CadQuery 与 OCP 8.0.1 不兼容，执行引擎为 OCP 直连垫片（box/cylinder/sphere/circle/rect/extrude/cutBlind/cutThruAll/cut/union/faces(>Z/<Z)/workplane/translate/val），未实现构造返回 `CQ_SHIM_UNSUPPORTED`。
+- `pipeline/gen_adapter.py`：`propose_from_upstream(..., allow_sandbox=True)` 在翻译器拒绝时转沙箱执行，成功返回 `program_source=sandbox_step` 的 STEP 候选（`auto_release_allowed=False`），失败返回 `SANDBOX_CANDIDATE_FAILED`。
+- `tools/cadrecode/measure_hit_rate.py`：真实几何表面采样 256×3 归一化点云 → `/infer` → 翻译器分类统计，记录服务端 `is_neural_inference`；`--self-test` 用本地桩服务校验口径。
+
+### 测试
+- 新增 `tests/test_v44_assembly_sandbox.py` 6 项；旧测试计数/版本断言同步（工具 49、能力 61、version 2.0、VERSION 3.10.0）。
+- 真实 GPU 命中率：未取得（魔搭免费 A10 需网页登录交互式 notebook，本机无 token/无 CUDA/无权重），报告列为未完成项，不编造数字。
+
+### 已知边界
+- 沙箱为进程级隔离，非容器、非网络隔离；强隔离需在 Docker（--network=none --read-only --memory=1g --pids-limit=64）跑同一 worker。
+- 配合仅轴对齐平移（不含角度/自由度分析/装配公差链）；BOM 质量按 Q235B 占位密度估算；qty>1 仅 BOM 计数，装配 FCStd 中每零件一个 Part::Feature。
+
+## [3.9.0 C 路线套件与缺口补齐] — 2026-12-27
+
+### 新增 / 能力登记
+- **C 路线（CAD-Recode 部署接入）**：`pipeline/cadquery_translator.py`（纯 AST 白名单翻译 CadQuery→`cadcmd/1` `generic_csg`，不执行输入代码，白名单外 fail-closed）；`cad_candidate` 新增 `generic_csg` 虚拟模板（ADD/CUT 顺序 CSG，体积与解析值一致）；`gen_adapter` HTTP 后端支持 `{"cadquery_code": ...}` 返回（自动翻译，失败 `UPSTREAM_TRANSLATE_FAILED`）；`tools/cadrecode/` 部署套件（Dockerfile 锁 `cadquery-ocp==7.7.2` + `pytorch 2.5.1-cuda12.4`、`server.py` 只做点云→源码文本不 exec、`extract_model_class.py` 从官方 demo.ipynb 抽类、`colab_cadrecode.ipynb`、`set_backend.py` 写前备份）。
+- **缺口补齐（P0 可编辑性 / 工程交付面）**：`pipeline/candidate_fc.py` + `_fc_candidate_worker.py`（cadcmd/1→原生 FreeCAD 特征树：Spreadsheet 别名 + `Part::Box/Cylinder/Cut/MultiFuse` 表达式 + 冻结模板基体/门板 + undo/redo + 重开核对 + FreeCAD 导出 STEP）；`pipeline/delivery_package.py`（内核编译 + 可编辑 FCStd + 体积一致性 + TechDraw 四视图/尺寸/BOM/干涉 + 可选公差链 + manifest SHA256）；`_fc_drawing_worker.py` 泛化对象选择（不再硬编码滚筒筛三个对象名，支持 `view_objects`/`bom_objects`/`section_origin`）；`fc_drawing.make_drawing` 透传这些字段。
+- 新工具 2 个：`cadquery_translate`、`candidate_delivery`（45→47）；能力矩阵 57→59（version 1.9，pilot 29→31）；`VERSION`/`agent_mcp.SERVER_VERSION` 3.9.0；`gated_pipeline` trace version 3.9.0。
+- 文档：`CADRECODE_C_ROUTE_DEPLOY.md`（模型事实/GPU 需求/免费渠道/隔离/步骤/实测与未实测）、`V3.9.0_C路线与缺口补齐实测报告.md`。
+
+### 修复
+- `cadquery_translator`：`ast.parse` 对超深嵌套抛 `RecursionError` → 捕获返回 `AST_TOO_DEEP`（仍 fail-closed）。
+- `_fc_candidate_worker`：`Part::MultiFuse` 属性是 `Shapes`（不是 `Base/Tools`）；FreeCAD 原生导出 STEP 供独立复测；关闭文档前先采集对象/表达式表。
+- `delivery_package`：`candidate_fc` 表达式计数按各对象表达式数求和（原误计为"含表达式的对象数"）；模板缺省候选（无 ADD/CUT）图纸 BOM 只有 1 条会如实 `DRAWING_GATE_FAILED`，不伪造通过。
+- 旧测试版本/计数断言同步（3.9.0 / 1.9 / 工具 47 / 能力 59），V3.8 归档 trace 版本断言兼容 3.8.0 与 3.9.0。
+
+### 测试与验收
+- `tests/test_v42_c_route.py` 4 passed：翻译+编译体积+10 类拒绝+不执行输入；HTTP `cadquery_code` 接线（成功/白名单外/恶意 import）；GPU 服务契约（validate_points/extract_code/syntax_check/health）；部署资产与 `set_backend` 备份。
+- `tests/test_v43_gap_closure.py` 4 passed：CSG 候选交付包全链路（内核→FCStd 编辑联动 undo/redo→STEP 独立复测→4 视图/2 尺寸/3 BOM/0 干涉→manifest SHA256）；公差链+工具 dispatch；模板候选 `bracket_plate`+ADD_BOX+CUT_CYL 原生特征树；非法程序拒绝。
+- 全量回归：**197 passed / 1 failed**（唯一失败 `tests/test_selftest.py::test_endpoints`：本机 SolidWorks 未启动，与 V3.6–V3.8 同一环境依赖）。新增 8 项全过。
+
+### 已知边界
+- **未做真 CAD-Recode GPU 推理**：本机无 CUDA、无 3.08 GB 权重、OCP 8.0.1 与要求的 7.7.2 冲突；需按 `CADRECODE_C_ROUTE_DEPLOY.md` 在免费 GPU（魔搭 A10 24G 36h 等）跑一次并统计白名单命中率。
+- 照片→256×3 点云的多视图重建（VGGT/SfM）未接入；CAD-Recode 权重/代码 CC-BY-NC-4.0 非商用。
+- 翻译器只覆盖 XY 平面轴对齐 box/cylinder 单根 CSG 链；其它 CadQuery 语法需走隔离沙箱 STEP 候选（不可编辑）或人工。
+- 模板候选基体为冻结 STEP（模板内部参数化仍走 `fc_param_tree`），ADD_FRONT_DOOR 为冻结组件；公差链/材料/未注公差须人工给数据确认；交付包不替代视觉判官与人工确认。
+- 开源仓库、Linux/macOS CI 真跑、多零件装配层级未做（P2/需拍板）。
+
+## [3.8.0 生成式候选与四段门禁] — 2026-12-27
+
+- **新增**：`pipeline/gen_adapter.py`（开源生成式/反求 CAD 目录：`CAD-Recode` ICCV2025 CC-BY-NC-4.0、`UniCAD-MLLM` arXiv:2606.05058、`VGGT-CAD` arXiv:2609.21225 IR=0.3020、`VGGT` CVPR2025；运行前置探测与显式接线口，拒绝直接执行模型 Python 源码字符串）；`pipeline/cad_candidate.py`（`cadcmd/1` 受控命令 DSL、build123d/OCP 编译、STEP/GLB 导出与磁盘复检、有界修复、几何感知选帧、参考物定标候选假设族）；`pipeline/gated_pipeline.py`（AI 出候选 → 几何内核校验 → 视觉判官打分 → 人工确认四段式强制门禁 + `pipeline_trace.json` + `confirm_trace` 事后盖章）。
+- **变更**：工具注册 42→45（新增 `upstream_catalog` / `cad_candidate_propose` / `gated_pipeline`），能力矩阵 54→57（version 1.8，`pilot` 26→29），`VERSION` 与 `agent_mcp.SERVER_VERSION` 同步 3.8.0；前序测试中的硬编码工具数/能力数/版本号同步更新。
+- **修复**：`execute_with_repair` 在 raw 程序已合法且要求导出时曾提前返回未导出的内存结果，导致主流程取 `final["step"]` 报 `KeyError`；现改为导出编译后再返回。`gen_adapter.propose_from_upstream` 先拒绝字符串源码再检查运行前置；`runtime_probe` 的 `ready` 判定修正为「GPU 需要时满足 CUDA + 权重已缓存」。
+- **测试与验收**：`_run_v38_measure.py` 实跑：上游 `UPSTREAM_UNAVAILABLE` / `UNSAFE_CODE_REJECTED`；40 组损坏命令 raw 失效率 85.0% → 有界修复 0.0%（修复 34 组）；四段门禁 7 组候选内核 7/7 + 隔离子进程独立 STEP 复测 7/7，视觉 V2 0.7819 放行 / V1 0.3206 阻断；`skip_gates/auto_release` → `GATE_BYPASS_DENIED`；无人工确认阻断，四项清单 + operator 齐备后 `allow`；无标尺强制「仅比例模型，待标定」并阻断绝对毫米。
+- **接线补完（同版）**：`gen_adapter` 新增 `register_backend`/`unregister_backend`/`config_backends`/`provider_status`，支持进程内 callable 与 `SW_AI_NEURAL_BACKEND_CONFIG` 指向的 HTTP JSON 推理服务；`gated_pipeline._stage1_propose` 修复「神经候选未纳入候选集」缺口，合法输出以 `neural_<model>` 进入内核/视觉/人工三段；新增 `tools/neural_infer_server_example.py`（`mock_probe` 明确非神经推理）、`config/neural_backends.example.json`、`NEURAL_BACKEND_GUIDE.md`、`tests/test_v39_neural_backend.py`。
+- **B 方式 HTTP 接入实测（同版）**：正式启用 `config/neural_backends.json`（`cad_recode` → `http://127.0.0.1:8090/infer`，`enabled=true`），HTTP 骨架服务常驻；`_run_v40_http_e2e.py` 实跑默认配置：`neural_cad_recode`（0.8053）与 `cand_00`（0.8034）过内核 + 独立 STEP 复测 + 视觉判官，人工确认前 `delivery_gate=block`，四项清单 + operator 后 `allow`，`skip_gates/auto_release` → `GATE_BYPASS_DENIED`，无标尺探针 `block`。修复两处真实缺陷：① `gen_adapter._call_http_backend` 未采纳服务端自报的 `backend_kind`/`is_neural_inference`，按模板写 `http_json` 时会把 `mock_probe` 误标为 `is_neural_inference=True`；② `visual_judge.judge` 只取 `argmax(area)` 单扇，左右对称双扇面积近等（338212 vs 334042）导致选侧偶然性——旧候选另一扇实测 teal_iou 0.8262，却因取到镜像扇跌至 0.4926 被误拒；改为 `panel_components` 取前 2 扇并按 (teal/window/contour) 加权分配对取最优。V2 0.7819 不变、V1 0.3222 仍拒。新增 `tests/test_v40_http_b_wiring.py`（镜像稳定 + HTTP 全链放行）。
+- **镜像三层修复（V4.1 同版）**：`visual_judge.py` 落地 `panel_group()`（双扇满足并排/纵向重叠≥70%/面积比≥0.6 才作为整门组，组框一次仿射、窗取组框内暗块并集保留左右位置）、`outer_union()`（填充全部外轮廓，修掉多连通域只填最大块的 argmax 缺陷）、`chirality_decision()`（|identity−mirror|≤0.02 → `symmetric_ambiguous` 不宣称方向正确；镜像更优 → `MIRROR_MISMATCH` 阻断）、`asymmetric_anchor_gate()`（层2 锚点门：同侧通过，异侧 `ANCHOR_SIDE_MISMATCH`、缺锚点 `ANCHOR_UNSUPPORTED` 均阻断，未配置如实标 `not_configured/anchor_supported=False`）；`judge()` 改用整门固定对应，`panel_pairing` 降为诊断明细；`agent.visual_judge` 增加可选 `anchor_specs`，`gated_pipeline` 透传 `visual_anchors`。实测：候选 0.7888（0.8176/0.6715/0.9295）放行、V2 0.7490 放行、V1 0.5387 拒绝；合成手性夹具 `chiral_ok`/`MIRROR_MISMATCH`；锚点门同侧/异侧/缺失三分支实测。新增 `tests/test_v41_mirror_chirality.py`（6 passed）；全量回归 189 passed / 1 failed（唯一失败仍为本机 SolidWorks 未启动）。
+- **已知边界**：公开模型均未完成 GPU+权重+兼容 CadQuery/OCP 实跑接线，候选层为本地受控参数假设族而非神经推理；「干净重渲染 CAD → 车间手机随手拍」域迁移未验证；视觉判官沿用 V3.7 主色面板/观察窗代理与包围盒归一化；左右近似对称件不宣称方向正确，真判左右反装须配置层2锚点且候选渲染保留锚点细节；人工确认不替代企业投产签审。
+
+## [3.7.0 P1 视觉闭环] — 2026-12-27
+
+- **新增**：`pipeline/visual_judge.py`（OpenCV 5.0 颜色掩膜与轮廓 IoU、OCP STEP/GLB 正交三维投影、绿蓝红差异热图、`delivery_gate` 数值门）；`pipeline/photo_scale.py`（参考物绝对毫米定标、无标尺强制标注与阻断、棋盘格 `calibrateCamera`、PnP、本质矩阵位姿先验、多视图尺度一致性）；`pipeline/benchmark.py` + `benchmarks/manifest.json`（6 样本公开基准，几何/视觉/可编辑性三组指标与失败率披露）。
+- **变更**：工具注册 39→42（新增 `visual_judge` / `photo_scale` / `benchmark_run`），能力矩阵 51→54（version 1.7，`pilot` 23→26），`VERSION` 与 `agent_mcp.SERVER_VERSION` 同步 3.7.0。
+- **修复**：OCP STEP 三角化此前以单位 `TopLoc_Location()` 读取面网格，忽略装配/实体的面定位，造成 `right`/`iso` 视图相对 GLB 镜像错位；改为取 `face.Location()` 并对节点施加 `Transformation()` 后，GLB 与 STEP 三视图轮廓 IoU 全部 1.0000。
+- **测试与验收**：`tests/test_v37_p1_closure.py` 7 passed in 23.55s；实跑判官 V2 0.7819 放行 / V1 0.3206 阻断；定标 559.0 mm 误差 0.0%；4 视角标定 fx 1192.2（真值 1200，偏差 0.65%）、RMS 0.17 px；基准 6/6 判定正确。
+- **已知边界**：视觉判官以门板主色与观察窗为结构代理，仅做包围盒相似归一化、无相机内参/透视矫正；真实带标尺样本目前仅滚筒筛正面一张，其余为合成正交多视角；不做密集 MVS/SfM 重建；Linux/macOS 仍未真机实跑。
+
+## [3.6.0 第一梯队硬门槛] — 2026-12-27
+
+### 新增 / 能力登记
+直接搬运 FreeCAD 1.1.0（LGPL-2.1+）+ svglib 2.6 + ezdxf 1.4.4 + reportlab 5.0 + svgelements 1.9.6，补齐三项第一梯队硬门槛：
+- `fc_runtime_status`：跨平台无头内核探测（FreeCAD 1.1.0 / OCCT，5 模块齐备、`solidworks_dependent=False`），配套 `.github/workflows/tier1_cross_platform.yml` 三平台 CI 配置。
+- `fc_param_tree`：FreeCAD 原生参数化特征树（Spreadsheet 别名/派生公式 + 7 草图 6 约束 + Part 特征链 + 3 个参数化代理对象 + `UndoMode=1`），输出 `.FCStd` / STEP / `param_tree.json`；改 φ904→1004、长 860→920、孔排 3→4、箍 3→4 全联动，undo/redo 全还原；重开 FCStd 改 φ904→1104 自动重算。
+- `fc_drawing`：TechDraw 主/左/俯 + A-A 剖视四视图 + 2 个有效尺寸 + 3 条 BOM + 精确 B-Rep 干涉检查（5 实体 0 处），导出 DXF / SVG / 中文 A3 PDF，目视检查无越界。
+- `tier1_gate`：按实测证据汇总三项硬门槛等级，Linux/macOS 标 pending，不把 CI 配置谎报为实测。
+- 工具 35→39，能力矩阵 47→51（verified 17 / stable 5 / pilot 23 / blocked 6，`version: 1.6`），`VERSION` 与 `agent_mcp.SERVER_VERSION` 同步 3.6.0。
+
+### 测试与验收
+`tests/test_v36_tier1_gate.py` 6 项全部通过（35.20 s）；全量回归 165 passed / 1 failed（154.46 s，唯一失败 `test_selftest.py::test_endpoints` 因本机 SolidWorks 未启动，与 V3.6 新链路无关）。详见 `V3.6.0_第一梯队硬门槛实测报告.md`。
+
+### 已知边界
+Linux/macOS 仅落地 CI 配置未真机实跑；材料 Q235B 与公差 GB/T 1804-m 为参照值；不产出 SolidWorks 原生 `.SLDDRW`；P1（独立视觉判官、标尺/相机标定、公开基准集）未计入本门禁。
+
+## [3.5.0 开源补足] — 2026-12-26
+
+针对 V3.4.0 复盘列出的 6 条不足，直接搬运/学习开源项目落地无头补足层，并逐项实跑验证；不改 V3.1–V3.4 既有 SW COM 行为。
+
+### 新增 / 能力登记
+
+| # | 工具 / 模块 | 开源后端（许可） | 补足 | 实测 |
+|---|---|---|---|---|
+| 1 | `oss_build` / `pipeline/oss_build.py` | build123d 0.13 (Apache-2.0) + OCP/OpenCascade 8.0 (LGPL-2.1+) + trimesh 5.1 (MIT) | 不足 1/2/4/6：无 SW/GUI 无头建模、4 种参数化拓扑、真实 B-Rep 错排冲孔、STEP+GLB 导出 + `step_verify` 独立数值门 | 4 模板全 ok：`bracket_plate` 4 实体 0.91 s、`drum_screen` 13 实体 464 面 384 真冲孔 23.24 s、`box_flange` 2 实体 0.89 s、`frame_weld` 13 实体 1.38 s；STEP 复测 `valid=True` 且实体数/包围盒一致 |
+| 2 | `oss_series` / `pipeline/oss_series.py` | build123d | 不足 4：参数系列派生 | TCQY63/80/100 三变体包围盒 760×900×1700 / 1000×1000×1700 / 1120×1140×1700，13 实体全部复测一致 |
+| 3 | `oss_photo` / `pipeline/oss_photo.py` | OpenCV 5.0 (Apache-2.0) | 不足 3：照片轮廓与尺寸半自动量取 | 滚筒筛单扇门 559.0×1057.0 mm（人工 559×1060，误差 0.3%）；门窗 243.9×456.3 mm（人工 250×452，误差 2.4%/1.0%）；六边形 6 顶点 |
+| 4 | `oss_preview` / `pipeline/oss_preview.py` + `assets/three.min.js` | three.js r128 (MIT) + trimesh | 不足 5：Z-up 自包含交互 HTML + 无头 Edge 多视角 PNG | 7.89 MB 单文件 HTML（227,880 三角面）+ 5 视角 PNG 全部出图，绕开 SW 内置视图侧翻 |
+
+### 真机暴露并当场修的坑
+
+- build123d 0.13 `export_step` 在 OCP 8.0.1 上报 `TCollection_ExtendedString` 类型错 → 改用 OCP 原生 `STEPControl_Writer`。
+- 径向钻孔工具须一次 `rotate(Axis Y, 90 - deg(a))`；分两次绕 Y/Z 会偏轴、体积差 3.7 倍。
+- `Shape.rotate` 绕世界原点，斜撑须先原点建模、旋转后再平移（修复前框架包围盒外扩至 -462 mm）。
+- `agent.py` 将 `pipeline/` 加入 `sys.path` 导致相对导入失败 → OSS 模块改 `try: from . import … except ImportError: import …` 双模式。
+- Edge 无头 `--screenshot` 中文输出路径静默失败 → ASCII 临时目录 + Python 搬回，URL percent-encoding。
+
+### 测试与验收
+
+新增 `tests/test_v35_oss_bridge.py` 11 项；能力矩阵 43→47（verified 14 / stable 4 / pilot 23 / blocked 6，`version: 1.5`），工具 31→35；MCP 与 `VERSION` 同步 3.5.0；全量 pytest 见 `V3.5.0_开源补足实测报告.md` 与 `_v35_pytest.log`。
+
+### 已知边界
+
+无头层不产出原生 `.SLDPRT/.SLDDRW`；照片定标仍须人工给 `reference_mm`，不做透视矫正与视觉语义闭环（`review.visual_llm` 仍 blocked）；SW COM 原 `connect(close_all=True)` 副作用未改（新路径绕开而非修复）；TCQY 系列为参数派生机制演示，高度未按型号样本逐项调校；Linux 实机未测。
 
 ---
 

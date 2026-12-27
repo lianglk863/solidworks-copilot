@@ -137,13 +137,13 @@ def test_fits_check_fail_closed_and_recommend():
 # ---------------------------------------------------------------- 能力矩阵登记（V3.2）
 def test_capabilities_v32_registration():
     m = capabilities.matrix()
-    assert m["counts"] == {"total": 43, "verified": 13, "stable": 4, "pilot": 20, "blocked": 6}   # V3.4 补全起 43 项
+    assert m["counts"] == {"total": 61, "verified": 17, "stable": 5, "pilot": 33, "blocked": 6}   # V3.8 候选/门禁 +3
     assert capabilities.tool_level("fits_check") == "stable"
     assert capabilities.tool_level("step_verify") == "pilot"
     assert capabilities.tool_level("contract_verify") == "pilot"
     assert capabilities.tool_level("drawing_edit") == "pilot"
     v = capabilities.validate([t["name"] for t in agent.TOOL_SPECS])
-    assert v["ok"] and len(agent.TOOL_SPECS) == 31       # V3.4 补全起 31 个
+    assert v["ok"] and len(agent.TOOL_SPECS) == 49       # V3.4 补全起 31 个，V3.5 +4，V3.6 +4，V3.7 +3，V3.8 +3
     assert capabilities.gate("step_verify")["allowed"] is True
     assert capabilities.gate("review.visual_llm")["allowed"] is False     # blocked 不变
 
@@ -465,6 +465,6 @@ def test_agent_dispatch_v32(step_box, tmp_path):
 
 def test_mcp_version_bumped():
     import agent_mcp
-    assert agent_mcp.SERVER_VERSION == "3.4.0"
+    assert agent_mcp.SERVER_VERSION == "3.10.0"
     assert "fits_check" in agent_mcp.INSTRUCTIONS and "step_verify" in agent_mcp.INSTRUCTIONS
     assert "contract_verify" in agent_mcp.INSTRUCTIONS and "drawing_edit" in agent_mcp.INSTRUCTIONS

@@ -197,11 +197,11 @@ def test_motion_mock_and_paths(tmp_path):
 # ---------------------------------------------------------------- 4) 矩阵与登记
 def test_capabilities_v34_fab_registration():
     m = capabilities.matrix()
-    assert m["counts"] == {"total": 43, "verified": 13, "stable": 4, "pilot": 20, "blocked": 6}
-    assert m["version"] == "1.4"
+    assert m["counts"] == {"total": 61, "verified": 17, "stable": 5, "pilot": 33, "blocked": 6}
+    assert m["version"] == "2.0"
     v = capabilities.validate([t["name"] for t in agent.TOOL_SPECS])
     assert v["ok"], v
-    assert len(agent.TOOL_SPECS) == 31 and len(agent.tool_schemas()) == 31
+    assert len(agent.TOOL_SPECS) == 49 and len(agent.tool_schemas()) == 49
     # 3 个新工具 pilot
     for t in ("sheetmetal_build", "weldment_build", "motion_sim"):
         assert capabilities.tool_level(t) == "pilot" and capabilities.gate(t)["allowed"] is True

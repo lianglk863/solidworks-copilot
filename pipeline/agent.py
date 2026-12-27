@@ -44,7 +44,271 @@ import capabilities  # noqa: E402
 import spec as spec_mod  # noqa: E402
 import trust  # noqa: E402
 
+# V3.5 开源无头补足层（build123d/OCP + OpenCV + three.js；与 SolidWorks COM 完全解耦）
+try:
+    import oss_build  # noqa: E402
+    import oss_series  # noqa: E402
+    import oss_photo  # noqa: E402
+    import oss_preview  # noqa: E402
+    _OSS_IMPORT_ERR = ""
+except Exception as _e:  # pragma: no cover - 依赖缺失时给明确降级
+    oss_build = oss_series = oss_photo = oss_preview = None
+    _OSS_IMPORT_ERR = repr(_e)
+
+# V3.6 第一梯队硬门槛（FreeCAD 1.1 无头：跨平台内核 / 参数化特征树 / TechDraw 工程图）
+try:
+    import fc_runtime  # noqa: E402
+    import fc_param  # noqa: E402
+    import fc_drawing  # noqa: E402
+    import tier1_gate  # noqa: E402
+    _FC_IMPORT_ERR = ""
+except Exception as _e:  # pragma: no cover
+    fc_runtime = fc_param = fc_drawing = tier1_gate = None
+    _FC_IMPORT_ERR = repr(_e)
+
+# V3.7 P1 视觉闭环（独立视觉判官 / 标尺与相机标定 / 公开基准）
+try:
+    import visual_judge  # noqa: E402
+    import photo_scale  # noqa: E402
+    import benchmark  # noqa: E402
+    _P1_IMPORT_ERR = ""
+except Exception as _e:  # pragma: no cover
+    visual_judge = photo_scale = benchmark = None
+    _P1_IMPORT_ERR = repr(_e)
+
+# V3.8 AI 候选初模 + 四段式强制门禁（生成式适配 / 受控命令序列 / 内核-视觉-人工确认）
+try:
+    import gen_adapter  # noqa: E402
+    import cad_candidate  # noqa: E402
+    import gated_pipeline  # noqa: E402
+    _V38_IMPORT_ERR = ""
+except Exception as _e:  # pragma: no cover
+    gen_adapter = cad_candidate = gated_pipeline = None
+    _V38_IMPORT_ERR = repr(_e)
+
+
+# V3.9 C 路线与缺口补齐（CadQuery 安全翻译 / 候选可编辑特征树 / 交付包）
+try:
+    import cadquery_translator  # noqa: E402
+    import candidate_fc  # noqa: E402
+    import delivery_package  # noqa: E402
+    _V39_IMPORT_ERR = ""
+except Exception as _e:  # pragma: no cover
+    cadquery_translator = candidate_fc = delivery_package = None
+    _V39_IMPORT_ERR = repr(_e)
+
+
+def _v39_unavailable():
+    return {"ok": False, "status": "failed", "code": "V39_BACKEND_MISSING",
+            "text": "V3.9 模块不可用：%s" % _V39_IMPORT_ERR}
+
+# V3.10 装配层级（多零件配合/BOM树/爆炸图）与 CadQuery 隔离沙箱
+try:
+    import assembly_package  # noqa: E402
+    import sandbox_exec  # noqa: E402
+    _V310_IMPORT_ERR = ""
+except Exception as _e:  # pragma: no cover
+    assembly_package = sandbox_exec = None
+    _V310_IMPORT_ERR = repr(_e)
+
+
+def _v310_unavailable():
+    return {"ok": False, "status": "failed", "code": "V310_BACKEND_MISSING",
+            "text": "V3.10 模块不可用：%s" % _V310_IMPORT_ERR}
+
+
+def _oss_unavailable():
+    return {"ok": False, "status": "failed", "code": "OSS_BACKEND_MISSING",
+            "text": "开源无头后端不可用：%s" % _OSS_IMPORT_ERR}
+
+
+def tool_oss_build(spec=None, out_dir=None, verify=True):
+    if oss_build is None:
+        return _oss_unavailable()
+    return oss_build.build(spec or {}, out_dir=out_dir, verify=verify)
+
+
+def tool_oss_series(spec=None, out_dir=None, verify=True):
+    if oss_series is None:
+        return _oss_unavailable()
+    return oss_series.derive(spec or {}, out_dir=out_dir, verify=verify)
+
+
+def tool_oss_photo(image_path="", reference_mm=None, reference_px=None,
+                   color="teal", roi=None, out_annotated=None):
+    if oss_photo is None:
+        return _oss_unavailable()
+    return oss_photo.measure_photo(image_path, reference_mm=reference_mm,
+                                   reference_px=reference_px, color=color,
+                                   roi=roi, out_annotated=out_annotated)
+
+
+def tool_oss_preview(glb_path="", out_html="", out_dir=None, shots=True, views=None):
+    if oss_preview is None:
+        return _oss_unavailable()
+    return oss_preview.preview(glb_path, out_html, out_dir=out_dir, shots=shots,
+                               views=tuple(views) if views else
+                               ("iso", "front", "right", "top", "rear"))
+
+def _fc_unavailable():
+    return {"ok": False, "status": "failed", "code": "FREECAD_BACKEND_MISSING",
+            "text": "FreeCAD 无头后端不可用：%s" % _FC_IMPORT_ERR}
+
+
+def tool_fc_runtime_status():
+    if fc_runtime is None:
+        return _fc_unavailable()
+    info = fc_runtime.runtime_info()
+    info["status"] = "ok" if info.get("ok") else "failed"
+    info["text"] = ("跨平台无头内核：FreeCAD %s / OCCT，模块 %s，不依赖 SolidWorks"
+                    % (info.get("version"), ",".join(info.get("modules", [])))) if info.get("ok") else info.get("text", "")
+    return info
+
+
+def tool_fc_param_tree(spec=None, out_dir=None, verify=True):
+    if fc_param is None:
+        return _fc_unavailable()
+    r = fc_param.build_param_tree(spec or {}, out_dir=out_dir, verify=verify)
+    r.setdefault("status", "ok" if r.get("ok") else "failed")
+    return r
+
+
+def tool_fc_drawing(spec=None, out_dir=None):
+    if fc_drawing is None:
+        return _fc_unavailable()
+    r = fc_drawing.make_drawing(spec or {}, out_dir=out_dir)
+    r.setdefault("status", "ok" if r.get("ok") else "failed")
+    return r
+
+
+def tool_tier1_gate():
+    if tier1_gate is None:
+        return _fc_unavailable()
+    r = tier1_gate.status()
+    r["status"] = "ok" if r.get("ok") else "failed"
+    r["text"] = "第一梯队硬门槛状态：%s" % r.get("tier", "")
+    return r
+
+
+def _p1_unavailable():
+    return {"ok": False, "status": "failed", "code": "P1_BACKEND_MISSING",
+            "text": "P1 视觉闭环后端不可用：%s" % _P1_IMPORT_ERR}
+
+
+def tool_visual_judge(photo_path="", candidate_path="", step_path=None,
+                      view="front", roi=None, thresholds=None, out_dir=None, label="candidate",
+                      anchor_specs=None):
+    if visual_judge is None:
+        return _p1_unavailable()
+    r = visual_judge.judge(photo_path, candidate_path, step_path=step_path, view=view,
+                           roi=roi, thresholds=thresholds, out_dir=out_dir, label=label,
+                           anchor_specs=anchor_specs)
+    r.setdefault("status", "ok" if r.get("ok") else "failed")
+    return r
+
+
+def tool_photo_scale(image_path="", reference_mm=None, reference_px=None,
+                     color="teal", roi=None, out_annotated=None):
+    if photo_scale is None:
+        return _p1_unavailable()
+    return photo_scale.scale_from_reference(image_path, reference_mm=reference_mm,
+                                            reference_px=reference_px, color=color,
+                                            roi=roi, out_annotated=out_annotated)
+
+
+def tool_benchmark_run(out_dir=None, manifest_path=None, regenerate=True):
+    if benchmark is None:
+        return _p1_unavailable()
+    r = benchmark.run(out_dir=out_dir, manifest_path=manifest_path, regenerate=regenerate)
+    r["status"] = "ok" if r.get("ok") else "rejected"
+    return r
+
+
+def _v38_unavailable():
+    return {"ok": False, "status": "failed", "code": "V38_BACKEND_MISSING",
+            "text": "V3.8 候选/门禁后端不可用：%s" % _V38_IMPORT_ERR}
+
+
+def tool_upstream_catalog():
+    if gen_adapter is None:
+        return _v38_unavailable()
+    return gen_adapter.upstream_catalog()
+
+
+def tool_cad_candidate_propose(photo_path=None, reference_mm=None, reference_px=None,
+                               template="drum_screen", n_candidates=3,
+                               upstream_model=None, allow_upstream=False,
+                               view_paths=None, candidate_programs=None):
+    if cad_candidate is None or gen_adapter is None:
+        return _v38_unavailable()
+    adapter = None
+    if upstream_model:
+        adapter = gen_adapter.propose_from_upstream(
+            upstream_model, observation={"photo_path": photo_path,
+                                         "reference_mm": reference_mm,
+                                         "reference_px": reference_px},
+            allow_upstream=allow_upstream)
+    r = cad_candidate.local_propose(
+        photo_path=photo_path, reference_mm=reference_mm, reference_px=reference_px,
+        template=template, n_candidates=n_candidates, view_paths=view_paths,
+        extra_programs=candidate_programs)
+    r["upstream_adapter"] = adapter
+    r["status"] = "ok" if r.get("ok") else "rejected"
+    r["auto_release_allowed"] = False
+    return r
+
+
+def tool_gated_pipeline(spec=None, out_dir=None):
+    if gated_pipeline is None:
+        return _v38_unavailable()
+    r = gated_pipeline.run(spec or {}, out_dir=out_dir)
+    r.setdefault("status", "ok" if r.get("ok") else "rejected")
+    return r
+
+
+def tool_cadquery_translate(code="", max_chars=None):
+    if cadquery_translator is None:
+        return _v39_unavailable()
+    r = cadquery_translator.translate(code, max_chars=max_chars or cadquery_translator.MAX_CODE_CHARS)
+    r.setdefault("status", "ok" if r.get("ok") else "rejected")
+    return r
+
+
+def tool_candidate_delivery(program=None, out_dir=None, name="candidate_delivery",
+                            title=None, drawing_number=None, tolerance=None,
+                            edit=None, do_drawing=True):
+    if delivery_package is None:
+        return _v39_unavailable()
+    if not isinstance(program, dict):
+        return {"ok": False, "status": "rejected", "code": "PROGRAM_REQUIRED",
+                "text": "candidate_delivery 需要 cadcmd/1 program 对象"}
+    r = delivery_package.build_delivery(
+        program, out_dir=out_dir, name=name, title=title, drawing_number=drawing_number,
+        tolerance=tolerance, edit=edit, do_drawing=do_drawing)
+    r.setdefault("status", "ok" if r.get("ok") else "failed")
+    return r
+
+
 DEFAULT_OUT_ROOT = r"D:\deliverables\接收项目\2026-12-23\pipeline_out"
+def tool_sandbox_execute(code="", out_dir=None, name="sandbox", timeout_s=None):
+    if sandbox_exec is None:
+        return _v310_unavailable()
+    r = sandbox_exec.execute_cadquery(code, out_dir=out_dir, name=name,
+                                      timeout=int(timeout_s or sandbox_exec.DEFAULT_TIMEOUT))
+    r.setdefault("status", "ok" if r.get("ok") else "rejected")
+    return r
+
+
+def tool_assembly_delivery(parts=None, mates=None, tree=None, out_dir=None, name="assembly",
+                           explode=None):
+    if assembly_package is None:
+        return _v310_unavailable()
+    r = assembly_package.build_assembly(parts or [], mates=mates, tree=tree, out_dir=out_dir,
+                                        name=name, explode=explode)
+    r.setdefault("status", "ok" if r.get("ok") else "failed")
+    return r
+
+
 AGENT_SPEC_PATH = os.path.join(HERE, "specs", "agent_last_spec.json")
 LOG_DIR = os.path.join(ROOT, "logs")
 MCP_LOG = os.path.join(LOG_DIR, "agent_mcp.log")
@@ -1140,6 +1404,141 @@ TOOL_SPECS = [
          "spec": {"type": "object", "description": "{duration:2.0, gravity:{strength:9.8}, motor:{kind:'rotary', component:'gusset-1', face:'plane', speed:0.5, reverse:false}}；gravity/motor 至少给一个"},
          "out_path": {"type": "string", "description": "副本输出路径（可选；默认 <源名>_motion.SLDASM，必须不存在）"},
          "mock": {"type": "boolean", "description": "只校验规格、不连 SolidWorks（可选）"}}, "required": ["file_path", "spec"]}},
+    {"name": "oss_build", "fn": tool_oss_build,
+     "description": "无头开源参数化建模（pilot，build123d + OCP/OpenCascade，完全不连 SolidWorks、可在无桌面/CI 运行）：4 种参数化拓扑模板 bracket_plate / drum_screen / box_flange / frame_weld；drum_screen 含真实 B-Rep 错排冲孔筛筒（非贴图）。导出 STEP（OCP）+ GLB（trimesh），并调用隔离 venv 的 step_verify 独立复测实体数与包围盒一致才判 ok。",
+     "parameters": {"type": "object", "properties": {
+         "spec": {"type": "object", "description": "{template:'drum_screen'|'bracket_plate'|'box_flange'|'frame_weld', params:{...}, name:'...'}；params 覆盖 DEFAULTS，如 drum_screen 可给 body_w/body_d/drum_od/hole_r/hole_cols/hole_rows"},
+         "out_dir": {"type": "string", "description": "输出目录（可选，默认工作目录）"},
+         "verify": {"type": "boolean", "description": "是否跑 STEP 独立复测（默认 true）"}}, "required": ["spec"]}},
+    {"name": "oss_series", "fn": tool_oss_series,
+     "description": "参数系列派生（pilot）：同一模板给定 base_params 与多个 variants，逐个无头重生成 STEP/GLB，输出尺寸/体积对照表并逐个过 STEP 独立复测；内置 TCQY63/80/100 参照系列（pipeline/oss_series.py::TCQY_SERIES）。",
+     "parameters": {"type": "object", "properties": {
+         "spec": {"type": "object", "description": "{template:'...', base_params:{...}, variants:[{name:'...', params:{...}}]}（最多 12 个变体）"},
+         "out_dir": {"type": "string", "description": "系列输出根目录"},
+         "verify": {"type": "boolean", "description": "是否逐个 STEP 独立复测（默认 true）"}}, "required": ["spec"]}},
+    {"name": "oss_photo", "fn": tool_oss_photo,
+     "description": "照片轮廓与尺寸半自动量取（pilot，OpenCV）：颜色掩膜 + 最大连通域 + 逐行边界 + 六/多边形逼近 + 中位色。必须人工给定 reference_mm 与 reference_px 完成定标（无标尺照片不编造绝对尺寸）；返回像素/毫米包围盒、逐行尺寸与可选标注图。不做透视矫正与视觉语义判断。",
+     "parameters": {"type": "object", "properties": {
+         "image_path": {"type": "string", "description": "照片绝对路径（jpg/png）"},
+         "reference_mm": {"type": "number", "description": "定标基准实际长度 mm（人工给定）"},
+         "reference_px": {"type": "number", "description": "该基准在图中的像素长度（不填则用连通域宽度）"},
+         "color": {"type": "string", "description": "teal | white | dark（默认 teal）"},
+         "roi": {"type": "array", "items": {"type": "integer"}, "description": "裁剪区 [x0,y0,x1,y1]（可选）"},
+         "out_annotated": {"type": "string", "description": "标注图输出路径（可选）"}}, "required": ["image_path"]}},
+    {"name": "oss_preview", "fn": tool_oss_preview,
+     "description": "自包含 Three.js 交互预览 + 多视角 PNG（pilot，three.js r128 / MIT）：从 GLB 生成单文件 HTML，内嵌 three.min.js 与三角网数据，Z-up 相机自适应包围盒（不出现 SolidWorks 内置视图侧翻）；支持等轴测/正视/左右/俯/后侧、自动旋转与线框，并可用无头 Edge/Chrome 批量出 PNG。",
+     "parameters": {"type": "object", "properties": {
+         "glb_path": {"type": "string", "description": "oss_build 产出的 .glb 路径"},
+         "out_html": {"type": "string", "description": "自包含交互 HTML 输出路径"},
+         "out_dir": {"type": "string", "description": "多视角 PNG 输出目录（可选）"},
+         "shots": {"type": "boolean", "description": "是否无头截图（默认 true）"},
+         "views": {"type": "array", "items": {"type": "string"}, "description": "视角列表 iso/front/right/left/top/rear（可选）"}}, "required": ["glb_path", "out_html"]}},
+    {"name": "fc_runtime_status", "fn": tool_fc_runtime_status,
+     "description": "跨平台无头内核状态（verified，FreeCAD 1.1 / OCCT 无头）：探测 FreeCAD 版本、Sketcher/Spreadsheet/TechDraw/Part 模块与 solidworks_dependent=False；支持环境变量 FREECAD_PYTHON/FREECAD_HOME 覆盖，适配 Windows/Linux/macOS 与 CI。",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "fc_param_tree", "fn": tool_fc_param_tree,
+     "description": "FreeCAD 原生参数化特征树（verified）：Spreadsheet 别名与派生公式 + Sketcher 约束 + Part 特征链 + 参数化阵列/冲孔代理，UndoMode=1 事务撤销重做；输出可编辑 .FCStd、STEP 与依赖图 JSON；给定 edit 时实测改参联动 + undo/redo 并按数值门独立复测 STEP。",
+     "parameters": {"type": "object", "properties": {
+         "spec": {"type": "object", "description": "{params:{drum_od,drum_len,hole_rows,hoop_n,...}, edit:{...}, name:'...'}；edit 用于事务改参联动实测"},
+         "out_dir": {"type": "string", "description": "输出目录"},
+         "verify": {"type": "boolean", "description": "是否独立复测 STEP（默认 true）"}}, "required": []}},
+    {"name": "fc_drawing", "fn": tool_fc_drawing,
+     "description": "TechDraw 国标工程图与制造交付（verified）：输入 .FCStd，无头生成主视/左视/俯视/A-A 剖视四视图、自动尺寸标注、ISO A3 图框、BOM 明细表与精确 B-Rep 装配干涉检查；导出 DXF/SVG/PDF（中文 PDF 用 STSong-Light），四视图 Up-to-date + 有效尺寸 + BOM 数值门全过才判 ok。",
+     "parameters": {"type": "object", "properties": {
+         "spec": {"type": "object", "description": "{fcstd:'...', name:'...', title:'...', drawing_number:'...', scale:0.12, interference:true}"},
+         "out_dir": {"type": "string", "description": "输出目录"}}, "required": ["spec"]}},
+    {"name": "tier1_gate", "fn": tool_tier1_gate,
+     "description": "第一梯队硬门槛证据状态（只读）：按实测文件与运行探测汇总跨平台内核、真参数化特征树、工程图三项等级；未真机的 Linux/macOS 明确标 pending，不把 CI 配置谎报为实测。",
+     "parameters": {"type": "object", "properties": {}}},
+    {"name": "visual_judge", "fn": tool_visual_judge,
+     "description": "独立视觉判官（pilot，OpenCV 5.0 + OCP）：把照片↔渲染↔STEP 三维投影比对变成数值门，输出主色门板/观察窗/轮廓/三维投影 IoU 与绿蓝红差异热图；低于阈值 delivery_gate=block，不得交付。仅做包围盒相似归一化，不做相机标定。",
+     "parameters": {"type": "object", "properties": {
+         "photo_path": {"type": "string", "description": "真实照片绝对路径"},
+         "candidate_path": {"type": "string", "description": "候选彩色渲染图或投影图路径"},
+         "step_path": {"type": "string", "description": "候选 STEP 三维模型路径（可选，提供时增加三维投影 IoU 证据）"},
+         "view": {"type": "string", "description": "STEP 投影视角 front/rear/right/left/top/iso（默认 front）"},
+         "roi": {"type": "array", "items": {"type": "integer"}, "description": "照片裁剪区（可选）"},
+         "thresholds": {"type": "object", "description": "覆盖默认数值门 teal_iou/window_iou/contour_iou/projection_iou（可选）"},
+         "anchor_specs": {"type": "array", "items": {"type": "object"},
+                          "description": "层2 不对称锚点配置（可选）：[{id,color:'dark'|'light_gray' 或 color_rgb+tolerance, expected_side?:'left'|'right'}]；配置后缺锚点不会默认通过"},
+         "out_dir": {"type": "string", "description": "差异热图与判定 JSON 输出目录"},
+         "label": {"type": "string", "description": "输出文件前缀（默认 candidate）"}},
+         "required": ["photo_path", "candidate_path"]}},
+    {"name": "photo_scale", "fn": tool_photo_scale,
+     "description": "标尺定标与交付门禁（pilot，OpenCV 5.0）：给定已知毫米参考物与像素长度，量取绝对毫米比例与量化误差；无标尺时强制返回「仅比例模型，待标定」并 delivery_gate=block，绝不编造绝对尺寸。配套 photo_scale.calibrate_camera_from_views / pose_from_known_points / essential_pose_from_correspondences 支持多视角内参与位姿标定。",
+     "parameters": {"type": "object", "properties": {
+         "image_path": {"type": "string", "description": "照片绝对路径"},
+         "reference_mm": {"type": "number", "description": "参考物实际长度 mm（不填则强制比例模型标注并阻断）"},
+         "reference_px": {"type": "number", "description": "参考物像素长度（不填则用主色连通域宽度）"},
+         "color": {"type": "string", "description": "teal | white | dark（默认 teal）"},
+         "roi": {"type": "array", "items": {"type": "integer"}, "description": "裁剪区 [x0,y0,x1,y1]（可选）"},
+         "out_annotated": {"type": "string", "description": "标注图输出路径（可选）"}},
+         "required": ["image_path"]}},
+    {"name": "benchmark_run", "fn": tool_benchmark_run,
+     "description": "带标尺多视角工业件公开基准（pilot）：按 benchmarks/manifest.json 复跑真实定标样本、V1 返工负样本、OSS 参数扰动多视角样本与异拓扑负探针，输出几何(Chamfer/3D IoU/B-Rep)、视觉(判官 IoU)、可编辑性(参数树联动)三组指标、通过/失败率与门禁准确率，公开失败样本。",
+     "parameters": {"type": "object", "properties": {
+         "out_dir": {"type": "string", "description": "基准输出目录（可选）"},
+         "manifest_path": {"type": "string", "description": "样本清单 JSON（可选，默认 benchmarks/manifest.json）"},
+         "regenerate": {"type": "boolean", "description": "是否重新生成合成多视角样本（默认 true）"}},
+         "required": []}},
+    {"name": "upstream_catalog", "fn": tool_upstream_catalog,
+     "description": "生成式/反求 CAD 开源模型目录与本机运行前置探测（pilot）：登记 CAD-Recode / UniCAD-MLLM / VGGT-CAD / VGGT 的许可、训练数据、评测基准、命令序列失效率与 GPU/权重/CadQuery 兼容性；未实跑接线前明确返回 needs_adapter，不伪造神经推理结果。",
+     "parameters": {"type": "object", "properties": {}, "required": []}},
+    {"name": "cad_candidate_propose", "fn": tool_cad_candidate_propose,
+     "description": "受控 CAD 候选初模提议（pilot）：学习 CAD-Recode/UniCAD-MLLM 可执行程序与 VGGT-CAD 几何感知选帧思路，输出 cadcmd/1 命令序列假设族；有标尺时按参考物反推候选尺寸，无标尺强制「仅比例模型，待标定」；不自动出图。",
+     "parameters": {"type": "object", "properties": {
+         "photo_path": {"type": "string", "description": "现场照片路径（可选）"},
+         "reference_mm": {"type": "number", "description": "参考物实际长度 mm（可选，缺省阻断绝对毫米）"},
+         "reference_px": {"type": "number", "description": "参考物像素长度（可选）"},
+         "template": {"type": "string", "description": "OSS 参数模板（默认 drum_screen）"},
+         "n_candidates": {"type": "integer", "description": "候选假设数量 1~5（默认 3）"},
+         "upstream_model": {"type": "string", "description": "指定外部生成式模型 id（可选，未接线返回 needs_adapter）"},
+         "allow_upstream": {"type": "boolean", "description": "显式允许调用外部模型（默认 false）"},
+         "view_paths": {"type": "array", "items": {"type": "string"}, "description": "多视角图像路径（可选，触发几何感知选帧）"},
+         "candidate_programs": {"type": "array", "items": {"type": "object"}, "description": "外部生成的 cadcmd/1 候选程序数组（可选）"}},
+         "required": []}},
+    {"name": "gated_pipeline", "fn": tool_gated_pipeline,
+     "description": "四段式强制门禁（pilot）：AI出候选 → OCP/STEP 几何内核校验 → 独立视觉判官打分 → 人工确认（operator+四项检查清单）；skip_gates/auto_release 一律拒绝，无人工确认或标尺不足时 delivery_gate=block，输出完整 pipeline_trace.json。",
+     "parameters": {"type": "object", "properties": {
+         "spec": {"type": "object", "description": "{photo_path, reference_mm, reference_px, template, n_candidates, candidate_programs, candidate_files:[{step,render}], upstream_model, view_paths, view, gt_step, visual_thresholds, human_confirm, operator, confirm_checklist, confirm_note, verify_independent_step}"},
+         "out_dir": {"type": "string", "description": "门禁证据输出目录"}},
+         "required": ["spec"]}},
+    {"name": "cadquery_translate", "fn": tool_cadquery_translate,
+     "description": "C 路线安全翻译（pilot）：把 CAD-Recode 等生成的 CadQuery Python 源码经纯 AST 白名单翻译为 cadcmd/1 generic_csg 程序（仅轴对齐 box/cylinder 的 cut/union 单根 CSG 链），绝不执行输入代码；白名单外 fail-closed 返回 UNSUPPORTED_CADQUERY 与行号原因。",
+     "parameters": {"type": "object", "properties": {
+         "code": {"type": "string", "description": "CadQuery Python 源码文本（模型输出）"},
+         "max_chars": {"type": "integer", "description": "源码长度上限（默认 20000）"}},
+         "required": ["code"]}},
+    {"name": "candidate_delivery", "fn": tool_candidate_delivery,
+     "description": "候选工程交付包（pilot）：cadcmd/1 候选 → OCP 内核 STEP + FreeCAD 原生可编辑特征树（Spreadsheet 别名 + Part::Box/Cylinder/Cut 表达式 + undo/redo 实测）+ 三视图/A-A 剖视国标图纸 + BOM + 干涉检查 + 可选公差链；未提供公差链时 needs_input，不编造；仍需视觉判官与人工确认。",
+     "parameters": {"type": "object", "properties": {
+         "program": {"type": "object", "description": "cadcmd/1 程序对象"},
+         "out_dir": {"type": "string", "description": "输出目录"},
+         "name": {"type": "string", "description": "产物名前缀（默认 candidate_delivery）"},
+         "title": {"type": "string", "description": "图纸标题（可选）"},
+         "drawing_number": {"type": "string", "description": "图号（可选）"},
+         "tolerance": {"type": "object", "description": "公差链输入（tolerance_chain.check 格式，可选）"},
+         "edit": {"type": "object", "description": "编辑联动实测覆盖 {alias, value}（可选）"},
+         "do_drawing": {"type": "boolean", "description": "是否出二维工程图（默认 true）"}},
+         "required": ["program"]}},
+    {"name": "sandbox_execute", "fn": tool_sandbox_execute,
+     "description": "CadQuery 源码隔离沙箱执行（pilot，承接翻译器覆盖不到的模型输出）：AST 白名单预检 → 独立子进程(-I/临时cwd/最小环境/超时强杀) → 受限 builtins 与导入白名单执行 → 导出 STEP → OCP 内核复检；诚实标注为进程级隔离（非容器/非网络隔离）；仍须视觉判官与人工确认。",
+     "parameters": {"type": "object", "properties": {
+         "code": {"type": "string", "description": "CadQuery Python 源码（模型输出）"},
+         "out_dir": {"type": "string", "description": "输出目录"},
+         "name": {"type": "string", "description": "产物名前缀（默认 sandbox）"},
+         "timeout_s": {"type": "integer", "description": "超时秒数（默认 30）"}},
+         "required": ["code"]}},
+    {"name": "assembly_delivery", "fn": tool_assembly_delivery,
+     "description": "装配层级交付（pilot）：多零件（cadcmd/1 候选或 STEP）+ 轴对齐配合约束（fix/mate/coaxial）确定性求解（冲突/欠约束 fail-closed）→ FreeCAD App::Part 层级装配 FCStd → 两两干涉 → BOM 树与汇总 → 爆炸视图 FCStd/STEP/等轴测 SVG；仍需人工确认。",
+     "parameters": {"type": "object", "properties": {
+         "parts": {"type": "array", "description": "[{name, program?|step?, material?}]"},
+         "mates": {"type": "array", "description": "配合约束 [fix|mate|coaxial]"},
+         "tree": {"type": "object", "description": "BOM 结构树 {name, children:[{name,children}|{part,qty}]}"},
+         "explode": {"type": "object", "description": "{mode:'direction'|'radial', direction:[x,y,z], spacing_mm}"},
+         "out_dir": {"type": "string", "description": "输出目录"},
+         "name": {"type": "string", "description": "产物名前缀（默认 assembly）"}},
+         "required": ["parts"]}},
 ]
 
 _TOOLS = {t["name"]: t for t in TOOL_SPECS}

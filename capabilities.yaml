@@ -1,5 +1,5 @@
-version: '1.4'
-updated: '2026-12-26'
+version: '2.0'
+updated: '2026-12-27'
 policy: Tool success != Task success：每个能力必须标明证据等级；blocked 一律返回 CAPABILITY_GAP，不谎报成功；没有真机/实测证据的能力不得标 verified。
 levels:
   verified: 有离线确定性测试 + 真机/实跑日志证据，可对外承诺
@@ -265,3 +265,111 @@ entries:
   title: 多智能体视觉复核
   evidence: V3.1 无视觉模型凭证；V3.3 已建数值门前置（solid_metrics：数值不过不许进视觉层）+ 五角色评审（role_review）挂点，视觉层本身仍未接入
   limitation: 无视觉模型 API key 与调用预算，不接 Anthropic/视觉 API；solid_metrics 的 visual_layer 只输出 blocked；图纸复核走 drawing_check 确定性规则 + 人工目检
+- id: oss_build
+  kind: tool
+  level: verified
+  title: 无头开源参数化建模（build123d + OCP/OpenCascade）
+  evidence: V3.5 实跑 _oss_verify：4 模板 bracket_plate/drum_screen/box_flange/frame_weld 全部 ok；drum_screen 13 实体 464 面含 384 个真实错排冲孔，23.2 s；每个 STEP 经 step_verify 独立复测 valid=True 且实体数/包围盒与本地一致；tests/test_v35_oss_bridge.py
+  limitation: 仅 4 种参数化拓扑；不产出原生 .SLDPRT/.SLDDRW；冲孔数量过大时耗时显著增长；需 Python 3.10+ 与 build123d/OCP/trimesh
+- id: oss_series
+  kind: tool
+  level: pilot
+  title: 参数系列派生（同模板多变体重生成）
+  evidence: V3.5 实跑 TCQY63/80/100 三变体：包围盒 760x900x1700 / 1000x1000x1700 / 1120x1140x1700，13 实体全部 STEP 独立复测一致，69.9 s
+  limitation: 变体上限 12；仅改变参数值，不自动做结构拓扑切换或尺寸约束求解
+- id: oss_photo
+  kind: tool
+  level: pilot
+  title: 照片颜色连通域轮廓与尺寸半自动量取（OpenCV）
+  evidence: V3.5 实跑滚筒筛正面照：单扇门自动量取 559.0x1057.0 mm（V2 人工 559x1060，误差 0.3%）；门窗 243.9x456.3 mm（人工 250x452，误差 2.4%/1.0%）；六边形轮廓 6 顶点与人工判读一致
+  limitation: 必须人工给 reference_mm/reference_px 定标；未做相机内参/透视矫正；不做视觉语义闭环（review.visual_llm 仍 blocked）
+- id: oss_preview
+  kind: tool
+  level: pilot
+  title: 自包含 Three.js 交互预览与多视角无头出图
+  evidence: V3.5 实跑 drum_screen.glb → 7.89 MB 单文件 HTML（227880 三角面）+ 无头 Edge 5 视角 PNG（iso/front/right/top/rear）；Z-up 相机自适应包围盒
+  limitation: 基于三角网，不保留 B-Rep 特征树/PMI；需本机 Edge/Chrome 才能批量截图；无内嵌 three.min.js 时需联网加载 CDN
+- id: fc_runtime_status
+  kind: tool
+  level: verified
+  title: 跨平台 FreeCAD 无头内核探测（第一梯队硬门槛 1）
+  evidence: V3.6 实跑 pipeline/fc_runtime.py：FreeCAD 1.1.0 / OCCT headless，Part/Sketcher/Spreadsheet/TechDraw 五模块可用、solidworks_dependent=False；Windows 真机全程无 SW COM 参与
+  limitation: Linux/macOS 仅落地 .github/workflows/tier1_cross_platform.yml，未在真机实跑；需 FREECAD_PYTHON/FREECAD_HOME 或标准安装路径
+- id: fc_param_tree
+  kind: tool
+  level: verified
+  title: FreeCAD 原生参数化特征树与表达式联动（第一梯队硬门槛 2）
+  evidence: V3.6 实跑 _v36_verify/param：20 对象 / 7 草图 / 6 约束 / 30 表达式、UndoMode=1；改 drum_od 904→1004、drum_len 860→920、hole_rows 3→4、hoop_n 3→4，内径/环距/孔阵半径/体积/面数同步变化，undo 全还原、redo 全恢复；STEP 独立复测 valid=True 5 solids；重开 FCStd 后 Proxy 恢复且改参重算成立（904→1104 体积 14.53M→17.77M）
+  limitation: 自定义参数化代理需 pipeline/fc_proxy.py 在 sys.path 方可重开重算；当前仅滚筒筛参数树模板，未覆盖所有 V3.5 拓扑
+- id: fc_drawing
+  kind: tool
+  level: verified
+  title: TechDraw 四视图工程图 + 尺寸/BOM/干涉检查（第一梯队硬门槛 3）
+  evidence: V3.6 实跑 _v36_verify/drawing：主/左/俯/A-A 剖视 Up-to-date、2 个有效尺寸（φ1040/357 mm）、3 条 BOM、5 实体精确 B-Rep 干涉 0 处；DXF 220753 B / SVG 48907 B / PDF 15053 B（中文 STSong-Light，目视检查布局无越界）
+  limitation: 材料/公差为参照值需投产前人工确认；不产出 SolidWorks 原生 .SLDDRW；自动选边标注仅覆盖最大直线与最大圆
+- id: tier1_gate
+  kind: tool
+  level: stable
+  title: 第一梯队硬门槛证据门禁（只读汇总）
+  evidence: pipeline/tier1_gate.py 按实测 FCStd/参数树/DXF/SVG/PDF 与运行时探测逐项判级，不把未真机平台谎报为 verified；tests/test_v36_tier1_gate.py
+  limitation: 只读汇总，不替代 P1（独立视觉判官、标尺/相机标定、公开基准集；P1 已由 visual_judge/photo_scale/benchmark_run 提供 pilot 级实现）
+- id: visual_judge
+  kind: tool
+  level: pilot
+  title: 独立视觉判官（照片↔渲染↔STEP 三维投影数值门）
+  evidence: V3.7 实跑 _v37_verify/judge：滚筒筛现场照 vs V2 渲染+STEP，门板 IoU 0.8038 / 观察窗 IoU 0.6568 / STEP 投影 IoU 0.7868，综合 0.7819 放行；V1 返工初版 0.3206 且三项视觉指标全不达标被阻断。V4.1 镜像三层修复实测（_v41_verify/v41_measure.json）：整门联合归一化+固定对应+显式手性，候选 0.7888（0.8176/0.6715/0.9295）放行、V2 0.7490 放行、V1 0.5387 拒绝；对称件标 symmetric_ambiguous/mirror_verified=false；合成镜像夹具触发 MIRROR_MISMATCH；层2 锚点门同侧通过、异侧/缺锚点阻断
+  limitation: 整门联合包围盒归一化，无相机内参/透视矫正；以主色门板与观察窗为结构代理，不覆盖全部零部件语义；左右近似对称件（|identity-mirror|<=0.02）不宣称方向正确，真判左右反装须配置层2不对称锚点且候选渲染保留锚点细节；无标尺不推绝对毫米
+- id: photo_scale
+  kind: tool
+  level: pilot
+  title: 标尺定标与多视角相机标定门禁
+  evidence: V3.7 实跑：559 mm/550 px 定标得 1.016364 mm/px，门宽 559.0 mm（误差 0.0%）、门高 1057.0 mm（对照 1060 mm 误差 0.3%）；无标尺强制标注「仅比例模型，待标定」并阻断；4 视角棋盘格标定 fx=1192.2/fy=1192.0（真值 1200，偏差 0.65%，RMS 0.17 px）；PnP RMSE 0.0 px；本质矩阵内点 85%
+  limitation: 不输出密集 MVS/SfM 重建；车间弱纹理手机照需人工贴标尺或给定参考物；棋盘格标定依赖清晰角点
+- id: benchmark_run
+  kind: tool
+  level: pilot
+  title: 带标尺多视角工业件公开基准与失败率披露
+  evidence: V3.7 实跑 benchmarks/manifest.json：6 样本（真实定标 V2、V1 返工负样本、bracket_plate/box_flange/frame_weld 三组带标尺多视角参数扰动、异拓扑负探针）门禁准确率 1.0000 / 误放行 0 / 误拒绝 0；几何 Chamfer 2.679~10.207 mm、3D IoU 0.9052~0.9527、B-Rep 全有效；视觉 IoU 0.925~0.9958；可编辑性 20 对象/30 表达式/联动+undo+redo 全通过
+  limitation: 合成样本为正交投影+参数扰动而非车间照片；真实定标样本目前仅滚筒筛正面一张；可编辑性沿用 V3.6 FreeCAD 实测证据，Linux/macOS 未真机实跑
+- id: upstream_catalog
+  kind: tool
+  level: pilot
+  title: 生成式/反求 CAD 开源模型目录与诚实适配边界
+  evidence: V3.8 实跑 pipeline/gen_adapter.py：登记 CAD-Recode(ICCV2025, CC-BY-NC-4.0, Qwen2-1.5B→CadQuery)、UniCAD-MLLM(arXiv:2606.05058, Qwen2-VL-2B→CadQuery)、VGGT-CAD(arXiv:2609.21225, VideoCAD 重渲染基准, IR=0.3020)、VGGT(CVPR2025)；本机 CUDA=False、CadQuery/OCP 不兼容、权重未缓存，默认返回 needs_adapter/UPSTREAM_UNAVAILABLE，拒绝直接执行模型输出的 Python 源码字符串；已打通 register_backend 与 SW_AI_NEURAL_BACKEND_CONFIG/HTTP 后端接线，provider_status 可查接线状态；B 方式 HTTP 配置后端已启用（config/neural_backends.json → 127.0.0.1:8090），服务端自报 backend_kind 优先于配置传输标签，http_json 模板下 mock_probe 仍标 is_neural_inference=False（_v40_verify/http_e2e.json）
+  limitation: 未完成 GPU+权重+兼容 CadQuery 实跑接线前不产出神经候选；干净重渲染基准向车间手机随手拍迁移未验证；CAD-Recode 权重/数据集非商用
+- id: cad_candidate_propose
+  kind: tool
+  level: pilot
+  title: cadcmd/1 受控候选初模提议与命令序列有界修复
+  evidence: V3.8 实跑 pipeline/cad_candidate.py：滚筒筛正面照 559mm/550px 定标反推门宽/门高，输出含真实八边形双扇门与观察窗 B-Rep 的候选假设族；40 组确定性损坏命令 raw 失效率 85.0% → 有界修复后 0.0%（34 组触发修复）；几何感知选帧按清晰度/覆盖率/冗余度打分
+  limitation: 并非神经生成，而是参数假设族；无标尺强制「仅比例模型，待标定」；只支持 4 个 OSS 模板与受限命令集，禁止 eval 任意 Python
+- id: gated_pipeline
+  kind: tool
+  level: pilot
+  title: AI出候选→几何内核→视觉判官→人工确认四段式强制门禁
+  evidence: V3.8 实跑 pipeline/gated_pipeline.py 与 _run_v38_measure.py：skip_gates/auto_release 返回 GATE_BYPASS_DENIED；OCP BRepCheck+磁盘 STEP 复检+隔离子进程独立复测；V2 正对照视觉放行、V1 负对照阻断；无人工确认/清单不全 delivery_gate=block，齐备后仅对已过前序门者放行；无标尺强制仅比例模型阻断绝对毫米；外部/神经后端合法 cadcmd/1 候选以 neural_<model> 纳入内核与视觉门禁；B 方式 HTTP 后端实测（_run_v40_http_e2e.py / _v40_verify/http_e2e.json）：neural_cad_recode 0.8053、cand_00 0.8034 过内核+独立 STEP 复测+视觉判官，人工确认前 block、四项清单+operator 后 allow
+  limitation: 人工确认只是责任人与清单证据，不替代企业投产签审；视觉判官沿用包围盒相似归一化与主色面板代理特征（双开对称门按 2 个主色连通域配对取最优，消除选侧偶然性）；生成式模型未接线时候选来自本地受控提议
+- id: cadquery_translate
+  kind: tool
+  level: pilot
+  title: C 路线安全翻译：CadQuery Python 源码→cadcmd/1 generic_csg（纯 AST 白名单）
+  evidence: V3.9 实测 tests/test_v42_c_route.py：合法 CSG 单根链（box/cut(cylinder)/union(box)）翻译为 3 条 generic_csg 命令并经 OCP 编译，体积 61989.4 mm³ 与解析值 100×60×10−π·8²·10+20×20×10 一致（误差<2 mm³）、STEP 复检有效；10 类白名单外输入（import os/for/def/fillet/faces/cutThruAll/双独立根/非字面量参数/YZ 平面/空串）全部 UNSUPPORTED_CADQUERY 拒绝且未执行任何输入代码；HTTP 后端返回 cadquery_code 经 gen_adapter 翻译进入程序（program_source=cadquery_translated），白名单外返回 UPSTREAM_TRANSLATE_FAILED；GPU 服务端 tools/cadrecode/server.py 只返回源码文本、不 exec（validate_points 256×3/语法体检/health 实测）
+  limitation: 仅覆盖轴对齐 XY 平面 box/cylinder 的单根 cut/union CSG；草图约束、扫掠、倒角、圆角、多根复合体一律拒绝，需走隔离沙箱 STEP 候选或人工；CAD-Recode 权重/代码 CC-BY-NC-4.0 非商用；本机无 CUDA/权重/兼容 OCP，真模型推理需外部 GPU 服务（未在本机实跑）
+- id: candidate_delivery
+  kind: tool
+  level: pilot
+  title: 候选工程交付包：cadcmd/1→STEP+FreeCAD 可编辑特征树+国标图纸/BOM/干涉+公差链
+  evidence: V3.9 实测 tests/test_v43_gap_closure.py 与 _v39_verify：CadQuery 翻译候选全链路通过——内核编译体积 65989.4 mm³、FreeCAD 8 对象/23 别名单元格/23 条表达式/4 条原生特征、改 op00_lx 100→125 体积 65989.4→79989.4、undo 还原 65989.4、redo 79989.4、FCStd 重开一致、STEP 独立复测通过；TechDraw 4 视图(主/左/俯/A-A 剖视) + 2 尺寸 + 3 条 BOM + 干涉 0 处，DXF/SVG/PDF 均>1KB，gate 三项全过；模板候选（bracket_plate+ADD_BOX+CUT_CYL）冻结基体+原生 Part::Box/Cylinder/Cut/MultiFuse 特征树体积与编译一致；公差链给定后计算、未给定 needs_input；manifest 记录 SHA256 与 limits
+  limitation: 模板基体以冻结 STEP 作为 BaseTemplate（模板内部参数化编辑走 V3.6 fc_param_tree），仅 ADD/CUT 图元为原生可编辑特征；ADD_FRONT_DOOR 以冻结组件进 BOM；图纸材料 Q235B/未注公差 GB/T 1804-m 为占位参照；交付包不替代视觉判官与人工确认，不自动放行投产
+- id: sandbox_execute
+  kind: tool
+  level: pilot
+  title: CadQuery 源码隔离沙箱执行（AST 预检 + 独立子进程 + 受限运行环境 + STEP 内核复检）
+  evidence: V3.10 实测 tests/test_v44_assembly_sandbox.py 与 _v310_verify/sandbox：合法 CadQuery 盒-孔-圆柱链在子进程(-I/临时cwd/最小环境/超时强杀)导出 STEP 体积 55460.4 mm³ 与解析值 100×60×10−π·15²×5−π×8²×5 一致并经 OCP 内核复检；静态白名单拒绝 import os / open(...) / 下划线属性 / with / 装饰器等且宿主未产生任何被写文件；垫片未实现的 fillet 如实返回 CQ_SHIM_UNSUPPORTED；isolation 字段自报 level=process_guarded、network_isolated=false、filesystem_isolated=false
+  limitation: 非容器/非网络隔离（本机无 Docker）；执行引擎为 OCP 直连垫片，仅覆盖 box/cylinder/sphere/circle/rect/extrude/cutBlind/cutThruAll/cut/union/faces(>Z/<Z)/workplane/translate/val，其余构造 CQ_SHIM_UNSUPPORTED；沙箱产物是 STEP 候选，不还原成 cadcmd/1 程序，仍须视觉判官与人工确认
+- id: assembly_delivery
+  kind: tool
+  level: pilot
+  title: 装配层级交付：多零件配合求解 + App::Part 装配 + 干涉 + BOM 树 + 爆炸视图
+  evidence: V3.10 实测 tests/test_v44_assembly_sandbox.py 与 _v310_verify/assembly：3 零件（base/plate/pin）3 条配合求解得 plate z=9.0、pin z=22.0，装配 FCStd 重开一致（3 App::Part 组/3 Part::Feature）；两两干涉 0 处；BOM 树 2 子层 3 行（实例 4、体积 70116.792 mm³、质量 0.5594 kg 占位）；爆炸图方向模式偏移 0/30/60 mm，输出 FCStd+STEP+等轴测 SVG(132 KB)；欠约束、配合冲突、输入非法均 fail-closed 返回明确码
+  limitation: 配合仅轴对齐平移（不含角度/同轴度/距离/自由度分析）；质量按 Q235B 占位密度估算；装配层级是结构与展示层面的打通，不含装配工艺/公差链装配分析；仍需人工确认
