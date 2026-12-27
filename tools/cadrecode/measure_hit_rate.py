@@ -2,7 +2,8 @@
 """CAD-Recode 真实命中率测量工具（V3.10）。
 
 流程：真实几何 STEP → 表面面积加权采样 → 归一化点云 256×3（[-1,1]³）
-     → POST /infer（tools/cadrecode/server.py 或云端 GPU 服务）
+     → POST /infer，请求体与 server.py / gen_adapter 同一契约：
+       {"model": "cad_recode", "observation": {"points": [[x,y,z], ... 256 个]}}
      → 拿回 CadQuery 源码 → 本机纯 AST 翻译器（cadquery_translator）
      → 统计 TRANSLATED（翻译成功）与各失败码（UNSUPPORTED_CADQUERY 等）比例。
 可选 --with-sandbox：翻译失败样本再走隔离沙箱（sandbox_exec），单独统计
@@ -20,6 +21,7 @@ import os
 import random
 import sys
 import time
+import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -166,7 +168,22 @@ def evaluate(samples, endpoint, timeout=180, with_sandbox=False, out_dir=None):
                "elapsed_ms": None}
         t0 = time.time()
         try:
-            body = _post(endpoint, {"model": "cad_recode", "points": s["points"]}, timeout)
+            body = _post(endpoint, {"model": "cad_recode",
+                                    "observation": {"points": s["points"]}}, timeout)
+        except urllib.error.HTTPError as e:
+            detail, err_body = "", {}
+            try:
+                detail = e.read().decode("utf-8", "replace")
+                err_body = json.loads(detail)
+            except Exception:
+                pass
+            row.update(outcome="HTTP_ERROR", code="HTTP_ERROR", http_status=int(e.code),
+                       is_neural_inference=err_body.get("is_neural_inference"),
+                       backend_kind=err_body.get("backend_kind"),
+                       error=("%r %s" % (e, detail[:300])).strip()[:300],
+                       elapsed_ms=int((time.time() - t0) * 1000))
+            rows.append(row)
+            continue
         except Exception as e:
             row.update(outcome="HTTP_ERROR", code="HTTP_ERROR", error=repr(e)[:200],
                        elapsed_ms=int((time.time() - t0) * 1000))
@@ -208,14 +225,19 @@ def evaluate(samples, endpoint, timeout=180, with_sandbox=False, out_dir=None):
     for r in rows:
         counts[r["outcome"]] = counts.get(r["outcome"], 0) + 1
     n_http_ok = sum(1 for r in rows if r["outcome"] not in ("HTTP_ERROR", "SAMPLE_BUILD_FAILED"))
-    n_neural = sum(1 for r in rows if r.get("is_neural_inference") is True)
+    answered = [r for r in rows if r.get("is_neural_inference") is not None]
+    n_neural = sum(1 for r in answered if r["is_neural_inference"] is True)
+    n_code = sum(1 for r in rows
+                 if r["outcome"] in ("TRANSLATED", "TRANSLATE_FAILED", "SANDBOX_OK"))
     n_trans = counts.get("TRANSLATED", 0)
     n_sbx = counts.get("SANDBOX_OK", 0)
     report = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "endpoint": endpoint, "samples": n, "http_ok": n_http_ok,
+        "code_outputs": n_code,
+        "server_flagged_rows": len(answered),
         "server_claims_neural": n_neural,
-        "is_neural_inference": bool(n > 0 and n_neural == n),
+        "is_neural_inference": bool(answered) and n_neural == len(answered),
         "counts": counts,
         "translate_hit_rate": round(n_trans / n, 4) if n else None,
         "sandbox_rescue_rate": round(n_sbx / n, 4) if n else None,
@@ -225,7 +247,8 @@ def evaluate(samples, endpoint, timeout=180, with_sandbox=False, out_dir=None):
         "rows": rows,
         "limits": [
             "命中率=翻译器接受的模型输出/样本总数；翻译通过≠几何正确，仍需内核/判官核对",
-            "is_neural_inference 取服务端自报；桩服务为 false，只有真实 GPU 服务才为 true",
+            "is_neural_inference 取服务端自报：所有带自报字段的回答都为 true 才为 true"
+            "（含 502 EMPTY_OUTPUT 响应）；桩服务为 false",
             "样本为本项目基准件表面采样归一化点云（256 点），与官方 DeepCAD/Fusion360 评测分布不同，仅作迁移性参考",
         ],
     }
@@ -258,8 +281,19 @@ def self_test(out_dir):
         def do_POST(self):
             ln = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(ln).decode("utf-8"))
-            pts = body.get("points") or []
+            obs = body.get("observation") or {}
+            pts = obs.get("points") or []
             ok_pts = (len(pts) == 256 and all(len(p) == 3 for p in pts))
+            # 与 tools/cadrecode/server.py 同契约：{model, observation:{points}}；契约不符按真实服务那样回 400
+            if not ok_pts or body.get("model") != "cad_recode":
+                data = json.dumps({"ok": False, "code": "BAD_POINTS",
+                                   "error": "need {model, observation:{points:256x3}}"}).encode("utf-8")
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             idx = str(self.server.seq % 6)
             self.server.seq += 1
             code_txt, _ = _STUB_CODES.get(idx, ("", "x"))

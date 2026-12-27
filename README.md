@@ -1,6 +1,20 @@
-# SolidWorks Copilot V3.11.0
+# SolidWorks Copilot V3.12.0
 
 给 SolidWorks 2023 配的本地「带教 + 交图把关 + 确认后替你干」工具。定位一句话：**AI 设计辅助人工作图**——人做决定、人点确认，机器负责查状态、给带数值的步骤、按设计单出图出料、并把每次交付的证据链落盘。
+
+## V3.12.0 真实 GPU 推理实测（2026-12-27）
+
+把 V3.10 留白的「真实 GPU 命中率」补成本机实测：RTX 2080 8GB 上以官方 CAD-Recode v1.5（权重 SHA256 `6fe6acab…a05d6c` 与 HF 一致）+ Qwen2-1.5B tokenizer 起本地 `server.py`（torch 2.14.1+cu126 / transformers 4.47.1 / bf16 / 768 token），`measure_hit_rate.py --with-sandbox` 跑 5 个基准件；工具/能力计数不变（49 / 61 / version 2.0），版本 3.12.0。
+
+| 项 | 实跑结果 |
+|---|---|
+| 推理环境（`/health` 自报） | `device=cuda`、`loaded=true`、模型加载 7.87 s；GPU 占用 5562 MiB / 8192 MiB（含桌面约 1.9 GB），torch 分配 2.88 GB；`is_neural_inference=true`（5/5 行服务端自报，含 1 条 502 截断） |
+| 5 样本真实命中率 | `samples=5, http_ok=4, code_outputs=4`；`counts={TRANSLATE_FAILED:4, HTTP_ERROR:1}`；**translate_hit_rate=0.0（0/5）**、`sandbox_rescue_rate=0.0`、`combined_rate=0.0`；耗时 124.98 s（单样本生成 13.5–31.5 s，约 24 tok/s） |
+| 为什么 0 命中（真实输出分布） | 4 条有效源码都是 `w0=cq.Workplane('ZX'/'XY', origin=…).sketch().segment(...).arc(...).close().assemble().finalize().extrude(...)` 链：`AST_TOO_LARGE`×2（627/696 节点 > 500 上限）、`UNSUPPORTED_CADQUERY`×2（`ZX` 平面 / `.sketch()`）；沙箱 4 条全失败（`CQ_SHIM_UNSUPPORTED`×2、`SANDBOX_EXEC_ERROR`×2）；1 条（drum_screen）768 token 打满未出结束标记 → 502 `EMPTY_OUTPUT` |
+| 实跑暴露并修复的 3 处契约问题 | ① `measure_hit_rate.py` 请求体原为顶层 `points`，与 `server.py`/`gen_adapter` 的 `{model, observation:{points}}` 不一致 → 首跑 5/5 被 400 拒；已改同契约，桩服务同步校契约 ② `server.py` 502 `EMPTY_OUTPUT` 补 `is_neural_inference=true`/`device`/`elapsed_s`；测量端从 `HTTPError` 体读回自报，`is_neural_inference` 改为“所有带自报的回答都为 true” ③ `extract_model_class.py` 过滤 demo 专用 import（open3d/trimesh/cadquery/pytorch3d/numpy 等 8 行），抽出的模块只依赖 torch/transformers |
+| 回归 | 新增 `tests/test_v46_gpu_measure_contract.py`（3 项：请求契约 / 502 自报 / 抽取过滤）；`--self-test` 桩复测仍 5 样本 `TRANSLATED 1 / TRANSLATE_FAILED 4`、`is_neural_inference=false`；全量 pytest 见交付报告 |
+
+诚实边界：样本为本项目 5 个基准件（非官方 DeepCAD/Fusion360 测试集），采样是面积加权随机顺序（官方用 FPS），结论只代表「本机 + 本基准 + 768 token」；0 命中说明当前翻译器/沙箱覆盖不了模型的真实输出风格（草图段-弧-拉伸链），不代表模型无能力；权重许可 CC-BY-NC-4.0 仅研究评估用。详见 `V3.12.0_真实GPU推理实测报告.md`。
 
 ## V3.11.0 沙箱→可编辑特征树回退路径（2026-12-27）
 

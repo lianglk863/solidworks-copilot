@@ -132,8 +132,17 @@ def infer(points, max_new_tokens=None):
                 "backend_kind": "cad_recode_error"}, 500
     code = extract_code(decoded)
     if not code:
-        return {"ok": False, "code": "EMPTY_OUTPUT", "error": "解码结果缺少起止标记",
-                "backend_kind": "cad_recode_unavailable"}, 502
+        # 模型确实跑了（GPU 神经推理发生了），只是没吐出起止标记（常见：768 token 上限截断）
+        rec = {"ts": round(time.time(), 1), "seconds": round(time.time() - t0, 2),
+               "chars": 0, "syntax_ok": False, "device": dev, "max_new_tokens": n}
+        with _LOCK:
+            HISTORY.append(rec)
+            del HISTORY[:-50]
+        return {"ok": False, "code": "EMPTY_OUTPUT",
+                "error": "解码结果缺少起止标记（可能达到 max_new_tokens=%d 截断）" % n,
+                "device": dev, "elapsed_s": rec["seconds"],
+                "backend_kind": "cad_recode_v1.5_%s" % dev,
+                "is_neural_inference": True}, 502
     chk = syntax_check(code)
     rec = {"ts": round(time.time(), 1), "seconds": round(time.time() - t0, 2),
            "chars": len(code), "syntax_ok": chk["ok"], "device": dev, "max_new_tokens": n}

@@ -4,12 +4,13 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**3.11.0**（2026-12-27）。
+- 当前版本：**3.12.0**（2026-12-27）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| [3.12.0 真实 GPU 推理实测](#3120-真实-gpu-推理实测--2026-12-27) | 2026-12-27 | 本机 RTX 2080 8GB 真跑 CAD-Recode v1.5 + `server.py`：5 基准样本 `is_neural_inference=true`（5/5 自报）、`translate_hit_rate=0.0`、`sandbox_rescue_rate=0.0`；实测暴露并修 3 处契约：`measure_hit_rate.py` 请求体改成 `{model, observation:{points}}`、`server.py` 502 `EMPTY_OUTPUT` 带 `is_neural_inference=true`/`device`/`elapsed_s` 且测量端读回、`extract_model_class.py` 过滤 demo 专用 import；新增 `test_v46_gpu_measure_contract.py` 3 项；VERSION 3.12.0 |
 | [3.11.0 沙箱→可编辑特征树回退](#3110-沙箱可编辑特征树回退路径--2026-12-27) | 2026-12-27 | 新增 `pipeline/sandbox_feature.py`（沙箱 trace→cadcmd/1 generic_csg + 体积交叉校验 ≤0.005 + 可选 to_fcstd）；`_cq_shim.py` 记录 CSG 图元 trace；`gen_adapter` 沙箱成功优先 `program_source=sandbox_trace_rebuilt`、失败降级 `sandbox_step`+`editable_rebuild`；`sandbox_execute` 工具返回 `feature_program`/`feature_rebuild`；工具 49/能力 61 不变，VERSION 3.11.0 |
 | [3.10.0 装配层级与隔离沙箱](#3100-装配层级多零件配合bom-树爆炸图--隔离沙箱执行2026-12-27) | 2026-12-27 | 新增 `assembly_delivery`（多零件配合求解 fix/mate/coaxial、App::Part 层级装配、干涉、BOM 树、爆炸 FCStd+STEP+SVG）与 `sandbox_execute`（AST 预检+`-I` 子进程+受限运行环境+OCP 内核复检；`gen_adapter` allow_sandbox 承接翻译失败输出）；`tools/cadrecode/measure_hit_rate.py` 命中率测量（桩自检通过，真实 GPU 未跑）；工具 47→49、能力 59→61（version 2.0） |
 | [3.9.0 C 路线套件与缺口补齐](#390-c-路线套件与缺口补齐--2026-12-27) | 2026-12-27 | C 路线部署套件（Dockerfile/server/extract/Colab/set_backend）+ CadQuery→`cadcmd/1` 纯 AST 白名单翻译器 `cadquery_translate`（generic_csg，实测拒绝 10 类白名单外输入）；`candidate_delivery` 候选→可编辑 FreeCAD 特征树（Spreadsheet+原生 Part 特征+undo/redo）+ 图纸/BOM/干涉/公差链 + manifest；工具 45→47、能力 57→59（version 1.9）；文档 `CADRECODE_C_ROUTE_DEPLOY.md`、`V3.9.0_C路线与缺口补齐实测报告.md`；全量 197 passed / 1 failed（SW 未启动） |
@@ -38,6 +39,28 @@
 | [1.0.0](#100--2026-12-24) | 2026-12-24 | 首个正式打包版本：V1 面板基线（只读状态/建议卡/白名单采纳/交图体检/T3/T4/交付门禁/权限分级/真机验收/GD&T/DFM/自启与 TaskPane） |
 
 ---
+
+## [3.12.0 真实 GPU 推理实测] — 2026-12-27
+
+### 新增（实测数据，非新工具）
+- 本机 RTX 2080 8GB（驱动 560.94 / CUDA 12.6）真跑官方 `filapro/cad-recode-v1.5`（3,087,786,824 B，SHA256 `6fe6acab9baf5ce03cc529750ea0adba14d0e25df642d8642993952061a05d6c` 与 HF LFS 一致）+ `Qwen/Qwen2-1.5B` tokenizer；专用环境 `D:\workbuddy_envs\cadrecode_gpu`（torch 2.14.1+cu126、transformers 4.47.1、bf16；RTX 2080（sm_75）无 flash-attn 走默认注意力，加载 7.87 s，显存 5562/8192 MiB）。
+- `measure_hit_rate.py --with-sandbox` 真实结果（`report.json`）：`samples=5, http_ok=4, code_outputs=4, server_flagged_rows=5, server_claims_neural=5, is_neural_inference=true, counts={TRANSLATE_FAILED:4, HTTP_ERROR:1}, translate_hit_rate=0.0, sandbox_rescue_rate=0.0, combined_rate=0.0, elapsed_s=124.98`。
+- 逐样本：drum_screen 768 token 打满未出结束标记 → 502 `EMPTY_OUTPUT`；bracket_plate `AST_TOO_LARGE`（627>500）；box_flange `UNSUPPORTED_CADQUERY`（`ZX` 平面）；csg_block_hole `UNSUPPORTED_CADQUERY`（`.sketch()`）；csg_plate_boss `AST_TOO_LARGE`（696>500）；沙箱 4 条全失败（`CQ_SHIM_UNSUPPORTED`×2、`SANDBOX_EXEC_ERROR`×2）。模型真实输出风格是 `Workplane('ZX'/'XY', origin=…).sketch().segment(...).arc(...).close().assemble().finalize().extrude(...)`。
+
+### 修复（真实首跑暴露的契约问题）
+- `tools/cadrecode/measure_hit_rate.py`：请求体由顶层 `points` 改为 `{"model": "cad_recode", "observation": {"points": [...]}}`（与 `server.py`/`gen_adapter._call_http_backend` 同契约，原写法被真实服务 400 `BAD_POINTS` 5/5 拒）；`HTTPError` 读响应体解析 `code/is_neural_inference/backend_kind` 存 `http_status`；报告级 `is_neural_inference` 改为“所有带自报字段的回答都为 true”（新增 `code_outputs`、`server_flagged_rows`）；`--self-test` 桩服务改为同契约校验（不符回 400）。
+- `tools/cadrecode/server.py`：`EMPTY_OUTPUT` 502 响应补 `device/elapsed_s/is_neural_inference=true` 与 `backend_kind=cad_recode_v1.5_<dev>`，并记入 `/health` 的 `recent`。
+- `tools/cadrecode/extract_model_class.py`：抽取时过滤 demo 可视化/评测 import（`open3d/trimesh/skimage/cadquery/matplotlib/scipy/pytorch3d/numpy`，实测去掉 8 行），产出模块只依赖 `torch`/`transformers`，直接可被 `server.py` 导入。
+
+### 测试
+- 新增 `tests/test_v46_gpu_measure_contract.py` 3 项：抽取过滤 demo import；请求体契约 + 502 自报读回 + 报告级 `is_neural_inference=true`；`server.infer` 直接单测 `EMPTY_OUTPUT`（`is_neural_inference=true`）与成功路径。
+- `measure_hit_rate.py --self-test` 复跑：5 样本、`TRANSLATED 1 / TRANSLATE_FAILED 4`、`stub=true`、`is_neural_inference=false`。
+- 版本断言同步 3.11.0→3.12.0（5 个测试文件）。
+
+### 已知边界
+- 5 个样本来自本项目基准模板（drum_screen/bracket_plate/box_flange/csg_block_hole/csg_plate_boss），不是官方 DeepCAD/Fusion360 测试集；点云为面积加权随机采样（官方用 FPS 排序），结论仅代表「本机 + 本基准 + 768 token」。
+- 命中率 0 表示翻译器/沙箱当前覆盖不了模型真实输出的草图-段-弧-拉伸风格，不代表模型无能力；`server.py` 的 768 token 上限对长程序会截断（1/5）。
+- 权重/模型码 CC-BY-NC-4.0（非商用，仅研究评估）；本仓库不内嵌官方源码与权重。
 
 ## [3.11.0 沙箱→可编辑特征树回退路径] — 2026-12-27
 

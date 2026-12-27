@@ -361,7 +361,7 @@ def test_agent_dispatch_v34(tmp_path):
 
 def test_mcp_and_version_v34():
     import agent_mcp
-    assert agent_mcp.SERVER_VERSION == "3.11.0"
-    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.11.0"
+    assert agent_mcp.SERVER_VERSION == "3.12.0"
+    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.12.0"
     for kw in ("cad_build", "sw_export", "drawing_annotate", "assembly_op", "sw_addins"):
         assert kw in agent_mcp.INSTRUCTIONS

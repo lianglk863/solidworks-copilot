@@ -24,7 +24,7 @@ for _p in (ROOT, HERE):
 import agent  # noqa: E402
 
 SERVER_NAME = "solidworks-copilot-agent"
-SERVER_VERSION = "3.11.0"
+SERVER_VERSION = "3.12.0"
 PROTOCOL_VERSION = "2024-11-05"
 INSTRUCTIONS = (
     "SolidWorks Copilot 自建智能体（AI 设计辅助人工作图）。"

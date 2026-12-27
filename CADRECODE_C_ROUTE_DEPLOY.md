@@ -1,6 +1,8 @@
 # C 路线：真实 CAD-Recode 部署接入说明（GPU / 权重 / 隔离 / 翻译器）
 
-日期：2026-12-27｜版本：3.9.0｜适用项目：`solidworks-copilot`
+日期：2026-12-27｜版本：3.9.0（V3.12.0 补测，见下）｜适用项目：`solidworks-copilot`
+
+> **2026-12-27 后续（V3.12.0）已在本机 GPU 实测**：本机带 RTX 2080 8GB，已本地起 `server.py` 真跑 `filapro/cad-recode-v1.5`（权重 `hf-mirror` 下载，SHA256 `6fe6acab…a05d6c` 与 HF 一致）+ Qwen2-1.5B tokenizer。5 个基准样本：`is_neural_inference=true`（5/5 自报）、**`translate_hit_rate=0.0`（0/5）**、`sandbox_rescue_rate=0.0`——4 条有效源码（语法均 ok）全是 `Workplane('ZX'/'XY').sketch().segment().arc()…extrude()` 草图链，被翻译器拒（`AST_TOO_LARGE`×2 / `UNSUPPORTED_CADQUERY`×2），1 条 768 token 截断（502 `EMPTY_OUTPUT`）。同轮修 3 处契约：`measure_hit_rate.py` 请求体改 `{model, observation:{points}}`、`server.py` 502 带 `is_neural_inference=true`/`device`/`elapsed_s`、`extract_model_class.py` 过滤 demo import。详见 `V3.12.0_真实GPU推理实测报告.md`；下文第五节「未实测」第 1、3 条已被该轮覆盖。
 
 ---
 
