@@ -20,12 +20,13 @@ import os
 import time
 
 try:
-    from . import cad_candidate, fc_runtime
+    from . import cad_candidate, fc_runtime, tolerance_chain as tolerance_chain_mod
 except ImportError:
     import cad_candidate
     import fc_runtime
+    import tolerance_chain as tolerance_chain_mod
 
-_TYPES = ("fix", "mate", "coaxial")
+_TYPES = ("fix", "mate", "coaxial", "angle")
 
 
 def _sha256(path):
@@ -56,10 +57,17 @@ def _validate(parts, mates):
         if not isinstance(m, dict) or m.get("type") not in _TYPES:
             errs.append({"code": "MATE_BAD_TYPE", "index": i, "message": "配合类型须为 %s" % (", ".join(_TYPES))})
             continue
-        refs = [m.get("part")] if m["type"] == "fix" else [m.get("a"), m.get("b")]
+        if m["type"] == "angle" and m.get("part") is None and m.get("b") is None:
+            errs.append({"code": "MATE_BAD_ANGLE", "index": i, "message": "angle 配合须给 part 或 b"})
+            continue
+        refs = ([m.get("part")] if m["type"] == "fix"
+                else [m.get("part") or m.get("b")] if m["type"] == "angle"
+                else [m.get("a"), m.get("b")])
         for r in refs:
             if r not in seen:
                 errs.append({"code": "MATE_UNKNOWN_PART", "index": i, "part": r})
+        if m["type"] == "angle" and m.get("deg") is None:
+            errs.append({"code": "MATE_BAD_ANGLE", "index": i, "message": "angle 配合须给 deg"})
     return errs
 
 
@@ -90,7 +98,7 @@ def _validate_tree(tree, names):
 
 
 def build_assembly(parts, mates=None, tree=None, out_dir=None, name="assembly",
-                   explode=None, timeout=600):
+                   explode=None, timeout=600, instance_placements=None, tolerance_chain=None):
     """构建装配交付包；返回结构化结果（含 manifest 路径）。"""
     out_dir = os.path.abspath(out_dir or os.getcwd())
     os.makedirs(out_dir, exist_ok=True)
@@ -135,6 +143,8 @@ def build_assembly(parts, mates=None, tree=None, out_dir=None, name="assembly",
     # 2) FreeCAD 无头：求解 + 装配 + BOM + 干涉 + 爆炸
     payload = {"out_dir": out_dir, "name": name, "parts": wparts, "mates": mates or [],
                "tree": tree, "explode": explode or {}}
+    if instance_placements is not None:
+        payload["instance_placements"] = instance_placements
     r = fc_runtime.run_worker("assembly", payload, timeout=timeout)
     if not r.get("ok"):
         res["stages"]["assembly_worker"] = {"ok": False, "code": r.get("code") or "ASSEMBLY_WORKER_FAILED",
@@ -147,8 +157,20 @@ def build_assembly(parts, mates=None, tree=None, out_dir=None, name="assembly",
         return res
 
     res["stages"]["mate_solve"] = {"ok": True, "placed": r["placement"],
+                                   "rotation": r.get("rotation"),
+                                   "rot_constrained": r.get("rot_constrained"),
                                    "trace_count": len((r.get("solve") or {}).get("trace") or []),
                                    "floating": []}
+    res["stages"]["dof_analysis"] = dict(r.get("dof_analysis") or {})
+    res["qty_realization"] = r.get("qty_realization") or "bom_only"
+    if tolerance_chain is not None:
+        tc = tolerance_chain_mod.check(tolerance_chain)
+        res["stages"]["tolerance_chain"] = tc
+        if not tc.get("ok"):
+            res["code"] = "ASSEMBLY_TOLERANCE_CHAIN_FAILED"
+            res["text"] = "装配尺寸链校验未过：%s" % (tc.get("code") or tc.get("detail"))
+            res["manifest"] = _write_manifest(out_dir, name, res)
+            return res
     res["stages"]["assembly_fcstd"] = {"ok": bool((r.get("reopen") or {}).get("ok")),
                                        "fcstd": r["fcstd"], "reopen": r.get("reopen"),
                                        "objects": r.get("objects")}
@@ -166,6 +188,7 @@ def build_assembly(parts, mates=None, tree=None, out_dir=None, name="assembly",
                                       "fcstd": ex.get("fcstd"), "step": ex.get("step"),
                                       "svg": ex.get("svg"), "error": ex.get("error") or ex.get("svg_error")}
     res["totals"] = r.get("totals")
+    res["dof_analysis"] = r.get("dof_analysis")
     res["assembly_bbox_mm"] = r.get("assembly_bbox_mm")
     for k, pth in (("assembly_fcstd", r.get("fcstd")), ("exploded_fcstd", ex.get("fcstd")),
                    ("exploded_step", ex.get("step")), ("exploded_svg", ex.get("svg"))):
@@ -202,7 +225,10 @@ def _write_manifest(out_dir, name, res):
     data["generated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
     data["limits"] = [
         "AI 候选初模不得跳过硬门禁直接投产；仍需人工确认",
-        "配合仅支持轴对齐平移（fix/mate/coaxial），不含角度/同轴度/距离约束与装配自由度分析",
+        "平移配合仅轴对齐（fix/mate/coaxial）；角度配合仅显式 angle/fix(rot) 绕单轴，不含同轴度/齿轮/凸轮等高级机械配合",
+        "dof_analysis 报告各零件未约束的平移/旋转自由度；无 angle/fix(rot) 时旋转自由度未解，identity 朝向仅是默认初值",
+        "qty>1 默认仅 BOM 计数（qty_realization=bom_only），不生成重复实体也不做实例间干涉；"
+        "需给 instance_placements={part:[[dx,dy,dz],...]} 才实体化并逐实例干涉",
         "BOM 质量按 Q235B 密度 7.85e-6 kg/mm³ 占位估算，投产前按实际材料确认",
         "爆炸图用于看结构关系，不是装配工艺/干涉的最终依据",
     ]

@@ -46,6 +46,7 @@ def prepare_payload(program, out_dir, name):
     os.makedirs(asset_dir, exist_ok=True)
     base_step = None
     frozen = []
+    sketch_assets = []
     ops = []
     door_idx = 0
     for c in program["commands"]:
@@ -63,12 +64,27 @@ def prepare_payload(program, out_dir, name):
                 fp = os.path.join(asset_dir, "door_%02d_%s.step" % (door_idx, tag))
                 _export_component(sld, fp)
                 frozen.append({"label": "Door%02d_%s" % (door_idx, tag), "step": fp})
+        elif c["op"] in ("ADD_SKETCH", "CUT_SKETCH"):
+            from . import sketch_kernel
+            fr = sketch_kernel.frame(c["plane"], (0.0, 0.0, 0.0))
+            regions = c.get("regions") if "regions" in c else [c["loops"]]
+            comp = sketch_kernel._compound_of([sketch_kernel.make_face(lps, fr) for lps in regions])
+            from build123d import Shape
+            fp = os.path.join(asset_dir, "sketch_face_%02d.step" % len(ops))
+            _export_component(Shape.cast(comp), fp)
+            sketch_assets.append({"index": len(ops), "face_step": fp,
+                                  "plane": c["plane"], "origin": list(c["origin"]),
+                                  "distance": float(c["distance"])})
+            item = dict(c)
+            item["index"] = len(ops)
+            ops.append(item)
         else:
             item = dict(c)
             item["index"] = len(ops)
             ops.append(item)
     return {"csg": csg, "template": tpl, "params": params, "base_step": base_step,
-            "frozen": frozen, "ops": ops, "name": name, "out_dir": out_dir}, None
+            "frozen": frozen, "sketch_assets": sketch_assets,
+            "ops": ops, "name": name, "out_dir": out_dir}, None
 
 
 def to_fcstd(program, out_dir=None, name="candidate_fc", edit=None, verify=True,
@@ -85,7 +101,8 @@ def to_fcstd(program, out_dir=None, name="candidate_fc", edit=None, verify=True,
         return r
     tree = r.get("tree") or {}
     native = [o for o in tree.get("objects", []) if o.get("type") in
-              ("Part::Box", "Part::Cylinder", "Part::Cut", "Part::MultiFuse")]
+              ("Part::Box", "Part::Cylinder", "Part::Cut", "Part::MultiFuse",
+               "Part::Extrusion", "Sketcher::SketchObject")]
     para = tree.get("parametric") or {}
     r["parametric"] = {
         "ok": bool(para.get("ok")),
@@ -110,7 +127,7 @@ def to_fcstd(program, out_dir=None, name="candidate_fc", edit=None, verify=True,
                                 "via": sv.get("via")}
         except Exception as e:
             r["step_verify"] = {"ok": False, "error": repr(e)}
-    r["backend"] = "FreeCAD %s headless (Spreadsheet + Part::Box/Cylinder/Cut/MultiFuse)" % (
+    r["backend"] = "FreeCAD %s headless (Spreadsheet + Part::Box/Cylinder/Extrusion/Cut/MultiFuse)" % (
         r.get("runtime", {}).get("version") or "?")
     r["text"] = ("候选已转原生可编辑特征树：%s；FCStd %d B；%s" % (
         r["parametric"]["text"], os.path.getsize(r["fcstd"]) if os.path.isfile(r.get("fcstd", "")) else 0,

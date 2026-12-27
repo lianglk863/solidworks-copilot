@@ -48,6 +48,7 @@ def test_compose_dxf_keeps_holes_and_units():
         shutil.rmtree(d, ignore_errors=True)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Nestbolt 为 Windows PE 可执行文件，Linux/WSL 下无法读取 /tmp 临时图纸")
 def test_real_nest_group():
     """真调用 Nestbolt：2 件（1 带孔）排到 1 张板，验证孔识别、valid、放置映射。"""
     exe = nesting.nestbolt_exe()
@@ -83,6 +84,7 @@ def test_real_nest_group():
         shutil.rmtree(d, ignore_errors=True)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Nestbolt 为 Windows PE 可执行文件，Linux/WSL 下无法读取 /tmp 临时图纸")
 def test_cutlist_nesting_by_thickness():
     """真实设计单：按板厚分组套料，两厚度组都成功，报告与 MD 同步。"""
     d = tempfile.mkdtemp(prefix="wb_nest_cl_")

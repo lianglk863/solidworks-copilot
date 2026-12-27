@@ -1,5 +1,5 @@
 {
-  "version": "2.2",
+  "version": "2.3",
   "updated": "2026-12-27",
   "policy": "Tool success != Task success：每个能力必须标明证据等级；blocked 一律返回 CAPABILITY_GAP，不谎报成功；没有真机/实测证据的能力不得标 verified。",
   "levels": {
@@ -471,7 +471,7 @@
       "level": "pilot",
       "title": "C 路线安全翻译：CadQuery Python 源码→cadcmd/1 generic_csg（纯 AST 白名单）",
       "evidence": "V3.9 实测 tests/test_v42_c_route.py：合法 CSG 单根链（box/cut(cylinder)/union(box)）翻译为 3 条 generic_csg 命令并经 OCP 编译，体积 61989.4 mm³ 与解析值 100×60×10−π·8²·10+20×20×10 一致（误差<2 mm³）、STEP 复检有效；10 类白名单外输入（import os/for/def/fillet/faces/cutThruAll/双独立根/非字面量参数/YZ 平面/空串）全部 UNSUPPORTED_CADQUERY 拒绝且未执行任何输入代码；HTTP 后端返回 cadquery_code 经 gen_adapter 翻译进入程序（program_source=cadquery_translated），白名单外返回 UPSTREAM_TRANSLATE_FAILED；GPU 服务端 tools/cadrecode/server.py 只返回源码文本、不 exec（validate_points 256×3/语法体检/health 实测）",
-      "limitation": "仅覆盖轴对齐 XY 平面 box/cylinder 的单根 cut/union CSG；草图约束、扫掠、倒角、圆角、多根复合体一律拒绝，需走隔离沙箱 STEP 候选或人工；CAD-Recode 权重/代码 CC-BY-NC-4.0 非商用（V3.13 起 gen_adapter commercial_use=True 直接拦截）；V3.12 起本机 RTX 2080 已实跑真实模型推理（5 样本），但 5/5 为草图链输出、当前 CSG 子集命中 0/5"
+      "limitation": "V3.15 已扩至 Workplane('XY'/'ZX'/'YZ'…)/sketch/segment/arc/close/push/circle/rect/assemble/reset/face/finalize/extrude/union/cut 草图链（ADD_SKETCH/CUT_SKETCH + 2D 面域并/差 regions，OCP 共享内核）；扫掠/倒角/圆角/约束求解仍拒绝并 fail-closed；CAD-Recode 权重/代码 CC-BY-NC-4.0 非商用（V3.13 起 gen_adapter commercial_use=True 直接拦截）；V3.12/V3.15 本机 RTX 2080 两次真实 GPU 推理 1536 token 各 5 样本，翻译命中率均 0/5——V3.15 已把失败从 API 覆盖缺口收敛为模型输出自身的几何缺陷（自交多边形/共线三点弧），双引擎一致拒绝"
     },
     {
       "id": "candidate_delivery",
@@ -479,7 +479,7 @@
       "level": "pilot",
       "title": "候选工程交付包：cadcmd/1→STEP+FreeCAD 可编辑特征树+国标图纸/BOM/干涉+公差链",
       "evidence": "V3.9 实测 tests/test_v43_gap_closure.py 与 _v39_verify：CadQuery 翻译候选全链路通过——内核编译体积 65989.4 mm³、FreeCAD 8 对象/23 别名单元格/23 条表达式/4 条原生特征、改 op00_lx 100→125 体积 65989.4→79989.4、undo 还原 65989.4、redo 79989.4、FCStd 重开一致、STEP 独立复测通过；TechDraw 4 视图(主/左/俯/A-A 剖视) + 2 尺寸 + 3 条 BOM + 干涉 0 处，DXF/SVG/PDF 均>1KB，gate 三项全过；模板候选（bracket_plate+ADD_BOX+CUT_CYL）冻结基体+原生 Part::Box/Cylinder/Cut/MultiFuse 特征树体积与编译一致；公差链给定后计算、未给定 needs_input；manifest 记录 SHA256 与 limits",
-      "limitation": "模板基体以冻结 STEP 作为 BaseTemplate（模板内部参数化编辑走 V3.6 fc_param_tree），仅 ADD/CUT 图元为原生可编辑特征；ADD_FRONT_DOOR 以冻结组件进 BOM；图纸材料 Q235B/未注公差 GB/T 1804-m 为占位参照；交付包不替代视觉判官与人工确认，不自动放行投产"
+      "limitation": "V3.15 明确 L1_editable（翻译支线，含 ADD_SKETCH/CUT_SKETCH 的 Part::Extrusion 原生可编辑特征树）与 L2_step_only（build_delivery_from_step，仅 STEP 无特征树、auto_release_allowed=False）分档；模板基体以冻结 STEP 作为 BaseTemplate（模板内部参数化编辑走 V3.6 fc_param_tree），仅 ADD/CUT 图元与草图拉伸为原生可编辑特征；ADD_FRONT_DOOR 以冻结组件进 BOM；图纸材料 Q235B/未注公差 GB/T 1804-m 为占位参照；交付包不替代视觉判官与人工确认，不自动放行投产"
     },
     {
       "id": "sandbox_execute",
@@ -495,7 +495,23 @@
       "level": "pilot",
       "title": "装配层级交付：多零件配合求解 + App::Part 装配 + 干涉 + BOM 树 + 爆炸视图",
       "evidence": "V3.10 实测 tests/test_v44_assembly_sandbox.py 与 _v310_verify/assembly：3 零件（base/plate/pin）3 条配合求解得 plate z=9.0、pin z=22.0，装配 FCStd 重开一致（3 App::Part 组/3 Part::Feature）；两两干涉 0 处；BOM 树 2 子层 3 行（实例 4、体积 70116.792 mm³、质量 0.5594 kg 占位）；爆炸图方向模式偏移 0/30/60 mm，输出 FCStd+STEP+等轴测 SVG(132 KB)；欠约束、配合冲突、输入非法均 fail-closed 返回明确码",
-      "limitation": "配合仅轴对齐平移（不含角度/同轴度/距离/自由度分析）；质量按 Q235B 占位密度估算；装配层级是结构与展示层面的打通，不含装配工艺/公差链装配分析；仍需人工确认"
+      "limitation": "V3.15 新增显式单轴角度配合（angle/fix(rot)）、逐零件自由度报告（dof_analysis）、qty>1 实体实例偏移（instance_placements，逐实例干涉）与可选装配尺寸链（tolerance_chain）；平移配合仍仅轴对齐，不含同轴度/齿轮/凸轮等高级机械配合；未提供 instance_placements 时 qty 仅 BOM 计数（qty_realization=bom_only）；无角度配合时旋转自由度未解、identity 朝向仅是默认初值；质量按 Q235B 占位密度估算；不含装配工艺分析，仍需人工确认"
+    },
+    {
+      "id": "photo_to_pointcloud",
+      "kind": "tool",
+      "level": "pilot",
+      "title": "照片→带尺度 256×3 归一化点云桥接 + 域偏差统计（B/C 矛盾 4）",
+      "evidence": "V3.15 tests/test_v50_photo_pointcloud.py：已标定正交照片 1/2 视图输出 256×3 [-1,1]³ 点云与 domain_shift 统计；无定标返回 CALIBRATION_REQUIRED",
+      "limitation": "不是 VGGT/SfM/神经多视图重建；仅已标定正交视图的轮廓挤出或双视图视觉壳近似，不还原凹陷/内腔；必须给定标与厚度先验；domain_shift=unverified，不编造训练分布距离；不得作为精确反求几何投产"
+    },
+    {
+      "id": "engine_parity",
+      "kind": "tool",
+      "level": "pilot",
+      "title": "翻译支线与沙箱支线双引擎一致性校验（B/C 矛盾 6）",
+      "evidence": "V3.15 tests/test_v48_sketch_translator.py：ZX 草图链翻译主内核 116000.0 mm³ 与隔离沙箱 116000.0 mm³ 一致；5 条真实 GPU 输出在两条支线上同因几何缺陷 fail-closed",
+      "limitation": "比较体积与包围盒相对差（阈值 0.005），仅覆盖共享 sketch_kernel 支持的草图/CSG 构造；不支持构造仍 fail-closed，不合并引擎实现"
     }
   ]
 }

@@ -118,6 +118,21 @@ def _v310_unavailable():
             "text": "V3.10 模块不可用：%s" % _V310_IMPORT_ERR}
 
 
+# V3.15 草图翻译器补强：照片→标定点云桥接与翻译/沙箱双引擎一致性
+try:
+    import photo_pointcloud  # noqa: E402
+    import engine_parity  # noqa: E402
+    _V315_IMPORT_ERR = ""
+except Exception as _e:  # pragma: no cover
+    photo_pointcloud = engine_parity = None
+    _V315_IMPORT_ERR = repr(_e)
+
+
+def _v315_unavailable():
+    return {"ok": False, "status": "failed", "code": "V315_BACKEND_MISSING",
+            "text": "V3.15 模块不可用：%s" % _V315_IMPORT_ERR}
+
+
 def _oss_unavailable():
     return {"ok": False, "status": "failed", "code": "OSS_BACKEND_MISSING",
             "text": "开源无头后端不可用：%s" % _OSS_IMPORT_ERR}
@@ -317,12 +332,41 @@ def tool_sandbox_execute(code="", out_dir=None, name="sandbox", timeout_s=None):
 
 
 def tool_assembly_delivery(parts=None, mates=None, tree=None, out_dir=None, name="assembly",
-                           explode=None):
+                           explode=None, instance_placements=None, tolerance_chain=None):
     if assembly_package is None:
         return _v310_unavailable()
     r = assembly_package.build_assembly(parts or [], mates=mates, tree=tree, out_dir=out_dir,
-                                        name=name, explode=explode)
+                                        name=name, explode=explode,
+                                        instance_placements=instance_placements,
+                                        tolerance_chain=tolerance_chain)
     r.setdefault("status", "ok" if r.get("ok") else "failed")
+    return r
+
+
+def tool_photo_to_pointcloud(photo_paths=None, reference_mm=None, reference_px=None,
+                             scale_mm_per_px=None, thickness_mm=None, threshold=None,
+                             domain_report=True):
+    """V3.15：已标定正交照片 → 256×3 归一化点云 + 域偏差统计（非 VGGT/SfM）。"""
+    if photo_pointcloud is None:
+        return _v315_unavailable()
+    kw = {}
+    if threshold is not None:
+        kw["threshold"] = threshold
+    r = photo_pointcloud.point_cloud_from_photos(
+        photo_paths, reference_mm=reference_mm, reference_px=reference_px,
+        scale_mm_per_px=scale_mm_per_px, thickness_mm=thickness_mm, **kw)
+    if r.get("ok") and domain_report:
+        r["domain_shift_report"] = photo_pointcloud.domain_shift_report(r["points"])
+    r.setdefault("status", "ok" if r.get("ok") else "needs_input")
+    return r
+
+
+def tool_engine_parity(code="", out_dir=None, name="parity", isolation="process"):
+    """V3.15：同一份 CadQuery 源码在翻译支线与沙箱支线的体积/包围盒一致性校验。"""
+    if engine_parity is None:
+        return _v315_unavailable()
+    r = engine_parity.check(code, out_dir=out_dir, name=name, isolation=isolation)
+    r.setdefault("status", "ok" if r.get("ok") else "rejected")
     return r
 
 
@@ -1521,13 +1565,13 @@ TOOL_SPECS = [
          "out_dir": {"type": "string", "description": "门禁证据输出目录"}},
          "required": ["spec"]}},
     {"name": "cadquery_translate", "fn": tool_cadquery_translate,
-     "description": "C 路线安全翻译（pilot）：把 CAD-Recode 等生成的 CadQuery Python 源码经纯 AST 白名单翻译为 cadcmd/1 generic_csg 程序（仅轴对齐 box/cylinder 的 cut/union 单根 CSG 链），绝不执行输入代码；白名单外 fail-closed 返回 UNSUPPORTED_CADQUERY 与行号原因。",
+     "description": "C 路线安全翻译（pilot）：把 CAD-Recode 等生成的 CadQuery Python 源码经纯 AST 白名单翻译为 cadcmd/1 程序，绝不执行输入代码；支持轴对齐 XY CSG 链与 Workplane('XY'/'ZX'/'YZ'…)/sketch()/segment()/arc()/close()/push()/circle()/extrude()/union()/cut()/reset()/face(sketch,mode='s') 草图链（ADD_SKETCH/CUT_SKETCH）；白名单外、AST 超限或截断源码 fail-closed 返回 UNSUPPORTED_CADQUERY/CADQUERY_SYNTAX_ERROR 与行号原因。",
      "parameters": {"type": "object", "properties": {
          "code": {"type": "string", "description": "CadQuery Python 源码文本（模型输出）"},
          "max_chars": {"type": "integer", "description": "源码长度上限（默认 20000）"}},
          "required": ["code"]}},
     {"name": "candidate_delivery", "fn": tool_candidate_delivery,
-     "description": "候选工程交付包（pilot）：cadcmd/1 候选 → OCP 内核 STEP + FreeCAD 原生可编辑特征树（Spreadsheet 别名 + Part::Box/Cylinder/Cut 表达式 + undo/redo 实测）+ 三视图/A-A 剖视国标图纸 + BOM + 干涉检查 + 可选公差链；未提供公差链时 needs_input，不编造；仍需视觉判官与人工确认。",
+     "description": "候选工程交付包（pilot，L1_editable）：cadcmd/1 候选 → OCP 内核 STEP + FreeCAD 原生可编辑特征树（Spreadsheet 别名 + Part::Box/Cylinder/Part::Extrusion 表达式 + undo/redo 实测，含 ADD_SKETCH/CUT_SKETCH 草图拉伸）+ 三视图/A-A 剖视国标图纸 + BOM + 干涉检查 + 可选公差链；未提供公差链时 needs_input，不编造；仅有 STEP 无程序时走 build_delivery_from_step（L2_step_only，auto_release_allowed=False）；仍需视觉判官与人工确认。",
      "parameters": {"type": "object", "properties": {
          "program": {"type": "object", "description": "cadcmd/1 程序对象"},
          "out_dir": {"type": "string", "description": "输出目录"},
@@ -1547,27 +1591,66 @@ TOOL_SPECS = [
          "timeout_s": {"type": "integer", "description": "超时秒数（默认 30）"}},
          "required": ["code"]}},
     {"name": "assembly_delivery", "fn": tool_assembly_delivery,
-     "description": "装配层级交付（pilot）：多零件（cadcmd/1 候选或 STEP）+ 轴对齐配合约束（fix/mate/coaxial）确定性求解（冲突/欠约束 fail-closed）→ FreeCAD App::Part 层级装配 FCStd → 两两干涉 → BOM 树与汇总 → 爆炸视图 FCStd/STEP/等轴测 SVG；仍需人工确认。",
+     "description": "装配层级交付（pilot）：多零件（cadcmd/1 候选或 STEP）+ 轴对齐平移配合（fix/mate/coaxial）与显式单轴角度配合（angle/fix(rot)）确定性求解（冲突/欠约束 fail-closed）+ 自由度分析 → FreeCAD App::Part 层级装配 FCStd → 两两干涉 → BOM 树与汇总 → 爆炸视图 FCStd/STEP/等轴测 SVG；可选 qty>1 实体实例偏移(instance_placements) 与装配尺寸链(tolerance_chain)；仍需人工确认。",
      "parameters": {"type": "object", "properties": {
          "parts": {"type": "array", "description": "[{name, program?|step?, material?}]"},
-         "mates": {"type": "array", "description": "配合约束 [fix|mate|coaxial]"},
+         "mates": {"type": "array", "description": "配合约束 [fix|mate|coaxial|angle]"},
          "tree": {"type": "object", "description": "BOM 结构树 {name, children:[{name,children}|{part,qty}]}"},
          "explode": {"type": "object", "description": "{mode:'direction'|'radial', direction:[x,y,z], spacing_mm}"},
+         "instance_placements": {"type": "object", "description": "可选 qty>1 实体实例偏移 {part:[[dx,dy,dz],...]}；不提供则 qty 仅 BOM 计数"},
+         "tolerance_chain": {"type": "object", "description": "可选装配尺寸链 {links:[{name,nominal,tol_plus,tol_minus,dir}]}"},
          "out_dir": {"type": "string", "description": "输出目录"},
          "name": {"type": "string", "description": "产物名前缀（默认 assembly）"}},
          "required": ["parts"]}},
+    {"name": "photo_to_pointcloud", "fn": tool_photo_to_pointcloud,
+     "description": "照片→带尺度 256×3 归一化点云桥接（pilot）：1 或 2 张已标定正交视图照片，需 reference_mm+reference_px 或 scale_mm_per_px，否则 CALIBRATION_REQUIRED；仅轮廓挤出/视觉壳近似，不是 VGGT/SfM；附 domain_shift 统计描述，不得作为精确反求几何投产。",
+     "parameters": {"type": "object", "properties": {
+         "photo_paths": {"type": "array", "description": "1 或 2 张已标定正交视图照片路径"},
+         "reference_mm": {"type": "number", "description": "参考物实际尺寸 mm"},
+         "reference_px": {"type": "number", "description": "参考物在照片中的像素长度"},
+         "scale_mm_per_px": {"type": "number", "description": "直接给定标比例 mm/px"},
+         "thickness_mm": {"type": "number", "description": "厚度先验 mm（单视图必须已知或显式给）"},
+         "threshold": {"type": "number", "description": "前景色差阈值（默认 36）"},
+         "domain_report": {"type": "boolean", "description": "是否附域偏差统计（默认 true）"}},
+         "required": ["photo_paths"]}},
+    {"name": "engine_parity", "fn": tool_engine_parity,
+     "description": "双引擎一致性校验（pilot）：同一份 CadQuery 源码分别走纯 AST 翻译+cadcmd/1 主内核与隔离沙箱垫片，比较体积/包围盒相对差（阈值 0.005）；不一致 fail-closed 返回 PARITY_MISMATCH。",
+     "parameters": {"type": "object", "properties": {
+         "code": {"type": "string", "description": "CadQuery Python 源码"},
+         "out_dir": {"type": "string", "description": "输出目录"},
+         "name": {"type": "string", "description": "产物名前缀（默认 parity）"},
+         "isolation": {"type": "string", "description": "沙箱隔离模式 process|docker（默认 process）"}},
+         "required": ["code"]}},
 ]
 
 _TOOLS = {t["name"]: t for t in TOOL_SPECS}
 
 
+def _capability_levels():
+    """V3.15：从能力矩阵读取等级，使工具 schema 与能力表一致（矛盾 5）。"""
+    try:
+        import capabilities
+        reg = capabilities.load()
+        return {e.get("id"): e.get("level") for e in reg.get("entries", []) if e.get("id")}
+    except Exception:
+        return {}
+
+
 def tool_schemas(names=None):
+    levels = _capability_levels()
     out = []
     for t in TOOL_SPECS:
         if names and t["name"] not in names:
             continue
-        out.append({"type": "function", "function": {
-            "name": t["name"], "description": t["description"], "parameters": t["parameters"]}})
+        level = levels.get(t["name"]) or "stable"
+        desc = t["description"]
+        if level in ("pilot", "blocked"):
+            desc = "[%s/%s] %s" % (level.upper(),
+                                   "未达生产可用，须人工确认" if level == "pilot" else "当前不支持",
+                                   desc)
+        fn = {"name": t["name"], "description": desc, "parameters": t["parameters"],
+              "level": level}
+        out.append({"type": "function", "function": fn})
     return out
 
 

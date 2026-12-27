@@ -1,6 +1,25 @@
-# SolidWorks Copilot V3.14.0
+# SolidWorks Copilot V3.15.0
 
 给 SolidWorks 2023 配的本地「带教 + 交图把关 + 确认后替你干」工具。定位一句话：**AI 设计辅助人工作图**——人做决定、人点确认，机器负责查状态、给带数值的步骤、按设计单出图出料、并把每次交付的证据链落盘。
+
+## V3.15.0 草图翻译器补强与 B/C 遗留处置（2026-12-27）
+
+针对 V3.12 真实 GPU 推理 0/5 命中率的根因（CAD-Recode 真实输出是 CadQuery 2.6 Sketch 链，旧翻译器只认 XY 轴对齐 CSG）做补强，并逐项处置 B/C 路线遗留。工具 49→51（新增 `photo_to_pointcloud`、`engine_parity`），能力 61→63（`capabilities.yaml` version 2.2→2.3：verified 17 / stable 5 / pilot 35 / blocked 6），VERSION 3.15.0。
+
+| 项 | 改了什么 | 实测结果 |
+|---|---|---|
+| Sketch 翻译器 | `pipeline/cadquery_sketch_translator.py`（纯 AST 白名单）支持 `Workplane('XY'/'ZX'/'YZ'…)`、`sketch/segment/arc/lineTo/moveTo/close/push/circle/rect/assemble/reset/face/finalize/extrude/union/cut`；`pipeline/sketch_kernel.py` 增加 OCP 2D 面域布尔 `regions_from_ops`/`extrude_regions`；`cadcmd/1` 的 `ADD_SKETCH/CUT_SKETCH` 支持 `regions`；`MAX_AST_NODES` 500→4000 | 关键语义修正：`Sketch.face(b, mode='a'/'s')` 是 **2D 面域并/差**（对照本机 `cadquery/sketch.py` 核实），`Workplane.face()` 才是 3D 选面；正对照 ZX 草图链体积 116000.0 mm³，3D 选面打孔 57989.38 mm³（解析一致） |
+| 沙箱垫片对齐 | `pipeline/shim_sketch.py`、`pipeline/_cq_shim.py` 同步为 2D `face_ops` 面布尔，共用 `sketch_kernel`；保留 V3.11 CSG trace 通道 | 双引擎正对照 116000.0 vs 116000.0 mm³（相对差 0）；5 条真实输出两条支线同因几何缺陷 fail-closed |
+| FreeCAD 可编辑特征树 | 草图 `ADD_SKETCH/CUT_SKETCH` → 原生 `Part::Extrusion`（表达式驱动深度/方向），`candidate_fc` 支持多 region 面资产 | 6 对象 / 14 别名单元格 / 3 原生特征；改 `op00_depth` -10→-12.5 体积 116000→141000 mm³，undo/redo 正确 |
+| B/C 矛盾 1 / 5 | `delivery_package` 明确 `L1_editable` 与 `build_delivery_from_step` 的 `L2_step_only`（无特征树、`auto_release_allowed=False`）；`agent.tool_schemas()` 注入 `level` 并在 pilot/blocked 描述前加状态前缀 | 工具 schema 直接可见 `[PILOT/未达生产可用，须人工确认]` / `[BLOCKED/当前不支持]` |
+| B/C 矛盾 4 | 新增 `pipeline/photo_pointcloud.py` + 工具 `photo_to_pointcloud`：已标定正交视图 1/2 张 → 256×3 归一化点云 + `domain_shift_report`；无定标 `CALIBRATION_REQUIRED` | `tests/test_v50_photo_pointcloud.py` 3 项通过；明确不是 VGGT/SfM，`domain_shift=unverified` |
+| B/C 矛盾 6 | 新增 `pipeline/engine_parity.py` + 工具 `engine_parity`：翻译支线 vs 沙箱支线体积/包围盒相对差 ≤0.005 | 正对照通过；真实输出同因拒绝 |
+| 装配深化 | `assembly_package`/`_fc_assembly_worker` 新增 `angle`/`fix(rot)` 单轴角度配合、`dof_analysis` 逐零件自由度、`instance_placements`（`qty>1` 实体实例 + 逐实例干涉；默认 `bom_only` 如实标注）、`tolerance_chain` 可选装配尺寸链 | `tests/test_v49_assembly_deepening.py` 5 项通过：4 物理实例 FCStd/爆炸/干涉；重叠实例 `pin#1×pin#2` 被拦住；缺偏移 `INSTANCE_PLACEMENTS_INCOMPLETE` |
+| 真实 GPU 复测 | RTX 2080，CAD-Recode v1.5，`--max-new-tokens 1536 --with-sandbox --compile-check`，5 基准样本 | `is_neural_inference=true` 5/5、源码 5/5 语法 OK（791–1651 字符，AST 378–915 节点）；**`translate_hit_rate` 仍 0/5、`combined_rate` 0/5**。失败已从「翻译器不认识 API」变为「模型输出自身几何非法」：自交多边形 3 例（`box_flange` 已独立复核交叉边）、共线三点弧 2 例。详见 `V3.15.0_草图翻译器补强与BC遗留处置实测报告.md` |
+
+回归：双端全量用例 239 项 —— Windows **238 passed / 1 skipped / 0 failed**（510.88 s），WSL2 **217 passed / 22 skipped / 0 failed**（189.33 s）；新增 `tests/test_v48_sketch_translator.py`（7）、`tests/test_v49_assembly_deepening.py`（5）、`tests/test_v50_photo_pointcloud.py`（3）。
+
+诚实边界：翻译器 API 覆盖缺口已清零，但**不等于命中率提升**——CAD-Recode v1.5 在这 5 个基准件上仍未产出合法几何；模型权重 CC-BY-NC-4.0 非商用限制不变；高级机械配合、多视图 VGGT/SfM、视觉 LLM 复核仍为 blocked/未接入。
 
 ## V3.14.0 WSL Linux 全量失败清零（2026-12-27）
 

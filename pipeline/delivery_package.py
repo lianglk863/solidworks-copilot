@@ -40,9 +40,13 @@ def _bom_and_view_names(program, fc_tree):
     if "BaseTemplate" in names:
         bom.append("BaseTemplate")
     for i, c in enumerate([x for x in program["commands"]
-                           if x["op"] in ("ADD_BOX", "ADD_CYL", "CUT_BOX", "CUT_CYL")]):
+                           if x["op"] in ("ADD_BOX", "ADD_CYL", "CUT_BOX", "CUT_CYL",
+                                          "ADD_SKETCH", "CUT_SKETCH")]):
         if c["op"].startswith("ADD_"):
-            name = "Op%02d_Box" % i if c["op"] == "ADD_BOX" else "Op%02d_Cyl" % i
+            if c["op"] == "ADD_SKETCH":
+                name = "Op%02d_Extrude" % i
+            else:
+                name = "Op%02d_Box" % i if c["op"] == "ADD_BOX" else "Op%02d_Cyl" % i
             if name in names:
                 bom.append(name)
     for n in names:
@@ -60,6 +64,7 @@ def build_delivery(program, out_dir=None, name="candidate_delivery", title=None,
     title = title or "候选模型交付图（AI 候选，待人工确认）"
     drawing_number = drawing_number or "CAND-00-00"
     res = {"ok": False, "status": "failed", "out_dir": out_dir,
+           "delivery_tier": "L1_editable",
            "architecture": "AI出候选 → 几何内核校验 → 视觉判官打分 → 人工确认",
            "auto_release_allowed": False,
            "stages": {}, "artifacts": {}}
@@ -175,6 +180,56 @@ def build_delivery(program, out_dir=None, name="candidate_delivery", title=None,
     return res
 
 
+def build_delivery_from_step(step_path, out_dir=None, name="l2_step_candidate",
+                             program_source=None, note=None):
+    """L2 STEP 候选交付分档（V3.15，B/C 矛盾 1 的显式分档）。
+
+    沙箱/外部 STEP 候选没有 cadcmd/1 program，进不了 build_delivery 的可编辑特征树；
+    本函数只做磁盘 STEP 独立 B-Rep 复检 + 清单登记，明确标注：
+      delivery_tier = L2_step_only、editable_fcstd = None、无图纸/BOM、
+      auto_release_allowed = False。不得冒充 L1 可编辑交付。
+    """
+    out_dir = os.path.abspath(out_dir or os.getcwd())
+    os.makedirs(out_dir, exist_ok=True)
+    res = {"ok": False, "status": "failed", "out_dir": out_dir,
+           "delivery_tier": "L2_step_only",
+           "architecture": "AI出候选 → 隔离沙箱/外部 STEP → OCP 内核复检 → 视觉判官 → 人工确认",
+           "auto_release_allowed": False,
+           "program": None, "program_source": program_source or "sandbox_step",
+           "stages": {}, "artifacts": {}}
+    if not step_path or not os.path.isfile(step_path):
+        res["code"] = "STEP_MISSING"
+        res["text"] = "L2 STEP 候选文件不存在"
+        res["manifest"] = _write_manifest(out_dir, name, res)
+        return res
+    kc = cad_candidate.kernel_check_step(step_path)
+    res["stages"]["kernel_step_check"] = {"ok": bool(kc.get("ok")), "code": kc.get("code"),
+                                          "bytes": kc.get("bytes"), "solids": kc.get("solids"),
+                                          "brep_valid": kc.get("brep_valid")}
+    res["stages"]["editable_fcstd"] = {"ok": False, "code": "L2_NO_PROGRAM",
+                                       "fcstd": None, "parametric": None,
+                                       "text": "L2 STEP 候选没有 cadcmd/1 program，不生成可编辑特征树"}
+    if not kc.get("ok"):
+        res["code"] = "L2_STEP_INVALID"
+        res["text"] = "L2 STEP 候选未过 OCP 内核复检：%s" % kc.get("code")
+        res["manifest"] = _write_manifest(out_dir, name, res)
+        return res
+    import shutil
+    dst = os.path.join(out_dir, name + ".step")
+    if os.path.abspath(step_path) != os.path.abspath(dst):
+        shutil.copyfile(step_path, dst)
+    res["artifacts"]["step"] = dst
+    res["artifact_sha256"] = {os.path.basename(dst): _sha256(dst)}
+    res["ok"] = True
+    res["status"] = "step_candidate_ok"
+    res["text"] = ("L2 STEP 候选已登记（%d B，%d solid，B-Rep 有效）；"
+                   "无特征树/图纸/BOM，不得作为可编辑交付，仍须视觉判官与人工确认%s" % (
+                       kc.get("bytes") or os.path.getsize(dst), kc.get("solids") or 0,
+                       ("；" + note) if note else ""))
+    res["manifest"] = _write_manifest(out_dir, name, res)
+    return res
+
+
 def _write_manifest(out_dir, name, res):
     path = os.path.join(out_dir, name + "_manifest.json")
     data = dict(res)
@@ -184,6 +239,7 @@ def _write_manifest(out_dir, name, res):
         "模板基体为冻结 STEP（模板内部参数化由 fc_param_tree 管理）；ADD/CUT 图元为可编辑原生特征",
         "材料 Q235B 与未注公差 GB/T 1804-m 为占位参照，投产前须人工确认",
         "公差链未提供时返回 needs_input，不编造",
+        "交付分档：L1_editable=有 cadcmd/1 program 且生成可编辑特征树；L2_step_only=仅 STEP 候选，无特征树/图纸/BOM，不可冒充可编辑交付",
     ]
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2, default=str)

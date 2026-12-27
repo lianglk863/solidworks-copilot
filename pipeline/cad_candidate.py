@@ -31,7 +31,7 @@ MIN_BODY_MM = 0.1
 MAX_DROPS = 8
 
 COMMANDS = ("PARAM", "BUILD_TEMPLATE", "ADD_BOX", "ADD_CYL", "CUT_BOX", "CUT_CYL",
-            "ADD_FRONT_DOOR")
+            "ADD_SKETCH", "CUT_SKETCH", "ADD_FRONT_DOOR")
 # generic_csg：不依赖重模板的纯 CSG 命令流（V3.9，供 CadQuery→cadcmd/1 翻译器落地）。
 VIRTUAL_TEMPLATES = ("generic_csg",)
 ALL_TEMPLATES = tuple(oss_build.TEMPLATES) + VIRTUAL_TEMPLATES
@@ -145,6 +145,10 @@ def validate_program(program):
                 has_solid = True
             elif csg and not has_solid:
                 errors.append(_err("CUT_BEFORE_BASE", i, "generic_csg 的 %s 之前没有 ADD_* 基础实体" % op))
+        elif op in ("ADD_SKETCH", "CUT_SKETCH"):
+            errors.extend(_validate_sketch_cmd(c, i, csg, has_solid))
+            if op == "ADD_SKETCH" and not errors:
+                has_solid = True
         elif op == "ADD_FRONT_DOOR":
             if csg:
                 errors.append(_err("UNSUPPORTED_OP", i, "generic_csg 模板不支持模板专属命令 ADD_FRONT_DOOR"))
@@ -164,8 +168,63 @@ def validate_program(program):
     if tpl in ALL_TEMPLATES and not has_build:
         errors.append(_err("MISSING_BUILD", -1, "程序缺少 BUILD_TEMPLATE"))
     if csg and not has_solid:
-        errors.append(_err("NO_SOLID", -1, "generic_csg 程序至少需要一条 ADD_BOX/ADD_CYL"))
+        errors.append(_err("NO_SOLID", -1, "generic_csg 程序至少需要一条 ADD_BOX/ADD_CYL/ADD_SKETCH"))
     return {"ok": not errors, "errors": errors, "warnings": warnings, "command_count": len(cmds)}
+
+
+def _validate_sketch_cmd(c, i, csg, has_solid):
+    """ADD_SKETCH / CUT_SKETCH 命令结构与数值范围校验（不执行任何代码）。"""
+    try:
+        from . import sketch_kernel
+    except ImportError:
+        import sketch_kernel
+    errors = []
+    op = c.get("op")
+    plane = c.get("plane")
+    if plane not in sketch_kernel.PLANES:
+        errors.append(_err("BAD_PLANE", i, "plane 必须属于 %s" % tuple(sketch_kernel.PLANES)))
+    origin = c.get("origin")
+    if (not isinstance(origin, list) or len(origin) != 3
+            or any(isinstance(v, bool) or not isinstance(v, (int, float))
+                   or not math.isfinite(float(v)) or abs(float(v)) > MAX_BODY_MM for v in origin)):
+        errors.append(_err("MISSING_ARG", i, "%s origin 必须是三元有限数值" % op))
+    d = c.get("distance")
+    if (isinstance(d, bool) or not isinstance(d, (int, float))
+            or not math.isfinite(float(d)) or abs(float(d)) < 1e-4 or abs(float(d)) > MAX_BODY_MM):
+        errors.append(_err("PARAM_RANGE", i, "%s distance 越界" % op))
+    regions = c.get("regions") if "regions" in c else [c.get("loops")]
+    if not isinstance(regions, list) or not (1 <= len(regions) <= sketch_kernel.MAX_LOOPS):
+        errors.append(_err("BAD_REGIONS", i, "regions 须为 1..%d 个面域" % sketch_kernel.MAX_LOOPS))
+        regions = []
+    for ri, loops in enumerate(regions):
+        if not isinstance(loops, list) or not (1 <= len(loops) <= sketch_kernel.MAX_LOOPS):
+            errors.append(_err("BAD_LOOPS", i, "面域 %d 的 loops 须为 1..%d 条轮廓" % (
+                ri, sketch_kernel.MAX_LOOPS)))
+            continue
+        for li, lp in enumerate(loops):
+            edges = lp.get("edges") if isinstance(lp, dict) else None
+            if not isinstance(edges, list) or not (1 <= len(edges) <= sketch_kernel.MAX_EDGES):
+                errors.append(_err("BAD_EDGES", i, "面域 %d 轮廓 %d 边数越界" % (ri, li)))
+                continue
+            for ei, ed in enumerate(edges):
+                if not isinstance(ed, dict) or ed.get("type") not in ("line", "arc3", "circle"):
+                    errors.append(_err("BAD_EDGE", i, "面域 %d 轮廓 %d 边 %d 类型非法" % (ri, li, ei)))
+                    continue
+                keys = (("a", "b") if ed["type"] == "line" else
+                        ("a", "m", "b") if ed["type"] == "arc3" else ("center",))
+                for k in keys + (("radius",) if ed["type"] == "circle" else ()):
+                    v = ed.get(k)
+                    if k == "radius":
+                        if isinstance(v, bool) or not isinstance(v, (int, float)) \
+                                or not math.isfinite(float(v)) or not (1e-4 <= float(v) <= MAX_BODY_MM):
+                            errors.append(_err("PARAM_RANGE", i, "圆半径越界"))
+                    elif (not isinstance(v, list) or len(v) != 2
+                          or any(isinstance(x, bool) or not isinstance(x, (int, float))
+                                 or not math.isfinite(float(x)) or abs(float(x)) > MAX_BODY_MM for x in v)):
+                        errors.append(_err("BAD_POINT", i, "二维点 %s 越界或非数值" % k))
+    if op == "CUT_SKETCH" and csg and not has_solid:
+        errors.append(_err("CUT_BEFORE_BASE", i, "generic_csg 的 %s 之前没有 ADD_* 基础实体" % op))
+    return errors
 
 
 def _place(shape, center):
@@ -217,7 +276,11 @@ def _front_door_solids(opts=None):
 
 def _compile_shape(program):
     """按 cadcmd/1 顺序生成 build123d Compound；返回 (shape, meta)。"""
-    from build123d import Box, Cylinder, Compound
+    from build123d import Box, Cylinder, Compound, Shape
+    try:
+        from . import sketch_kernel
+    except ImportError:
+        import sketch_kernel
     csg = program["template"] == "generic_csg"
     params = {} if csg else dict(oss_build.DEFAULTS[program["template"]])
     built = None
@@ -268,6 +331,29 @@ def _compile_shape(program):
                 built = built.cut(sld)
             else:
                 raise RuntimeError("CUT_CYL 在 BUILD_TEMPLATE 之前执行")
+        elif op in ("ADD_SKETCH", "CUT_SKETCH"):
+            if "regions" in c:
+                topods = sketch_kernel.extrude_regions(c["regions"], c["plane"],
+                                                       c["origin"], c["distance"])
+            else:
+                topods = sketch_kernel.extrude_sketch(c["loops"], c["plane"],
+                                                      c["origin"], c["distance"])
+            sld = Shape.cast(topods)
+            if csg:
+                if op == "ADD_SKETCH":
+                    built = sld if built is None else built.fuse(sld)
+                    tags.append("steel")
+                elif built is not None:
+                    built = built.cut(sld)
+                else:
+                    raise RuntimeError("CUT_SKETCH 在基础实体之前执行")
+            elif op == "ADD_SKETCH":
+                extras.append(sld)
+                tags.append("steel")
+            elif built is not None:
+                built = built.cut(sld)
+            else:
+                raise RuntimeError("CUT_SKETCH 在 BUILD_TEMPLATE 之前执行")
         elif op == "ADD_FRONT_DOOR":
             for sld, tag in _front_door_solids(c.get("params")):
                 extras.append(sld)

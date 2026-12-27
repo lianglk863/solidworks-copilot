@@ -21,7 +21,7 @@ import ast
 import math
 
 MAX_CODE_CHARS = 20000
-MAX_AST_NODES = 500
+MAX_AST_NODES = 4000
 ALLOWED_PLANES = ("XY",)
 
 
@@ -455,6 +455,21 @@ def translate(code, max_chars=MAX_CODE_CHARS):
     if n_nodes > MAX_AST_NODES:
         return {"ok": False, "status": "rejected", "code": "AST_TOO_LARGE",
                 "text": "AST 节点数 %d 超过上限 %d" % (n_nodes, MAX_AST_NODES)}
+    # V3.15：真实 CAD-Recode v1.5 输出为 CadQuery 2.6 Sketch 链
+    # （Workplane('ZX'|'XY'|'YZ') + .sketch().segment().arc().assemble().finalize()），
+    # 路由到纯 AST Sketch 翻译器；旧 CSG 链仍由 _Translator 处理以维持既有契约。
+    if ".sketch(" in code or ".arc(" in code:
+        try:
+            try:
+                from . import cadquery_sketch_translator as cst
+            except ImportError:
+                import cadquery_sketch_translator as cst
+            r = cst.translate(code, max_chars=max_chars)
+            r["ast_nodes"] = n_nodes
+            return r
+        except Exception as e:  # 防御：翻译器自身异常不放行
+            return {"ok": False, "status": "rejected", "code": "TRANSLATOR_INTERNAL_ERROR",
+                    "ast_nodes": n_nodes, "text": "Sketch 翻译器内部异常：%r" % e}
     tr = _Translator()
     errors = []
     for stmt in tree.body:

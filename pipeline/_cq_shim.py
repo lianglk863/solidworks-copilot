@@ -115,31 +115,153 @@ def _combine(trace, ops):
     return list(trace) + list(ops)
 
 
+try:
+    from . import shim_sketch, sketch_kernel
+except ImportError:
+    import shim_sketch
+    import sketch_kernel
+
+
 class Workplane(object):
     def __init__(self, plane="XY", origin=(0.0, 0.0, 0.0), obj=None, _shape=None,
-                 _pending=None, _sk_off=(0.0, 0.0), _sel=None, _trace=_KEEP):
-        if plane not in ("XY", "xy", None):
-            raise ShimError("CQ_SHIM_UNSUPPORTED:plane_%s" % plane, "仅支持 XY 工作平面")
-        self.plane = "XY"
+                 _pending=None, _sk_off=(0.0, 0.0), _sel=None, _trace=_KEEP,
+                 _pending_loops=None, _pending_mode=None, _pending_sign=1.0,
+                 _pending_regions=None, _pending_face_ops=None):
+        if plane is None:
+            plane = "XY"
+        if isinstance(plane, str):
+            plane = plane.upper()
+        if plane not in sketch_kernel.PLANES:
+            raise ShimError("CQ_SHIM_UNSUPPORTED:plane_%s" % plane, "不支持的工作平面")
+        self.plane = plane
         self.origin = _as_vec(origin)
         self._shape = _shape
         self._pending = list(_pending or [])
         self._sk_off = tuple(_sk_off)
         self._sel = _sel
+        self._pending_loops = _pending_loops
+        self._pending_mode = _pending_mode
+        self._pending_sign = float(_pending_sign)
+        self._pending_regions = _pending_regions
+        self._pending_face_ops = _pending_face_ops
         # V3.11 结构追踪：list= 该实体的 CSG 图元序列（可重建 cadcmd/1）；None= 不可表达
         self.trace = [] if _trace is _KEEP else _trace
 
     # ---- 内部 ----
     def _clone(self, shape=None, pending=None, sk_off=None, sel=None, origin=None,
-               trace=_KEEP):
+               trace=_KEEP, pending_loops=_KEEP, pending_mode=_KEEP, pending_sign=None,
+               pending_regions=_KEEP, pending_face_ops=_KEEP):
         if trace is _KEEP:
             trace = None if self.trace is None else list(self.trace)
-        return Workplane("XY", origin or self.origin,
+        return Workplane(self.plane, origin or self.origin,
                          _shape=self._shape if shape is None else shape,
                          _pending=self._pending if pending is None else pending,
                          _sk_off=self._sk_off if sk_off is None else sk_off,
                          _sel=self._sel if sel is None else sel,
-                         _trace=trace)
+                         _trace=trace,
+                         _pending_loops=self._pending_loops if pending_loops is _KEEP else pending_loops,
+                         _pending_mode=self._pending_mode if pending_mode is _KEEP else pending_mode,
+                         _pending_sign=self._pending_sign if pending_sign is None else pending_sign,
+                         _pending_regions=(self._pending_regions if pending_regions is _KEEP
+                                           else pending_regions),
+                         _pending_face_ops=(self._pending_face_ops if pending_face_ops is _KEEP
+                                            else pending_face_ops))
+
+    # ---- V3.15 Sketch 链（与翻译支线共用 sketch_kernel）----
+    def sketch(self):
+        return shim_sketch.ShimSketch(self,
+                                      face_mode=self._pending_mode,
+                                      face_sign=self._pending_sign if self._pending_mode else 1.0)
+
+    def reset(self):
+        if self._pending_face_ops:
+            return self
+        return self._clone(pending_loops=[], pending_mode=None, pending_sign=1.0,
+                           pending_regions=None, pending_face_ops=None)
+
+    def face(self, sel, mode=None):
+        # 1) 无实体时的 Sketch.face(sketch, mode) → 2D 面域并/差组合
+        if self._shape is None:
+            if isinstance(sel, shim_sketch.ShimSketch) and sel.face_ops:
+                ops, wp = sel.face_ops, sel.wp
+            elif isinstance(sel, Workplane) and sel._pending_face_ops:
+                ops, wp = sel._pending_face_ops, sel
+            else:
+                raise ShimError("CQ_SHIM_FACE_UNRESOLVED", "Sketch.face() 选择器无有效面域")
+            try:
+                regions = sketch_kernel.regions_from_ops(ops, wp.plane, wp.origin)
+            except sketch_kernel.SketchKernelError as e:
+                raise ShimError("CQ_SHIM_SKETCH_INVALID:" + e.code, e.message)
+            m = "s" if mode == "s" else "a"
+            base = list(self._pending_face_ops or [])
+            return self._clone(pending_face_ops=base + [(m, rg) for rg in regions],
+                               pending_regions=regions, pending_loops=regions[0],
+                               pending_mode=False)
+        # 2) Workplane.face(sel) → 在已有实体上唯一定位 3D 面
+        loops = None
+        plane = self.plane
+        origin = self.origin
+        if isinstance(sel, shim_sketch.ShimSketch):
+            loops = sel.assembled_loops()
+            plane, origin = sel.wp.plane, sel.wp.origin
+        elif isinstance(sel, Workplane) and sel._pending_loops:
+            loops = sel._pending_loops
+            plane, origin = sel.plane, sel.origin
+        if loops is None:
+            raise ShimError("CQ_SHIM_FACE_UNRESOLVED", "face() 选择器或实体无效")
+        try:
+            org, sign = shim_sketch.resolve_face_on_shape(self._shape, loops, plane, origin)
+        except Exception as e:
+            raise ShimError("CQ_SHIM_FACE_UNRESOLVED", str(e))
+        return self._clone(origin=org, pending_loops=None,
+                           pending_mode="s" if mode == "s" else None,
+                           pending_sign=sign, trace=None,
+                           pending_regions=None, pending_face_ops=None)
+
+    def extrude(self, distance, both=False):
+        if self._pending_loops:
+            d = float(distance) * float(self._pending_sign)
+            regions = self._pending_regions if self._pending_regions else [self._pending_loops]
+            try:
+                tool = sketch_kernel.extrude_regions(regions, self.plane,
+                                                     self.origin, d)
+            except sketch_kernel.SketchKernelError as e:
+                raise ShimError("CQ_SHIM_SKETCH_INVALID:" + e.code, e.message)
+            n = self._clone(shape=None, pending_loops=[], pending_mode=None,
+                            pending_sign=1.0, trace=None,
+                            pending_regions=None, pending_face_ops=None)
+            if self._pending_mode == "s":
+                n._shape = _cut(n._shape, tool)
+            elif both:
+                try:
+                    tool2 = sketch_kernel.extrude_regions(regions, self.plane,
+                                                          self.origin, -d)
+                except sketch_kernel.SketchKernelError as e:
+                    raise ShimError("CQ_SHIM_SKETCH_INVALID:" + e.code, e.message)
+                n._add_tool(_fuse(tool, tool2))
+            else:
+                n._add_tool(tool)
+            return n
+        return super_workplane_extrude(self, distance, both)
+
+    def _delegate_sketch(self, method, args, kwargs):
+        sk = shim_sketch.ShimSketch(self, face_mode=self._pending_mode,
+                                    face_ops=self._pending_face_ops)
+        if method == "push":
+            sk.push(args[0] if args else kwargs.get("pts"))
+        elif method == "circle":
+            sk.circle(*args, mode=kwargs.get("mode"))
+        elif method == "rect":
+            sk.rect(*args, mode=kwargs.get("mode"))
+        elif method == "segment":
+            sk.segment(*args)
+        elif method == "arc":
+            sk.arc(*args)
+        elif method == "close":
+            sk.close()
+        elif method == "assemble":
+            sk.assemble()
+        return sk.finalize()
 
     def _add_tool(self, tool):
         self._shape = _fuse(self._shape, tool)
@@ -242,7 +364,28 @@ class Workplane(object):
                                     self._sk_off[0], self._sk_off[1])]
         return self._clone(pending=p)
 
-    def extrude(self, distance, both=False):
+    def push(self, pts):
+        return self._delegate_sketch("push", (pts,), {})
+
+    def circle(self, radius, mode=None):
+        return self._delegate_sketch("circle", (radius,), {"mode": mode})
+
+    def rect(self, xLen, yLen, mode=None):
+        return self._delegate_sketch("rect", (xLen, yLen), {"mode": mode})
+
+    def segment(self, *args):
+        return self._delegate_sketch("segment", args, {})
+
+    def arc(self, *args):
+        return self._delegate_sketch("arc", args, {})
+
+    def close(self):
+        return self._delegate_sketch("close", (), {})
+
+    def assemble(self):
+        return self._delegate_sketch("assemble", (), {})
+
+    def super_workplane_extrude(self, distance, both=False):
         d = float(distance)
         items, _, _ = self._profile_items(0.0, d)
         tool = self._profile_tool(0.0, d)

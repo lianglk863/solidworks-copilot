@@ -150,7 +150,8 @@ def _post(endpoint, payload, timeout):
         return json.loads(resp.read().decode("utf-8"))
 
 
-def evaluate(samples, endpoint, timeout=180, with_sandbox=False, out_dir=None):
+def evaluate(samples, endpoint, timeout=180, with_sandbox=False, out_dir=None,
+             max_new_tokens=None, codes_out=None, compile_check=False):
     """逐个样本调用 /infer 并分类；不编造：is_neural_inference 取服务端自报。"""
     try:
         from pipeline import cadquery_translator, sandbox_exec
@@ -158,6 +159,7 @@ def evaluate(samples, endpoint, timeout=180, with_sandbox=False, out_dir=None):
         import cadquery_translator
         import sandbox_exec
     rows = []
+    codes = {}
     t_all = time.time()
     for s in samples:
         if not s.get("ok"):
@@ -168,8 +170,10 @@ def evaluate(samples, endpoint, timeout=180, with_sandbox=False, out_dir=None):
                "elapsed_ms": None}
         t0 = time.time()
         try:
-            body = _post(endpoint, {"model": "cad_recode",
-                                    "observation": {"points": s["points"]}}, timeout)
+            obs = {"points": s["points"]}
+            if max_new_tokens:
+                obs["max_new_tokens"] = int(max_new_tokens)
+            body = _post(endpoint, {"model": "cad_recode", "observation": obs}, timeout)
         except urllib.error.HTTPError as e:
             detail, err_body = "", {}
             try:
@@ -202,10 +206,24 @@ def evaluate(samples, endpoint, timeout=180, with_sandbox=False, out_dir=None):
             row.update(outcome="NO_CODE", code="NO_CODE")
             rows.append(row)
             continue
+        codes[s["id"]] = {"code": code_txt, "new_tokens": body.get("new_tokens"),
+                          "hit_limit": body.get("hit_limit"), "backend_kind": body.get("backend_kind")}
         tr = cadquery_translator.translate(code_txt)
         if tr.get("ok"):
             row.update(outcome="TRANSLATED", code=None, code_chars=len(code_txt),
-                       op_count=tr.get("op_count"))
+                       op_count=tr.get("op_count"), translator=tr.get("translator") or "csg_ast_v1")
+            if compile_check:
+                try:
+                    from pipeline import cad_candidate
+                    cc = cad_candidate.compile_program(
+                        tr["program"],
+                        out_dir=os.path.join(out_dir or ".", "compiled", s["id"]),
+                        name="hit_" + s["id"])
+                    row["compile"] = {"ok": bool(cc.get("ok")),
+                                      "volume_mm3": (cc.get("kernel") or {}).get("volume_mm3"),
+                                      "code": cc.get("failure_code")}
+                except Exception as e:
+                    row["compile"] = {"ok": False, "error": repr(e)[:200]}
             rows.append(row)
             continue
         row.update(outcome="TRANSLATE_FAILED", code=tr.get("code"), code_chars=len(code_txt),
@@ -252,6 +270,10 @@ def evaluate(samples, endpoint, timeout=180, with_sandbox=False, out_dir=None):
             "样本为本项目基准件表面采样归一化点云（256 点），与官方 DeepCAD/Fusion360 评测分布不同，仅作迁移性参考",
         ],
     }
+    if codes_out:
+        os.makedirs(os.path.dirname(os.path.abspath(codes_out)), exist_ok=True)
+        with open(codes_out, "w", encoding="utf-8") as f:
+            json.dump(codes, f, ensure_ascii=False, indent=2)
     return report
 
 
@@ -329,6 +351,9 @@ def main(argv=None):
     ap.add_argument("--samples", default=None, help="已采样的 samples.json（缺省现场采样）")
     ap.add_argument("--samples-dir", default="_v310_tmp/hit_samples")
     ap.add_argument("--with-sandbox", action="store_true")
+    ap.add_argument("--compile-check", action="store_true")
+    ap.add_argument("--max-new-tokens", type=int, default=None)
+    ap.add_argument("--codes-out", default=None, help="保存模型完整输出源码的 JSON 路径")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--timeout", type=int, default=180)
     a = ap.parse_args(argv)
@@ -341,7 +366,8 @@ def main(argv=None):
         else:
             samples = make_samples(os.path.join(ROOT, a.samples_dir), n=256)
         rep = evaluate(samples, a.endpoint, timeout=a.timeout, with_sandbox=a.with_sandbox,
-                       out_dir=out_dir)
+                       out_dir=out_dir, max_new_tokens=a.max_new_tokens,
+                       codes_out=a.codes_out, compile_check=a.compile_check)
     text = json.dumps(rep, ensure_ascii=False, indent=2)
     if a.out:
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)

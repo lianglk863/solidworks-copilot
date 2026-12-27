@@ -44,6 +44,17 @@ def _hide(obj):
 
 
 def _op_values(op):
+    if op["op"] in ("ADD_SKETCH", "CUT_SKETCH"):
+        PLANES = {
+            "XY": (0.0, 0.0, 1.0), "YX": (0.0, 0.0, -1.0),
+            "ZX": (0.0, 1.0, 0.0), "XZ": (0.0, -1.0, 0.0),
+            "YZ": (1.0, 0.0, 0.0), "ZY": (-1.0, 0.0, 0.0),
+        }
+        nx, ny, nz = PLANES[op["plane"]]
+        d = float(op["distance"])
+        o = op.get("origin") or [0.0, 0.0, 0.0]
+        return [("ox", float(o[0])), ("oy", float(o[1])), ("oz", float(o[2])),
+                ("dx", nx), ("dy", ny), ("dz", nz), ("depth", d)]
     if op["op"] in ("ADD_BOX", "CUT_BOX"):
         s, c = op["size"], op.get("center") or [0.0, 0.0, 0.0]
         return [("lx", float(s[0])), ("ly", float(s[1])), ("lz", float(s[2])),
@@ -110,11 +121,34 @@ def build(payload):
         frozen.append(f)
 
     # 3) 原生参数化特征
+    sketch_profiles = {}
+    for sa in payload.get("sketch_assets") or []:
+        s = Part.Shape()
+        s.read(sa["face_step"])
+        pf = doc.addObject("Part::Feature", "Op%02d_Profile" % int(sa["index"]))
+        pf.Label = "Op%02d_%s 草图轮廓（冻结轮廓，位姿/深度参数化）" % (
+            int(sa["index"]), sa.get("plane"))
+        pf.Shape = s
+        sketch_profiles[int(sa["index"])] = pf
     feats = []
     for i, op in enumerate(ops):
         kind = op["op"]
         a = "op%02d_" % i
-        if kind in ("ADD_BOX", "CUT_BOX"):
+        if kind in ("ADD_SKETCH", "CUT_SKETCH"):
+            pf = sketch_profiles.get(i)
+            f = doc.addObject("Part::Extrusion", "Op%02d_Extrude" % i)
+            f.Label = "%s[%d] 草图拉伸 %.1f mm（%s）" % (kind, i, abs(float(op["distance"])),
+                                                   op.get("plane"))
+            f.Base = pf
+            f.Solid = True
+            f.DirMode = "Custom"
+            f.setExpression("Dir.x", "Params." + a + "dx * Params." + a + "depth")
+            f.setExpression("Dir.y", "Params." + a + "dy * Params." + a + "depth")
+            f.setExpression("Dir.z", "Params." + a + "dz * Params." + a + "depth")
+            f.setExpression("Placement.Base.x", "Params." + a + "ox")
+            f.setExpression("Placement.Base.y", "Params." + a + "oy")
+            f.setExpression("Placement.Base.z", "Params." + a + "oz")
+        elif kind in ("ADD_BOX", "CUT_BOX"):
             f = doc.addObject("Part::Box", "Op%02d_Box" % i)
             f.Label = "%s[%d] 盒 %.0f×%.0f×%.0f" % (kind, i, float(op["size"][0]),
                                                   float(op["size"][1]), float(op["size"][2]))
@@ -212,6 +246,9 @@ def build(payload):
             break
         if op["op"] == "ADD_CYL":
             pick = "op%02d_r" % i
+            break
+        if op["op"] == "ADD_SKETCH":
+            pick = "op%02d_depth" % i
             break
     if pick is None:
         for i, op in enumerate(ops):

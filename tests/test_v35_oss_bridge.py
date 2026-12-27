@@ -16,8 +16,8 @@ OSS_TOOLS = ("oss_build", "oss_series", "oss_photo", "oss_preview")
 
 
 def test_v35_tool_registration_and_capabilities():
-    assert len(agent.TOOL_SPECS) == 49
-    assert len(agent.tool_schemas()) == 49
+    assert len(agent.TOOL_SPECS) == 51
+    assert len(agent.tool_schemas()) == 51
     v = capabilities.validate([t["name"] for t in agent.TOOL_SPECS])
     assert v["ok"] and not v["issues"]
     for name in OSS_TOOLS:

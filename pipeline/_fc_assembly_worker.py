@@ -39,9 +39,29 @@ def _bbox(shape):
             "zmin": b.ZMin, "zmax": b.ZMax}
 
 
-def _placed(shape, t):
+def _oriented(shape, rot):
+    """按 {axis:[x,y,z], deg:float} 绕原点旋转（仅显式角度配合才转）。"""
     s = shape.copy()
-    s.translate(App.Vector(t[0], t[1], t[2]))
+    if rot and abs(float(rot.get("deg", 0.0))) > EPS:
+        ax = rot.get("axis") or [0.0, 0.0, 1.0]
+        s.rotate(App.Vector(0, 0, 0), App.Vector(*ax), float(rot["deg"]))
+    return s
+
+
+def _center(bb):
+    return [(bb["xmin"] + bb["xmax"]) / 2.0,
+            (bb["ymin"] + bb["ymax"]) / 2.0,
+            (bb["zmin"] + bb["zmax"]) / 2.0]
+
+
+def _placed(shape, t, rot=None, pivot=None):
+    s = _oriented(shape, rot)
+    dt = list(t)
+    if pivot is not None and rot and abs(float(rot.get("deg", 0.0))) > EPS:
+        # 旋转绕局部原点会改变包围盒中心；平移补偿使配合中心语义不变
+        c = _center(_bbox(s))
+        dt = [dt[i] + pivot[i] - c[i] for i in range(3)]
+    s.translate(App.Vector(dt[0], dt[1], dt[2]))
     return s
 
 
@@ -63,10 +83,32 @@ def _safe_out(path, writer):
 
 
 # ---------------------------------------------------------------- 配合求解
+def _norm_axis(axis):
+    """规范化旋转轴（仅 x/y/z 与任意三元向量），返回单位向量或 None。"""
+    if isinstance(axis, str):
+        u = axis.strip().upper()
+        table = {"X": [1.0, 0.0, 0.0], "Y": [0.0, 1.0, 0.0], "Z": [0.0, 0.0, 1.0]}
+        if u not in table:
+            return None
+        return table[u]
+    if not isinstance(axis, (list, tuple)) or len(axis) != 3:
+        return None
+    try:
+        v = [float(x) for x in axis]
+    except (TypeError, ValueError):
+        return None
+    n = math.sqrt(sum(x * x for x in v))
+    if n < EPS:
+        return None
+    return [x / n for x in v]
+
+
 def solve_mates(parts, mates):
-    """确定性求解轴对齐平移配合。返回 {placed:{name:[tx,ty,tz]}, trace, errors}。"""
+    """确定性求解轴对齐平移配合 + 显式角度配合。返回 {placed, rotation, rot_constrained, dof_analysis, trace, errors}。"""
     t = {p["name"]: [None, None, None] for p in parts}
     local = {p["name"]: p["bbox"] for p in parts}
+    rot = {p["name"]: {"axis": [0.0, 0.0, 1.0], "deg": 0.0} for p in parts}
+    rot_set = set()
     errors, trace = [], []
 
     def set_comp(name, axis, value, why):
@@ -78,6 +120,24 @@ def solve_mates(parts, mates):
             return
         t[name][axis] = value
         trace.append({"part": name, "axis": "xyz"[axis], "value": round(value, 4), "by": why})
+
+    def set_rot(name, axis, deg, why):
+        ax = _norm_axis(axis)
+        if ax is None:
+            errors.append({"code": "MATE_BAD_AXIS", "part": name, "mate": why,
+                           "message": "旋转轴须为 X/Y/Z 或三元非零向量"})
+            return
+        cur = rot[name] if name in rot_set else None
+        if cur is not None and (max(abs(cur["axis"][i] - ax[i]) for i in range(3)) > 1e-5
+                                or abs(cur["deg"] - deg) > 1e-5):
+            errors.append({"code": "MATE_CONFLICT", "part": name, "axis": "rotation",
+                           "existing": cur, "new": {"axis": ax, "deg": deg}, "mate": why,
+                           "message": "零件 %s 的旋转被两个配合给出不同值" % name})
+            return
+        rot[name] = {"axis": ax, "deg": deg}
+        rot_set.add(name)
+        trace.append({"part": name, "axis": "rotation", "deg": round(deg, 4),
+                      "vector": ax, "by": why})
 
     def done(name):
         return all(v is not None for v in t[name])
@@ -97,6 +157,24 @@ def solve_mates(parts, mates):
                     before = t[p][ax]
                     set_comp(p, ax, float(at[ax]), "fix")
                     changed = changed or before != t[p][ax]
+                if m.get("axis") is not None or m.get("deg") is not None or m.get("rot") is not None:
+                    r = m.get("rot") or {}
+                    set_rot(p, r.get("axis", m.get("axis", "Z")),
+                            float(r.get("deg", m.get("deg", 0.0))), "fix(rotation)")
+                continue
+            if kind == "angle":
+                # 绝对角度：{"type":"angle","part":p,"axis":"Z","deg":90}
+                # 相对角度：{"type":"angle","a":base,"b":p,"axis":"Z","deg":90}（a 的角度 + deg）
+                p = m.get("part") or b
+                if p not in t:
+                    errors.append({"code": "MATE_UNKNOWN_PART", "mate": mi, "part": p})
+                    continue
+                deg = float(m.get("deg", 0.0))
+                if a and a != p:
+                    if a not in rot_set:
+                        continue
+                    deg += rot[a]["deg"]
+                set_rot(p, m.get("axis", "Z"), deg, "angle(a=%s)" % a if a else "angle")
                 continue
             if a not in t or b not in t:
                 errors.append({"code": "MATE_UNKNOWN_PART", "mate": mi, "a": a, "b": b})
@@ -142,7 +220,32 @@ def solve_mates(parts, mates):
         missing = ["xyz"[i] for i in range(3) if v[i] is None]
         if missing:
             floating.append({"part": name, "missing": missing})
-    return {"placed": t, "trace": trace, "errors": errors, "floating": floating}
+    dof_parts = {}
+    for name, v in t.items():
+        free_t = ["xyz"[i] for i in range(3) if v[i] is None]
+        # 现有求解器只解平移；角度配合只约束绕指定轴的 1 个旋转自由度
+        if name in rot_set:
+            ax = rot[name]["axis"]
+            axis_label = ("rx" if abs(ax[0]) > 0.999 else "ry" if abs(ax[1]) > 0.999
+                          else "rz" if abs(ax[2]) > 0.999 else "r_axis")
+            free_r = ["rx", "ry", "rz"]
+            if axis_label in free_r:
+                free_r.remove(axis_label)
+        else:
+            free_r = ["rx", "ry", "rz"]
+        dof_parts[name] = {"free_translation_axes": free_t, "free_rotation_axes": free_r,
+                           "dof": len(free_t) + len(free_r),
+                           "rotation_constrained": name in rot_set,
+                           "rotation": rot[name] if name in rot_set else None}
+    dof = {"ok": True,
+           "method": "轴对齐平移求解 + 显式 angle/fix(rot) 角度配合；无角度配合时旋转视为自由（不假定为 0）",
+           "rotation_solver": "explicit_angle_only" if rot_set else "unconstrained",
+           "parts": dof_parts,
+           "total_free_dof": sum(x["dof"] for x in dof_parts.values()),
+           "warning": (None if rot_set else "未提供 angle/fix(rot) 配合：所有零件绕 X/Y/Z 的旋转自由度未约束，"
+                                           "当前 identity 朝向仅是默认初值，不代表装配约束已闭合")}
+    return {"placed": t, "rotation": rot, "rot_constrained": sorted(rot_set),
+            "dof_analysis": dof, "trace": trace, "errors": errors, "floating": floating}
 
 
 # ---------------------------------------------------------------- 文档构建
@@ -151,7 +254,7 @@ def _name_safe(s):
     return out[:24] or "node"
 
 
-def build_tree_objects(doc, tree, part_objs):
+def build_tree_objects(doc, tree, part_objs, instance_map=None):
     """按 BOM 树建 App::Part 层级；返回 (root_part, leaf_rows)。"""
     leaves = []
 
@@ -164,11 +267,15 @@ def build_tree_objects(doc, tree, part_objs):
         for ch in node.get("children") or []:
             if "part" in ch:
                 pname = ch["part"]
-                obj = part_objs[pname]
-                if obj not in grp.Group:
-                    grp.addObject(obj)
+                pairs = instance_map.get(pname) if instance_map else None
+                if pairs is None:
+                    pairs = [(pname, part_objs[pname])]
+                for key, obj in pairs:
+                    if obj not in grp.Group:
+                        grp.addObject(obj)
                 leaves.append({"part": pname, "qty": int(ch.get("qty", 1)),
-                               "path": path + "/" + label})
+                               "path": path + "/" + label,
+                               "instance_keys": [k for k, _ in pairs]})
             else:
                 rebuild(ch, grp, path + "/" + label)
         return grp
@@ -284,18 +391,94 @@ def build(payload):
                         ", ".join("%s(%s)" % (f["part"], ",".join(f["missing"])) for f in sol["floating"]))
         return res
     placed = {k: [round(float(x), 4) for x in v] for k, v in sol["placed"].items()}
+    rotation = sol["rotation"]
+    rot_constrained = set(sol["rot_constrained"])
+    names = [p["name"] for p in parts]
+
+    def _feature_placement(t, r, pivot):
+        pl = App.Placement(App.Vector(*t), App.Rotation(App.Vector(*(r.get("axis") or [0, 0, 1])),
+                                                        float(r.get("deg", 0.0))))
+        if pivot is not None and abs(float(r.get("deg", 0.0))) > EPS:
+            s = _oriented(shapes[pivot[0]], r)
+            c = _center(_bbox(s))
+            pl.Base = App.Vector(t[0] + pivot[1][0] - c[0],
+                                 t[1] + pivot[1][1] - c[1],
+                                 t[2] + pivot[1][2] - c[2])
+        return pl
+
+    def _pivot_of(nm):
+        return (nm, _center(pinfo[nm]["bbox"]))
+
+    # qty>1 实体化：显式 instance_placements={part:[[dx,dy,dz],...]} 才生成实体实例；
+    # 未提供时保持旧行为（qty 仅 BOM 计数），并在 manifest 如实标注 bom_only。
+    ip_map = payload.get("instance_placements") or None
+    instances = None
+    qty_realization = "bom_only"
+    if ip_map:
+        qty_by_part = {}
+
+        def _collect_qty(node):
+            for ch in node.get("children") or []:
+                if "part" in ch:
+                    qty_by_part[ch["part"]] = qty_by_part.get(ch["part"], 0) + int(ch.get("qty", 1))
+                else:
+                    _collect_qty(ch)
+
+        _collect_qty(tree)
+        bad = []
+        for nm, qty in qty_by_part.items():
+            offs = ip_map.get(nm)
+            if qty > 1 and not isinstance(offs, list):
+                bad.append({"code": "INSTANCE_PLACEMENTS_INCOMPLETE", "part": nm,
+                            "message": "零件 %s 的 qty=%d 但未给 instance_placements 偏移" % (nm, qty)})
+            elif offs is not None and len(offs) != qty:
+                bad.append({"code": "INSTANCE_PLACEMENTS_COUNT_MISMATCH", "part": nm,
+                            "qty": qty, "given": len(offs)})
+        for nm in ip_map:
+            if nm not in qty_by_part:
+                bad.append({"code": "INSTANCE_PLACEMENTS_UNKNOWN_PART", "part": nm})
+        if bad:
+            res.update(code=bad[0]["code"], errors=bad,
+                       text="实例偏移校验失败：%s" % bad[0].get("message", bad[0]["code"]))
+            return res
+        instances = []
+        for nm in names:
+            offs = ip_map.get(nm) or [[0.0, 0.0, 0.0]]
+            for k, dv in enumerate(offs):
+                if not isinstance(dv, (list, tuple)) or len(dv) != 3:
+                    res.update(code="INSTANCE_PLACEMENTS_BAD_OFFSET", part=nm, index=k,
+                               text="实例偏移必须为三元数组")
+                    return res
+                instances.append({"key": "%s#%d" % (nm, k + 1), "part": nm,
+                                  "placement": [round(placed[nm][i] + float(dv[i]), 4) for i in range(3)],
+                                  "offset": [float(x) for x in dv],
+                                  "rotation": rotation[nm] if nm in rot_constrained else None})
+        qty_realization = "explicit_instances"
 
     # 3) 装配文档：App::Part 层级 + 零件 Part::Feature（绝对 Placement）
     doc = App.newDocument("asm_" + _name_safe(name))
-    part_objs = {}
-    for p in parts:
-        nm = p["name"]
-        obj = doc.addObject("Part::Feature", "P_" + _name_safe(nm))
-        obj.Label = nm
-        obj.Shape = shapes[nm]
-        obj.Placement.Base = App.Vector(*placed[nm])
-        part_objs[nm] = obj
-    root, leaves = build_tree_objects(doc, tree, part_objs)
+    part_objs, instance_map = {}, {}
+    if instances is None:
+        for nm in names:
+            obj = doc.addObject("Part::Feature", "P_" + _name_safe(nm))
+            obj.Label = nm
+            obj.Shape = shapes[nm]
+            obj.Placement = _feature_placement(placed[nm], rotation[nm], _pivot_of(nm)) if nm in rot_constrained \
+                else App.Placement(App.Vector(*placed[nm]), App.Rotation())
+            part_objs[nm] = obj
+        root, leaves = build_tree_objects(doc, tree, part_objs)
+    else:
+        by_part = {}
+        for it in instances:
+            obj = doc.addObject("Part::Feature", "P_" + _name_safe(it["key"]))
+            obj.Label = it["key"]
+            obj.Shape = shapes[it["part"]]
+            if it["rotation"]:
+                obj.Placement = _feature_placement(it["placement"], it["rotation"], _pivot_of(it["part"]))
+            else:
+                obj.Placement = App.Placement(App.Vector(*it["placement"]), App.Rotation())
+            by_part.setdefault(it["part"], []).append((it["key"], obj))
+        root, leaves = build_tree_objects(doc, tree, {}, by_part)
     root.Label = tree.get("name") or name
     doc.recompute()
     fcstd = os.path.join(out_dir, name + ".FCStd")
@@ -304,6 +487,7 @@ def build(payload):
                 "parent": (o.getParentGroup().Name if hasattr(o, "getParentGroup") and o.getParentGroup() else None)}
                for o in doc.Objects]
     App.closeDocument(doc.Name)
+    expect_feats = len(instances) if instances is not None else len(parts)
 
     # 4) 重开核对
     reopen = {"ok": False}
@@ -312,29 +496,37 @@ def build(payload):
         d2.recompute()
         groups = [o for o in d2.Objects if o.TypeId == "App::Part"]
         feats = [o for o in d2.Objects if o.TypeId == "Part::Feature"]
-        reopen = {"ok": len(groups) == (1 + sum(1 for n in _walk_groups(tree))) and len(feats) == len(parts),
+        reopen = {"ok": len(groups) == (1 + sum(1 for n in _walk_groups(tree))) and len(feats) == expect_feats,
                   "groups": len(groups), "features": len(feats), "objects": len(d2.Objects),
                   "root": groups[0].Label if groups else None}
         App.closeDocument(d2.Name)
     except Exception as e:
         reopen = {"ok": False, "error": repr(e)}
 
-    # 5) 干涉检查（世界坐标）
-    placed_shapes = {nm: _placed(shapes[nm], placed[nm]) for nm in shapes}
+    # 5) 干涉检查（世界坐标；qty>1 实体化时覆盖全部实例对，含同零件不同实例）
+    if instances is None:
+        items = [{"key": nm, "part": nm, "placement": placed[nm],
+                  "rotation": rotation[nm] if nm in rot_constrained else None} for nm in names]
+    else:
+        items = instances
+    placed_shapes = {}
+    for it in items:
+        placed_shapes[it["key"]] = _placed(shapes[it["part"]], it["placement"],
+                                          it["rotation"], _center(pinfo[it["part"]]["bbox"]))
+    keys = [it["key"] for it in items]
     pairs, clean = [], True
-    names = [p["name"] for p in parts]
-    for i in range(len(names)):
-        for j in range(i + 1, len(names)):
-            a, b = placed_shapes[names[i]], placed_shapes[names[j]]
+    for i in range(len(keys)):
+        for j in range(i + 1, len(keys)):
+            a, b = placed_shapes[keys[i]], placed_shapes[keys[j]]
             try:
                 inter = a.common(b)
                 vol = float(inter.Volume) if not inter.isNull() else 0.0
             except Exception:
                 vol = 0.0
             if vol > TOL_MM3:
-                pairs.append({"a": names[i], "b": names[j], "volume_mm3": round(vol, 3)})
+                pairs.append({"a": keys[i], "b": keys[j], "volume_mm3": round(vol, 3)})
                 clean = False
-    all_shapes = [placed_shapes[n] for n in names]
+    all_shapes = [placed_shapes[k] for k in keys]
     assembly_bbox = None
     total_vol = 0.0
     if all_shapes:
@@ -349,6 +541,7 @@ def build(payload):
         cx = cy = cz = 0.0
     for nm in names:
         total_vol += pinfo[nm]["volume_mm3"]
+    realized_vol = sum(float(shapes[it["part"]].Volume) for it in items)
 
     # 6) 爆炸视图
     ex = {"ok": False}
@@ -358,8 +551,9 @@ def build(payload):
     try:
         doc_e = App.newDocument("asmx_" + _name_safe(name))
         objs_e, svg_items, offsets = [], [], {}
-        for idx, nm in enumerate(names):
-            t = placed[nm]
+        for idx, it in enumerate(items):
+            nm = it["part"]
+            t = it["placement"]
             wc = App.Vector(t[0] + (pinfo[nm]["bbox"]["xmin"] + pinfo[nm]["bbox"]["xmax"]) / 2.0,
                             t[1] + (pinfo[nm]["bbox"]["ymin"] + pinfo[nm]["bbox"]["ymax"]) / 2.0,
                             t[2] + (pinfo[nm]["bbox"]["zmin"] + pinfo[nm]["bbox"]["zmax"]) / 2.0)
@@ -375,12 +569,15 @@ def build(payload):
                 d = d.normalize()
             k = (idx + 1) if mode == "radial" else idx
             off = App.Vector(d.x * spacing * k, d.y * spacing * k, d.z * spacing * k)
-            offsets[nm] = [round(off.x, 3), round(off.y, 3), round(off.z, 3)]
-            svg_items.append((nm, _placed(shapes[nm], [t[0] + off.x, t[1] + off.y, t[2] + off.z])))
-            o = doc_e.addObject("Part::Feature", "E_" + _name_safe(nm))
-            o.Label = nm
+            toff = [t[0] + off.x, t[1] + off.y, t[2] + off.z]
+            offsets[it["key"]] = [round(off.x, 3), round(off.y, 3), round(off.z, 3)]
+            svg_items.append((it["key"], _placed(shapes[nm], toff, it["rotation"],
+                                                _center(pinfo[nm]["bbox"]))))
+            o = doc_e.addObject("Part::Feature", "E_" + _name_safe(it["key"]))
+            o.Label = it["key"]
             o.Shape = shapes[nm]
-            o.Placement.Base = App.Vector(t[0] + off.x, t[1] + off.y, t[2] + off.z)
+            o.Placement = _feature_placement(toff, it["rotation"], _pivot_of(nm)) \
+                if it["rotation"] else App.Placement(App.Vector(*toff), App.Rotation())
             objs_e.append(o)
         doc_e.recompute()
         ex_fcstd = os.path.join(out_dir, name + "_exploded.FCStd")
@@ -406,13 +603,17 @@ def build(payload):
     res.update({
         "ok": True, "status": "ok",
         "fcstd": fcstd, "objects": objects, "reopen": reopen,
-        "placement": placed, "solve": {"trace": sol["trace"]},
+        "placement": placed, "rotation": rotation, "rot_constrained": sorted(rot_constrained),
+        "dof_analysis": sol["dof_analysis"], "qty_realization": qty_realization,
+        "instances": items if instances is not None else None,
+        "solve": {"trace": sol["trace"]},
         "placed_shapes": {nm: pinfo[nm]["bbox_size_mm"] for nm in names},
         "interference": {"checked": True, "tolerance_mm3": TOL_MM3, "intersecting_pairs": len(pairs),
                          "pairs": pairs, "clean": clean},
         "bom_rows": rows, "bom_tree": bom_tree,
         "totals": {"unique_parts": len(names), "instances": sum(r["qty"] for r in rows),
-                   "volume_mm3": round(total_vol, 3),
+                   "realized_physical_instances": len(items), "qty_realization": qty_realization,
+                   "volume_mm3": round(total_vol, 3), "realized_volume_mm3": round(realized_vol, 3),
                    "mass_kg": round(sum(r["mass_kg_subtotal"] for r in rows), 4),
                    "mass_note": "按 Q235B 密度 7.85e-6 kg/mm³ 占位估算，投产前须按实际材料确认"},
         "assembly_bbox_mm": assembly_bbox, "exploded": ex,

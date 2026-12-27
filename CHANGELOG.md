@@ -4,12 +4,13 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**3.14.0**（2026-12-27）。
+- 当前版本：**3.15.0**（2026-12-27）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| [3.15.0 草图翻译器补强与 B/C 遗留处置](#3150-草图翻译器补强与-bc-遗留处置--2026-12-27) | 2026-12-27 | 新增 `cadquery_sketch_translator`（纯 AST，CadQuery 2.6 Sketch 链：`sketch/segment/arc/close/push/circle/rect/assemble/reset/face/finalize/extrude/union/cut` 与 XY/ZX/YZ 等平面）；`sketch_kernel` 增 OCP 2D 面域布尔 `regions_from_ops`/`extrude_regions`；`cadcmd/1` 扩 `ADD_SKETCH/CUT_SKETCH.regions`；沙箱垫片 `shim_sketch/_cq_shim` 同步 2D 面语义；草图转 FreeCAD `Part::Extrusion` 可编辑树；`delivery_package` L1/L2 分档；`photo_pointcloud`+`engine_parity` 两新工具（`photo_to_pointcloud`、`engine_parity`）；`agent.tool_schemas` 注入 `level` 与 pilot/blocked 前缀；装配增 `angle`/自由度/`instance_placements`/`tolerance_chain`；真实 GPU 复测 1536 token `is_neural_inference=true` 5/5、命中率仍 0/5（失败已收敛为模型几何缺陷）；能力 version 2.3（63 项），VERSION 3.15.0 |
 | [3.14.0 WSL Linux 全量失败清零](#3140-wsl-linux-全量失败清零--2026-12-27) | 2026-12-27 | 按根因清零 V3.13 遗留 WSL `54 failed + 2 errors`：WSL 锁 `build123d==0.13.0` 去 `nanocct` 混装、补 FreeCAD 1.1.0 AppImage / `opencv-python-headless` / `simplecadapi` / `svglib` / `torch`；修 `addin_bridge` 反斜杠路径、`visual_judge` numpy 导入、`server.py` 文档键大小写、`_fc_drawing_worker` TechDraw 模板多版本路径、`tool_tier1_gate` 显式证据目录；Windows 专有与本机外置资产用例改显式 skipif；CI 锁版并扩可移植集；能力 version 2.2，VERSION 3.14.0 |
 
 | [3.13.0 Docker 容器强隔离 + 许可门禁 + CI](#3130-docker-容器强隔离--模型许可门禁--linuxmacos-ci--2026-12-27) | 2026-12-27 | `sandbox_exec` 增 `isolation="docker"`（--network=none --read-only --memory=1g --pids-limit=64 --cap-drop=ALL --security-opt=no-new-privileges --user 65534:65534，WSL2 Docker 29.1.3 真跑 55460.4 mm³、container/network_isolated/filesystem_isolated=true，缺 docker/镜像 fail-closed）；`gen_adapter` 加许可字段与 `commercial_use` 门禁（UPSTREAM_LICENSE_BLOCKED，4 模型全部不可商用）；`.github/workflows/ci.yml`（Linux/macOS 可移植子集 + Docker 隔离 job）、`docker/sandbox.Dockerfile`、`LICENSE` MIT、`THIRD_PARTY_NOTICES.md`；`drafting.py` 非 Windows 可导入；新增 `test_v47_isolation_license.py` 12 项；能力 version 2.1；VERSION 3.13.0 |
@@ -40,6 +41,35 @@
 | [2.1.0](#210--2026-12-24) | 2026-12-24 | 自建智能体：12 个工具 + 离线路由 + OpenAI 兼容工具循环 + 交互 CLI + MCP stdio 服务 |
 | [2.0.0](#200--2026-12-24) | 2026-12-24 | V2 流水线补全：工程图自动带尺寸、gb_steel 材质写入、基准面配合 + 真实干涉检查、LLM 确认闭环 |
 | [1.0.0](#100--2026-12-24) | 2026-12-24 | 首个正式打包版本：V1 面板基线（只读状态/建议卡/白名单采纳/交图体检/T3/T4/交付门禁/权限分级/真机验收/GD&T/DFM/自启与 TaskPane） |
+
+---
+
+## [3.15.0 草图翻译器补强与 B/C 遗留处置] — 2026-12-27
+
+### 新增 / 变更
+- `pipeline/cadquery_sketch_translator.py`（纯 AST 白名单，绝不执行模型代码）：支持 CAD-Recode 真实输出形态 `Workplane('XY'/'ZX'/'YZ'/'YX'/'XZ'/'ZY', origin=...).sketch().segment().arc().close().push().circle().rect().assemble().reset().face().finalize().extrude().union().cut()`；按 CadQuery 2.6 真实语义区分 `Sketch.face(b, mode='a'/'s')`（2D 面域并/差，对照本机 `cadquery/sketch.py` 核实）与 `Workplane.face(selector)`（3D 选面）；输出 `ADD_SKETCH/CUT_SKETCH`（带 `regions`，兼容 `loops`）。
+- `pipeline/sketch_kernel.py`：新增 `regions_from_ops()`（OCP `BRepAlgoAPI_Fuse/Cut/Common` 2D 面布尔 + 环还原 line/arc3/circle）、`extrude_regions()`（多面域拉伸融合）。
+- `pipeline/cad_candidate.py`：`ADD_SKETCH/CUT_SKETCH` 校验/编译支持 `regions`；`pipeline/cadquery_translator.py`：`MAX_AST_NODES` 500→4000，检测 `.sketch(`/`.arc(` 路由到 Sketch 翻译器。
+- `pipeline/shim_sketch.py` + `pipeline/_cq_shim.py`：沙箱垫片同步 2D `face_ops` 面布尔（`pending_regions`），与翻译支线共用 `sketch_kernel`；保留 V3.11 CSG trace 通道。
+- `pipeline/candidate_fc.py`：草图面资产支持多 region 复合，`ADD_SKETCH/CUT_SKETCH` → FreeCAD `Part::Extrusion`（深度/方向表达式驱动，undo/redo 实测）。
+- `pipeline/delivery_package.py`：`build_delivery` 标 `delivery_tier="L1_editable"`；新增 `build_delivery_from_step()` 标 `delivery_tier="L2_step_only"`、无特征树/图纸/BOM、`auto_release_allowed=False`。
+- `pipeline/photo_pointcloud.py` + 工具 `photo_to_pointcloud`（pilot）：已标定正交视图 1/2 张 → 256×3 [-1,1]³ 点云 + `domain_shift_report`；无定标 `CALIBRATION_REQUIRED`；明确非 VGGT/SfM。
+- `pipeline/engine_parity.py` + 工具 `engine_parity`（pilot）：翻译支线 vs 沙箱支线体积/包围盒相对差 ≤0.005，失败码 `PARITY_MISMATCH` 等。
+- `pipeline/agent.py`：`tool_schemas()` 注入 `level` 字段并对 pilot/blocked 描述加 `[PILOT/未达生产可用，须人工确认]` / `[BLOCKED/当前不支持]` 前缀；`assembly_delivery` 增 `angle` 配合、`dof_analysis`、`instance_placements`、`tolerance_chain`。
+- `pipeline/assembly_package.py` + `pipeline/_fc_assembly_worker.py`：新增单轴角度配合（`angle`/`fix(rot)`，冲突 fail-closed `MATE_CONFLICT`）、逐零件自由度报告、`qty>1` 显式实例偏移实体化（逐实例干涉/爆炸；默认 `qty_realization="bom_only"`）、可选装配尺寸链门禁（`ASSEMBLY_TOLERANCE_CHAIN_FAILED`）。
+- `tools/cadrecode/measure_hit_rate.py`：`--max-new-tokens`、`--codes-out`、`--compile-check` 已接入复测。
+- 能力矩阵 `capabilities.yaml` / `.json` version 2.2→2.3（63 项：verified 17 / stable 5 / pilot 35 / blocked 6）；VERSION 3.15.0。
+
+### 测试与验收
+- 新增 `tests/test_v48_sketch_translator.py`（7 项）、`tests/test_v49_assembly_deepening.py`（5 项）、`tests/test_v50_photo_pointcloud.py`（3 项）；真实输出夹具 `tests/fixtures/cadrecode_v315_full_outputs.json`（5 条完整输出）与 `cadrecode_v312_outputs.json`（5 条截断输出）。
+- 真实 GPU 复测（RTX 2080，CAD-Recode v1.5，1536 token）：`is_neural_inference=true` 5/5、`http_ok=5`、源码 5/5 语法 OK；`translate_hit_rate=0.0`、`combined_rate=0.0`；失败全为模型输出自身几何非法（自交多边形 3 例、共线三点弧 2 例），双引擎同因拒绝。
+- 详见 `V3.15.0_草图翻译器补强与BC遗留处置实测报告.md`。
+- 双端全量回归（用例总数 239）：Windows **238 passed / 1 skipped / 0 failed**（510.88 s）；WSL2 **217 passed / 22 skipped / 0 failed**（189.33 s）。`tests/test_nesting.py` 的 2 个真调用 Nestbolt 用例补 `skipif(sys.platform != "win32")`（Windows PE 在 WSL 互操作下读不到 Linux `/tmp` 图纸）；`pipeline/agent_mcp.SERVER_VERSION`、`pipeline/gated_pipeline` trace 版本与 5 个测试文件的版本断言同步 3.15.0。
+
+### 已知边界
+- 翻译器覆盖提升不等于命中率提升：0/5 仍为 0/5，受模型输出质量与 `domain_shift` 制约；CAD-Recode 权重 CC-BY-NC-4.0 非商用限制不变。
+- `photo_pointcloud` 仅正交轮廓挤出/视觉壳近似，不还原凹陷/内腔，`domain_shift` 仅统计描述。
+- 高级机械配合、多视图 VGGT/SfM、视觉 LLM 复核、6 项 blocked + 35 项 pilot 校准仍未完成；macOS 真机与 GitHub 远端推送未做（对外动作）。
 
 ---
 
