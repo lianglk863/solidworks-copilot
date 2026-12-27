@@ -109,6 +109,11 @@ def test_measure_sends_server_contract_and_reads_error_flags(tmp_path):
     assert rep["http_ok"] == 1 and rep["code_outputs"] == 1
     assert rep["counts"] == {"HTTP_ERROR": 1, "TRANSLATED": 1}
     assert rep["translate_hit_rate"] == 0.5
+    # V3.18 口径拆分：原始通过（未修）与修复后通过分列，不混算
+    assert rows[1].get("repaired") is False and rows[1].get("repair_actions") == []
+    assert rep["raw_translate_hits"] == 1 and rep["repaired_translate_hits"] == 0
+    assert rep["raw_translate_hit_rate"] == 0.5 and rep["repaired_only_rate"] == 0.0
+    assert rep["compile_checked"] == 0 and rep["compile_hit_rate"] is None
 
 
 def test_server_empty_output_and_success_report_neural_flag():

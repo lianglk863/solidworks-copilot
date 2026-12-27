@@ -4,12 +4,13 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**3.17.0**（2026-12-27）。
+- 当前版本：**3.18.0**（2026-12-28）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| [3.18.0 草图轮廓修复层与真实 GPU 命中率复测](#3180-草图轮廓修复层与真实-gpu-命中率复测--2026-12-28) | 2026-12-28 | 新增 `pipeline/sketch_repair.py` 确定性草图轮廓修复层（仅 `make_face` 失败后启用：共线弧→直线、零长边/尖刺清理、自交平面化取最大有效多边形并记丢弃面积）；`_make_face_raw` 内孔绕向改按带符号面积判定；`measure_hit_rate` 命中率拆 raw/repaired/compile 三档 + `benchmarks/run_sketch_repair_eval.py`；真实 GPU 固定 5 样本 raw 0/5→repaired 5/5→compile 5/5、重采样 20 条 raw 6/20→repaired 15/20；能力 2.6；VERSION 3.18.0 |
 | [3.17.0 高级/机械配合 + 子装配 + 过程能力标定](#3170-高级机械配合--子装配--过程能力标定--2026-12-27) | 2026-12-27 | `assembly_delivery` 新增 `width/gear/rack/cam/slot/hinge` 六类 FreeCAD 侧确定性配合与 `subassemblies` 子装配（刚体复合、独立复核、fail-closed），`assembly.advanced_mates` blocked→pilot；`tolerance_chain_check` 新增过程能力标定（每环/装配 Cpk、良率/DPMO、σ 预算、实测样本通道 `samples → dist=measured`）与 `benchmarks/run_capability_calibration.py`（粮仓筒身 ±8 假设 → 实测通道 awaiting）；能力 version 2.5（63 项：pilot 35 / blocked 5），VERSION 3.17.0 |
 | [3.16.0 同轴心配合与尺寸链真实产品校准](#3160-同轴心配合与尺寸链真实产品校准--2026-12-27) | 2026-12-27 | `assembly_delivery` 新增 `concentric` 同轴心配合（圆柱面轴线识别/自动旋转对齐/`offset_mm`/`flip`/`spin_deg`/几何复核 fail-closed，自由度报告绕轴自转）;`tolerance_chain_check` 在粮仓 V3.0、滚筒筛 V2 共 4 条真实尺寸链上校准（`benchmarks/tolerance_chains/` + 独立参考穷举复核 4/4），能力 pilot→stable;能力 version 2.4（stable 6 / pilot 34），VERSION 3.16.0 |
 | [3.15.0 草图翻译器补强与 B/C 遗留处置](#3150-草图翻译器补强与-bc-遗留处置--2026-12-27) | 2026-12-27 | 新增 `cadquery_sketch_translator`（纯 AST，CadQuery 2.6 Sketch 链：`sketch/segment/arc/close/push/circle/rect/assemble/reset/face/finalize/extrude/union/cut` 与 XY/ZX/YZ 等平面）；`sketch_kernel` 增 OCP 2D 面域布尔 `regions_from_ops`/`extrude_regions`；`cadcmd/1` 扩 `ADD_SKETCH/CUT_SKETCH.regions`；沙箱垫片 `shim_sketch/_cq_shim` 同步 2D 面语义；草图转 FreeCAD `Part::Extrusion` 可编辑树；`delivery_package` L1/L2 分档；`photo_pointcloud`+`engine_parity` 两新工具（`photo_to_pointcloud`、`engine_parity`）；`agent.tool_schemas` 注入 `level` 与 pilot/blocked 前缀；装配增 `angle`/自由度/`instance_placements`/`tolerance_chain`；真实 GPU 复测 1536 token `is_neural_inference=true` 5/5、命中率仍 0/5（失败已收敛为模型几何缺陷）；能力 version 2.3（63 项），VERSION 3.15.0 |
@@ -45,6 +46,35 @@
 | [1.0.0](#100--2026-12-24) | 2026-12-24 | 首个正式打包版本：V1 面板基线（只读状态/建议卡/白名单采纳/交图体检/T3/T4/交付门禁/权限分级/真机验收/GD&T/DFM/自启与 TaskPane） |
 
 ---
+
+## [3.18.0 草图轮廓确定性修复层与真实 GPU 命中率复测] — 2026-12-28
+
+**新增**
+- `pipeline/sketch_repair.py`（确定性草图轮廓修复，仅 `sketch_kernel.make_face` 首次构造失败后启用，原错误照旧抛出）：
+  - 弧退化：共线三点弧→直线（`collinear_arc_to_line`）/非投影段拆分（`collinear_arc_split_to_lines`）、零长边丢弃（`zero_line_dropped`）、退化弧清掉（`degenerate_arc_dropped/degenerate_arc_to_line`）；
+  - 折线清理：相邻同向共线合并（`collinear_merge`）、原路折返尖刺删除/部分折返（`backtrack_merged`），环尾-环首同样处理，迭代至稳定（上限 `MAX_PASSES=16`）；
+  - 自交平面化：弧按弓高 ≤0.05 mm 离散 → shapely `make_valid` → 取最大有效多边形（外环+内孔还原），动作串记 `parts/kept_area/dropped_area/holes`；带洞面域无效时 `_resolve_region` 整体平面化兜底（`hole_region_resolved`）。
+- `benchmarks/run_sketch_repair_eval.py`：对源码集合分别以 raw（关修复）/repaired（开修复）translate，可选 `--compile` 走 build123d 编译+STEP 复检，输出三档命中率（不混算）。
+- 测试：`tests/test_v56_sketch_repair.py` 5 项（共线弧退化、自交保最大块、带符号绕向零修复、开关 fail-closed、真实 V3.15/V3.17 夹具 raw 0/5→repaired 5/5 且可编译）。
+
+**变更**
+- `pipeline/sketch_kernel.py`：`_loop_signed_area`（弧采样带符号面积）；`_make_face_raw` 内孔绕向改按带符号面积判定（布尔还原环 Orientation 恒 FORWARD 不可靠，曾致多孔面假无效）；`set_repair_enabled()` 对照开关；`_REPAIR_EVENTS`/`repair_log()` 透传修复动作。
+- `pipeline/cadquery_sketch_translator.py`：translate 成功结果透传 `repaired`/`sketch_repairs`；`moveTo` 改为相对 push 偏移。
+- `tools/cadrecode/measure_hit_rate.py`：行记 `repaired`/`repair_actions`；报告增 `raw_translate_hits`/`repaired_translate_hits`/`raw_translate_hit_rate`/`repaired_only_rate`/`compile_checked`/`compile_hits`/`compile_hit_rate`。
+- `capabilities.yaml`/`.json` version 2.5→**2.6**（63 项计数不变：pilot 35 / blocked 5），`cadquery_translate` evidence/limitation 改写；`VERSION`/`agent_mcp.SERVER_VERSION`/`gated_pipeline` → 3.18.0。
+- `requirements.txt` 新增 `shapely>=2.0`（自交轮廓平面化；缺库时该项自动跳过只做纯几何规则——WSL 环境首跑即因缺 shapely 暴露 5 failed，`pip install shapely` 2.2.0 后 15 passed 并全量重跑通过）。
+- `tests/test_v48_sketch_translator.py` 两项真实夹具断言、`tests/test_v46_gpu_measure_contract.py` 口径断言随行为更新；其余测试版本/能力版本断言同步 3.18.0/2.6。
+
+**实测（RTX 2080 / CAD-Recode v1.5 / is_neural_inference=true / 1536 token）**
+- 固定 5 样本（`measure_hit_rate --compile-check`，117.17 s）：raw **0/5** → repaired **5/5** → compile **5/5**；动作 8 条（collinear_arc_to_line ×5、self_intersection_resolved ×3），丢弃面积已记账。
+- 输入侧重采样 4 种子（101/202/303/404）×5 件 = 20 条独立点云：raw **6/20** → repaired **15/20** → compile **15/20**；5 条仍拒（4 几何：共线弧/零长边/面无效；1 语法截断）。固定种子 5 条与 V3.15 夹具逐字节相同（贪心解码确定性）。
+- 双端全量：见 `2026-12-28_草图修复层与GPU命中率复测` 报告 §5。
+
+**已知边界**
+- 修复是确定性几何整形、非无损：丢弃碎片面积如实记录（drum_screen 707.71+138.92、bracket_plate 17.84、box_flange 73.19、csg_block_hole 19.06 mm²），repaired 不等于「模型输出合法」，仍须编译校验/视觉判官/人工确认。
+- 仅构造失败才触发，不放松 AST 白名单、不执行模型代码；修不了的仍 fail-closed（重采样 5/20）。
+- 重采样只换输入点云采样种子（非模型权重变化）；样本为 5 个基准件，与官方 DeepCAD/Fusion360 评测分布不同。
+- 权重 CC-BY-NC-4.0 非商用约束不变。
 
 ## [3.17.0 高级/机械配合与子装配 + 过程能力标定] — 2026-12-27
 

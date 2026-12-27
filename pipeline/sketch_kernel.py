@@ -32,6 +32,11 @@ from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS, TopoDS_Compound
 from OCP.gp import gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
 
+try:
+    from . import sketch_repair
+except ImportError:
+    import sketch_repair
+
 # plane -> (u_dir, v_dir, normal)
 PLANES = {
     "XY": ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
@@ -159,8 +164,57 @@ def make_wire(edges, fr):
     return w
 
 
-def make_face(loops, fr):
-    """loops: [{"edges":[...]}, ...]；第 0 条为外轮廓，其余为内孔。"""
+_REPAIR_EVENTS = []
+_REPAIR_ENABLED = True
+
+
+def set_repair_enabled(flag):
+    """对照口径用：False 时 make_face 完全不做修复（测「原始命中率」）。返回当前开关。"""
+    global _REPAIR_ENABLED
+    _REPAIR_ENABLED = bool(flag)
+    return _REPAIR_ENABLED
+
+
+def reset_repair_log():
+    """清空本次翻译的轮廓修复记录（每次 translate 前调用）。"""
+    del _REPAIR_EVENTS[:]
+
+
+def repair_log():
+    return list(_REPAIR_EVENTS)
+
+
+def _loop_signed_area(edges):
+    """带符号面积（绕向判定用）：直线取端点，圆弧按真实弧采样；整圆恒为 +πr²
+    （make_wire 构造的整圆为逆时针）。"""
+    pts = []
+    for e in edges:
+        t = e.get("type")
+        if t == "circle":
+            r = float(e.get("radius", 0.0))
+            return math.pi * r * r
+        if t == "line":
+            pts.append(e["a"])
+        elif t == "arc3":
+            pts.append(e["a"])
+            try:
+                pts.extend(sketch_repair._arc_points(e["a"], e["m"], e["b"]))
+            except Exception:
+                pts.append(e["m"])
+                pts.append(e["b"])
+        else:
+            return 0.0
+    if len(pts) < 3:
+        return 0.0
+    s = 0.0
+    for i in range(len(pts)):
+        a, b = pts[i], pts[(i + 1) % len(pts)]
+        s += a[0] * b[1] - b[0] * a[1]
+    return s / 2.0
+
+
+def _make_face_raw(loops, fr):
+    """loops: [{"edges":[...]}, ...]；第 0 条为外轮廓，其余为内孔。原样构造，不做修复。"""
     if not isinstance(loops, list) or not (1 <= len(loops) <= MAX_LOOPS):
         raise SketchKernelError("SKETCH_BAD_LOOP_COUNT", "轮廓数须在 1..%d" % MAX_LOOPS)
     wires = []
@@ -171,9 +225,15 @@ def make_face(loops, fr):
     mk = BRepBuilderAPI_MakeFace(wires[0], True)
     if not mk.IsDone():
         raise SketchKernelError("SKETCH_FACE_FAILED", "外轮廓 Face 构造失败")
-    for inner in wires[1:]:
-        # OCP 要求内孔 Wire 与外轮廓方向相反，否则 MakeFace 产出无效 Face
-        if inner.Orientation() == wires[0].Orientation():
+    outer_sa = _loop_signed_area(loops[0]["edges"])
+    for lp, inner in zip(loops[1:], wires[1:]):
+        # OCP 要求内孔 Wire 与外轮廓绕向相反。布尔还原出的环 Orientation 标志恒为
+        # FORWARD（不可靠），必须按真实绕向（带符号面积）判定。
+        inner_sa = _loop_signed_area(lp["edges"])
+        if abs(inner_sa) > 1e-9 and abs(outer_sa) > 1e-9:
+            if inner_sa * outer_sa > 0:
+                inner.Reverse()
+        elif inner.Orientation() == wires[0].Orientation():
             inner.Reverse()
         mk.Add(inner)
     if not mk.IsDone():
@@ -182,6 +242,31 @@ def make_face(loops, fr):
     if not BRepCheck_Analyzer(face).IsValid():
         raise SketchKernelError("SKETCH_FACE_INVALID", "Face 几何无效（检查轮廓自交/孔方向）")
     return face
+
+
+def make_face(loops, fr):
+    """构造 Face；首次失败时尝试 V3.18 确定性轮廓修复（共线弧→直线/自交平面化），
+    修成功后把修复动作记入 _REPAIR_EVENTS（供翻译结果透传），仍失败抛原始错误。"""
+    try:
+        return _make_face_raw(loops, fr)
+    except SketchKernelError as first:
+        if not _REPAIR_ENABLED:
+            raise
+        try:
+            rep = sketch_repair.repair_loops(loops)
+        except Exception:  # noqa: BLE001 修复层异常不影响原始错误上报
+            raise first
+        if not rep.get("changed"):
+            raise
+        try:
+            face = _make_face_raw(rep["loops"], fr)
+        except SketchKernelError:
+            raise first
+        _REPAIR_EVENTS.append({"original_code": first.code,
+                               "original_message": first.message,
+                               "actions": rep["actions"],
+                               "loops_in": len(loops), "loops_out": len(rep["loops"])})
+        return face
 
 
 def _compound_of(faces):

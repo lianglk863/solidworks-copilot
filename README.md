@@ -1,4 +1,20 @@
-# SolidWorks Copilot V3.17.0
+# SolidWorks Copilot V3.18.0
+
+## V3.18.0 草图轮廓确定性修复层 + 真实 GPU 命中率复测（2026-12-28）
+
+第 4 项「真实 GPU 翻译命中率 0/5」换办法复测：不动模型权重，从翻译侧加确定性轮廓修复保底，并从输入侧做点云重采样对照；命中率口径拆成 raw / repaired / compile 三档，分列不混算。
+
+| 项 | 改了什么 | 实测结果 |
+|---|---|---|
+| 草图轮廓修复层 `pipeline/sketch_repair.py` | 仅当 `sketch_kernel.make_face` 首次构造失败时启用（`_make_face_raw` 不动）：零长边/退化弧清理、共线三点弧→直线、同向共线合并/折返尖刺删除、自交轮廓按弓高≤0.05 mm 离散后 shapely `make_valid` 取最大有效多边形（外环+内孔还原，丢弃碎片面积记账）、带洞面域整体无效时平面化兜底；所有动作写入 `actions` 透传到翻译结果 `repaired`/`sketch_repairs` | 固定 5 样本：共 8 条修复动作（`collinear_arc_to_line` ×5、`self_intersection_resolved` ×3）；修不了的（退化到 <2 边、语法截断）照旧拒绝 |
+| 内孔绕向判定（`_make_face_raw`） | 布尔还原出的环 `Orientation` 标志恒 FORWARD 不可靠：内孔改按**带符号面积**判绕向（与外环同号才反），并给 `_loop_signed_area` 做弧采样；消除 `csg_plate_boss` 等多孔面的假无效 | 同一面外环 + 顺时针孔 + 圆孔：按带符号面积判后直接有效（修复层零动作），体积 84000 mm³ 与解析一致 |
+| 测量口径与评测脚本 | `measure_hit_rate` 行内记录 `repaired`/`repair_actions`，报告拆 `raw_translate_hits` / `repaired_translate_hits` / `compile_hits`（`--compile-check` 走 build123d 编译 + STEP 复检）；`sketch_kernel.set_repair_enabled(False)` 供原始口径对照；新增 `benchmarks/run_sketch_repair_eval.py` | 官方口径复测（RTX 2080 / CAD-Recode v1.5 / `is_neural_inference=true`）：**raw 0/5 → repaired 5/5 → compile 5/5**（体积 119898.13 / 662835.92 / 2002948.69 / 306442.63 / 556341.26 mm³），117.17 s |
+| 输入侧重采样对照（换点云种子） | 4 个种子（101/202/303/404）× 5 基准件 = 20 条独立点云各推理一次（贪心解码，1536 token）；用同一套修复层两档重评 | **raw 6/20（30%）→ repaired 15/20（75%）→ compile 15/20**；5 条仍拒 = 4 条几何退化（共线弧/零长边/面无效）+ 1 条模型输出语法截断；固定种子 5 条与 V3.15 夹具逐字节相同（贪心解码确定性） |
+| 版本与能力 | `VERSION 3.18.0`、能力矩阵 version 2.5→**2.6**（63 项计数不变：pilot 35 / blocked 5），`cadquery_translate` evidence/limitation 改写（记录修复层与三档口径） | 新增 `tests/test_v56_sketch_repair.py` 5 项；改 `tests/test_v48` 两项夹具断言、`tests/test_v46` 口径断言 |
+
+依赖：`requirements.txt` 新增 `shapely>=2.0`（自交轮廓平面化用；环境缺库时该项自动跳过、只做共线弧→直线等纯几何规则，WSL 侧补装 shapely 2.2.0 后 `test_v56+v48+v46` 15 passed）。
+
+诚实边界：修复层是**确定性几何整形、非无损还原**——对自交轮廓会丢碎片（drum_screen 丢 707.71 mm² 与 138.92 mm²、bracket_plate 丢 17.84 mm²、box_flange 丢 73.19 mm²、csg_block_hole 丢 19.06 mm²，均记录在 action 里），不能把 repaired 当「模型输出合法」；raw 口径仍 0/5、重采样 raw 6/20 才是模型原生能力，repaired 15/20 是「模型+确定性修复」的组合能力；重采样换的是输入点云（采样种子），不是模型权重，两组数不可相加当泛化率；RTX 2080 / CAD-Recode 权重 CC-BY-NC-4.0 非商用；修复后仍须走下游编译校验、视觉判官与人工确认，不自动放行。
 
 ## V3.17.0 高级/机械配合 + 子装配 + 过程能力（Cpk）标定（2026-12-27）
 

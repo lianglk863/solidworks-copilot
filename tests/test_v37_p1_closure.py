@@ -26,8 +26,8 @@ SKIP_ASSETS = pytest.mark.skipif(not NEED_ASSETS, reason="依赖本机照片/滚
 
 
 def test_v37_registration_and_capabilities():
-    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.17.0"
-    assert agent_mcp.SERVER_VERSION == "3.17.0"
+    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.18.0"
+    assert agent_mcp.SERVER_VERSION == "3.18.0"
     assert len(agent.TOOL_SPECS) == 51 and len(agent.tool_schemas()) == 51
     m = capabilities.matrix()
     assert m["counts"] == {"total": 63, "verified": 17, "stable": 6, "pilot": 35, "blocked": 5}

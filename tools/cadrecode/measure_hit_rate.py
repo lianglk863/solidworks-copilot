@@ -211,7 +211,10 @@ def evaluate(samples, endpoint, timeout=180, with_sandbox=False, out_dir=None,
         tr = cadquery_translator.translate(code_txt)
         if tr.get("ok"):
             row.update(outcome="TRANSLATED", code=None, code_chars=len(code_txt),
-                       op_count=tr.get("op_count"), translator=tr.get("translator") or "csg_ast_v1")
+                       op_count=tr.get("op_count"), translator=tr.get("translator") or "csg_ast_v1",
+                       repaired=bool(tr.get("repaired")),
+                       repair_actions=[a for rp in (tr.get("sketch_repairs") or [])
+                                       for a in rp.get("actions", [])])
             if compile_check:
                 try:
                     from pipeline import cad_candidate
@@ -249,6 +252,10 @@ def evaluate(samples, endpoint, timeout=180, with_sandbox=False, out_dir=None,
                  if r["outcome"] in ("TRANSLATED", "TRANSLATE_FAILED", "SANDBOX_OK"))
     n_trans = counts.get("TRANSLATED", 0)
     n_sbx = counts.get("SANDBOX_OK", 0)
+    n_raw = sum(1 for r in rows if r.get("outcome") == "TRANSLATED" and not r.get("repaired"))
+    n_rep = sum(1 for r in rows if r.get("outcome") == "TRANSLATED" and r.get("repaired"))
+    n_comp = sum(1 for r in rows if (r.get("compile") or {}).get("ok") is True)
+    n_comp_try = sum(1 for r in rows if "compile" in r)
     report = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "endpoint": endpoint, "samples": n, "http_ok": n_http_ok,
@@ -258,6 +265,13 @@ def evaluate(samples, endpoint, timeout=180, with_sandbox=False, out_dir=None,
         "is_neural_inference": bool(answered) and n_neural == len(answered),
         "counts": counts,
         "translate_hit_rate": round(n_trans / n, 4) if n else None,
+        "raw_translate_hits": n_raw,
+        "repaired_translate_hits": n_rep,
+        "raw_translate_hit_rate": round(n_raw / n, 4) if n else None,
+        "repaired_only_rate": round(n_rep / n, 4) if n else None,
+        "compile_checked": n_comp_try,
+        "compile_hits": n_comp,
+        "compile_hit_rate": round(n_comp / n, 4) if n and n_comp_try else None,
         "sandbox_rescue_rate": round(n_sbx / n, 4) if n else None,
         "combined_rate": round((n_trans + n_sbx) / n, 4) if n else None,
         "with_sandbox": with_sandbox,
@@ -265,6 +279,9 @@ def evaluate(samples, endpoint, timeout=180, with_sandbox=False, out_dir=None,
         "rows": rows,
         "limits": [
             "命中率=翻译器接受的模型输出/样本总数；翻译通过≠几何正确，仍需内核/判官核对",
+            "TRANSLATED 分两档：raw_translate_hits（原样通过，repaired=false）与 "
+            "repaired_translate_hits（仅靠 V3.18 确定性草图修复层修过才通过，动作见 row.repair_actions），"
+            "两率分列不混算；compile_hits 为 translate 后经 build123d 内核编译+STEP 复检有效的数量",
             "is_neural_inference 取服务端自报：所有带自报字段的回答都为 true 才为 true"
             "（含 502 EMPTY_OUTPUT 响应）；桩服务为 false",
             "样本为本项目基准件表面采样归一化点云（256 点），与官方 DeepCAD/Fusion360 评测分布不同，仅作迁移性参考",

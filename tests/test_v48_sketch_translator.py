@@ -98,7 +98,8 @@ def test_sketch_fail_closed_never_executes_model_code(tmp_path):
 
 
 def test_real_v312_model_outputs_recorded_as_fixtures():
-    """V3.12 实测模型输出（截断版）作为回归夹具：不得崩溃，非法几何如实拒绝。"""
+    """V3.12 实测模型输出（截断版）作为回归夹具：不得崩溃；V3.18 起自相交轮廓由修复层
+    修过后接受（动作须记账），关闭修复时仍 fail-closed。"""
     path = os.path.join(ROOT, "tests", "fixtures", "cadrecode_v312_outputs.json")
     if not os.path.isfile(path):
         return
@@ -109,13 +110,21 @@ def test_real_v312_model_outputs_recorded_as_fixtures():
             continue
         r = cadquery_translator.translate(code)
         assert r.get("status") in ("ok", "rejected"), (name, r)
-        # 真实输出里的自相交轮廓必须 fail-closed，不得伪装成功
         if name == "box_flange":
-            assert r["ok"] is False and r["code"] == "UNSUPPORTED_CADQUERY"
+            actions = [a for rp in (r.get("sketch_repairs") or []) for a in rp.get("actions", [])]
+            assert r["ok"] is True and r["repaired"] is True, r.get("text")
+            assert any(a.startswith("self_intersection_resolved") for a in actions), actions
+            try:
+                sketch_kernel.set_repair_enabled(False)
+                raw = cadquery_translator.translate(code)
+            finally:
+                sketch_kernel.set_repair_enabled(True)
+            assert raw["ok"] is False and raw["code"] == "UNSUPPORTED_CADQUERY"
 
 
 def test_real_v315_full_outputs_fail_on_model_geometry_not_api():
-    """V3.15 真实 GPU 完整输出（1536 token）：Sketch API 已全覆盖，.fail() 原因仅为模型几何缺陷。"""
+    """V3.15 真实 GPU 完整输出（1536 token）：原始口径报错只可能是模型几何缺陷（非缺 Sketch API）；
+    V3.18 起确定性修复层使其全部可翻译（动作记账），关闭修复时仍 0/5 拒绝。"""
     path = os.path.join(ROOT, "tests", "fixtures", "cadrecode_v315_full_outputs.json")
     if not os.path.isfile(path):
         return
@@ -125,13 +134,23 @@ def test_real_v315_full_outputs_fail_on_model_geometry_not_api():
                  "UNSUPPORTED_PLANE", "NON_LITERAL_ARGS", "CADQUERY_SYNTAX_ERROR"}
     assert len(fx) == 5
     for name, item in fx.items():
-        r = cadquery_translator.translate(item["code"])
-        assert r["status"] in ("ok", "rejected"), (name, r)
-        if not r["ok"]:
-            code = (r.get("errors") or [{}])[0].get("code")
-            assert code not in api_codes, (name, code, r.get("text"))
-            assert code in geom_codes or r["code"] == "TRANSLATED_PROGRAM_INVALID", (name, code)
-        # 沙箱支线必须在同一几何缺陷上 fail-closed，不得与翻译支线口径矛盾
+        # 原始口径（关修复）：拒绝原因必须落在几何缺陷上
+        try:
+            sketch_kernel.set_repair_enabled(False)
+            r0 = cadquery_translator.translate(item["code"])
+        finally:
+            sketch_kernel.set_repair_enabled(True)
+        assert r0["ok"] is False, (name, r0.get("text"))
+        code = (r0.get("errors") or [{}])[0].get("code")
+        assert code not in api_codes, (name, code, r0.get("text"))
+        assert code in geom_codes or r0["code"] == "TRANSLATED_PROGRAM_INVALID", (name, code)
+        # 修复口径：翻译通过且修复动作非空（不是静默放行）
+        r1 = cadquery_translator.translate(item["code"])
+        assert r1["ok"] is True and r1["repaired"] is True, (name, r1.get("text"))
+        acts = [a for rp in (r1.get("sketch_repairs") or []) for a in rp.get("actions", [])]
+        assert len(acts) >= 1, name
+        # 沙箱支线（直接执行模型代码）仍整体 fail-closed，不得因修复层而放行未经翻译的代码
         sb = sandbox_exec.execute_cadquery(item["code"], out_dir=None, name="v315fx_" + name)
         assert sb["ok"] is False and sb["code"] in (
-            "SANDBOX_CODE_REJECTED", "SANDBOX_EXEC_ERROR", "CQ_SHIM_SKETCH_INVALID"), (name, sb.get("code"))
+            "SANDBOX_CODE_REJECTED", "SANDBOX_EXEC_ERROR", "CQ_SHIM_SKETCH_INVALID",
+            "SANDBOX_NO_RESULT"), (name, sb.get("code"))

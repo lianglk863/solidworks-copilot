@@ -1,6 +1,6 @@
 {
-  "version": "2.5",
-  "updated": "2026-12-27",
+  "version": "2.6",
+  "updated": "2026-12-28",
   "policy": "Tool success != Task success：每个能力必须标明证据等级；blocked 一律返回 CAPABILITY_GAP，不谎报成功；没有真机/实测证据的能力不得标 verified。",
   "levels": {
     "verified": "有离线确定性测试 + 真机/实跑日志证据，可对外承诺",
@@ -470,8 +470,8 @@
       "kind": "tool",
       "level": "pilot",
       "title": "C 路线安全翻译：CadQuery Python 源码→cadcmd/1 generic_csg（纯 AST 白名单）",
-      "evidence": "V3.9 实测 tests/test_v42_c_route.py：合法 CSG 单根链（box/cut(cylinder)/union(box)）翻译为 3 条 generic_csg 命令并经 OCP 编译，体积 61989.4 mm³ 与解析值 100×60×10−π·8²·10+20×20×10 一致（误差<2 mm³）、STEP 复检有效；10 类白名单外输入（import os/for/def/fillet/faces/cutThruAll/双独立根/非字面量参数/YZ 平面/空串）全部 UNSUPPORTED_CADQUERY 拒绝且未执行任何输入代码；HTTP 后端返回 cadquery_code 经 gen_adapter 翻译进入程序（program_source=cadquery_translated），白名单外返回 UPSTREAM_TRANSLATE_FAILED；GPU 服务端 tools/cadrecode/server.py 只返回源码文本、不 exec（validate_points 256×3/语法体检/health 实测）",
-      "limitation": "V3.15 已扩至 Workplane('XY'/'ZX'/'YZ'…)/sketch/segment/arc/close/push/circle/rect/assemble/reset/face/finalize/extrude/union/cut 草图链（ADD_SKETCH/CUT_SKETCH + 2D 面域并/差 regions，OCP 共享内核）；扫掠/倒角/圆角/约束求解仍拒绝并 fail-closed；CAD-Recode 权重/代码 CC-BY-NC-4.0 非商用（V3.13 起 gen_adapter commercial_use=True 直接拦截）；V3.12/V3.15 本机 RTX 2080 两次真实 GPU 推理 1536 token 各 5 样本，翻译命中率均 0/5——V3.15 已把失败从 API 覆盖缺口收敛为模型输出自身的几何缺陷（自交多边形/共线三点弧），双引擎一致拒绝"
+      "evidence": "V3.9 实测 tests/test_v42_c_route.py：合法 CSG 单根链（box/cut(cylinder)/union(box)）翻译为 3 条 generic_csg 命令并经 OCP 编译，体积 61989.4 mm³ 与解析值 100×60×10−π·8²·10+20×20×10 一致（误差<2 mm³）、STEP 复检有效；10 类白名单外输入（import os/for/def/fillet/faces/cutThruAll/双独立根/非字面量参数/YZ 平面/空串）全部 UNSUPPORTED_CADQUERY 拒绝且未执行任何输入代码；HTTP 后端返回 cadquery_code 经 gen_adapter 翻译进入程序（program_source=cadquery_translated），白名单外返回 UPSTREAM_TRANSLATE_FAILED；GPU 服务端 tools/cadrecode/server.py 只返回源码文本、不 exec（validate_points 256×3/语法体检/health 实测）；V3.18 新增确定性草图轮廓修复层 pipeline/sketch_repair.py（仅 make_face 首次构造失败后启用，动作记账进 repaired/sketch_repairs：共线弧→直线、零长边/退化弧清掉、同向共线合并与折返尖刺删除、自交按弓高≤0.05mm 离散后 shapely make_valid 取最大有效多边形并记录丢弃面积、带洞面域无效时整体平面化；内孔绕向按带符号面积判定而非 Orientation 标志）；真实 GPU 输出 5 样本（tests/fixtures/cadrecode_v315_full_outputs.json，V3.17 复跑贪心解码逐字节相同）：原始口径 0/5、修复后 5/5 翻译通过且 build123d 编译+STEP 复检有效（体积 119898.13/2002948.69/… 见 V3.18 报告）；输入侧重采样 4 种子×5 件=20 条点云：原始 6/20、修复后 15/20 通过并全部可编译（benchmarks/run_sketch_repair_eval.py）；measure_hit_rate 命中率拆成 raw/repaired/compile 三档不混算",
+      "limitation": "V3.15 已扩至 Workplane('XY'/'ZX'/'YZ'…)/sketch/segment/arc/close/push/circle/rect/assemble/reset/face/finalize/extrude/union/cut 草图链（ADD_SKETCH/CUT_SKETCH + 2D 面域并/差 regions，OCP 共享内核）；扫掠/倒角/圆角/约束求解仍拒绝并 fail-closed；CAD-Recode 权重/代码 CC-BY-NC-4.0 非商用（V3.13 起 gen_adapter commercial_use=True 直接拦截）；V3.12/V3.15 本机 RTX 2080 真实 GPU 推理 1536 token 5 样本原始口径命中率 0/5（V3.15 已把失败从 API 覆盖缺口收敛为模型输出自身的几何缺陷：自交多边形/共线三点弧/零点弧）；V3.18 起修复层使同一 5 样本修复后 5/5（修复会丢弃自交碎片面积并如实记录，属确定性几何整形、非无损还原，且仍须下游编译/视觉判官/人工确认）；重采样 20 条里修复后仍有 5 条被拒（4 条几何退化：共线弧·零长边·面无效；1 条模型输出语法截断），未放宽白名单；自交平面化依赖 shapely>=2.0（已列入 requirements.txt；环境缺库时该项自动跳过，仅做共线弧→直线/零长边/合并折返等纯几何规则，WSL 侧补齐 shapely 2.2.0 后 tests/test_v56+v48+v46 15 passed）"
     },
     {
       "id": "candidate_delivery",

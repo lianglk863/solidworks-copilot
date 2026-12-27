@@ -452,9 +452,12 @@ class _SketchTranslator(object):
             n = fr[2]
             return _WP(wp.plane, tuple(wp.origin[i] + off * n[i] for i in range(3)), (0.0, 0.0))
         if method == "moveTo":
-            if len(node.args) != 1:
-                raise Unsupported("BAD_ARGS", "moveTo 需要 1 个点", node)
-            p = _vec2(node.args[0])
+            if len(node.args) == 1:
+                p = _vec2(node.args[0])
+            elif len(node.args) == 2:
+                p = [_num(node.args[0]), _num(node.args[1])]
+            else:
+                raise Unsupported("BAD_ARGS", "moveTo 需要 1 个点或 x, y 两个数", node)
             return _WP(wp.plane, wp.origin, (wp.push[0] + p[0], wp.push[1] + p[1]),
                        wp.face_ops)
         if method in ("box", "cylinder", "circle", "rect"):
@@ -525,12 +528,16 @@ class _SketchTranslator(object):
             sk.append_edge({"type": "line", "a": list(sk.cur_pt), "b": b})
             return sk
         if method == "moveTo":
-            if len(node.args) != 1:
-                raise Unsupported("BAD_ARGS", "moveTo 需要 1 个点", node)
+            if len(node.args) == 1:
+                p = _vec2(node.args[0])
+            elif len(node.args) == 2:
+                p = [_num(node.args[0]), _num(node.args[1])]
+            else:
+                raise Unsupported("BAD_ARGS", "moveTo 需要 1 个点或 2 个坐标", node)
             if sk.cur:
                 sk.chains.append(sk.cur)
                 sk.cur = []
-            sk.cur_pt = _vec2(node.args[0])
+            sk.cur_pt = p
             return sk
         if method == "close":
             sk.close()
@@ -727,6 +734,7 @@ def translate(code, max_chars=20000):
                             "message": str(e.msg)}],
                 "text": "CadQuery 源码语法错误（第 %s 行）：%s" % (e.lineno, e.msg)}
     tr = _SketchTranslator()
+    sketch_kernel.reset_repair_log()
     errors = []
     for stmt in tree.body:
         try:
@@ -757,6 +765,7 @@ def translate(code, max_chars=20000):
         e0 = errors[0]
         return {"ok": False, "status": "rejected", "code": "UNSUPPORTED_CADQUERY",
                 "errors": errors, "ops_so_far": len(tr.b.cmds),
+                "sketch_repairs": sketch_kernel.repair_log(),
                 "text": "Sketch 链不在受控翻译白名单内（%s，第 %s 行）：%s" % (
                     e0["code"], e0["lineno"], e0["message"])}
     if not tr.b.cmds or tr.b.root_var is None:
@@ -771,9 +780,13 @@ def translate(code, max_chars=20000):
         return {"ok": False, "status": "rejected", "code": "TRANSLATED_PROGRAM_INVALID",
                 "errors": v["errors"], "program": program,
                 "text": "翻译结果未通过 cadcmd/1 校验：%s %s" % (e0["code"], e0["message"])}
+    repairs = sketch_kernel.repair_log()
     return {"ok": True, "status": "ok", "code": None, "program": program,
             "op_count": len(tr.b.cmds), "ops": [c["op"] for c in tr.b.cmds],
             "root_var": tr.b.root_var, "validation": v, "executed_python": False,
-            "translator": "sketch_ast_v1",
-            "text": "Sketch 链经纯 AST 白名单翻译为 %d 条 cadcmd/1 命令（%s），未执行任何 Python" % (
-                len(tr.b.cmds), "→".join(c["op"] for c in tr.b.cmds))}
+            "translator": "sketch_ast_v1", "repaired": bool(repairs),
+            "sketch_repairs": repairs,
+            "text": "Sketch 链经纯 AST 白名单翻译为 %d 条 cadcmd/1 命令（%s），未执行任何 Python%s" % (
+                len(tr.b.cmds), "→".join(c["op"] for c in tr.b.cmds),
+                "；几何修复：%s" % "; ".join(a for rp in repairs for a in rp["actions"])
+                if repairs else "")}
