@@ -6,6 +6,8 @@ import shutil
 import sys
 import tempfile
 
+import pytest
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "pipeline"))
@@ -16,6 +18,7 @@ import spec as spec_mod  # noqa: E402
 import ezdxf  # noqa: E402
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Nestbolt 为 Windows PE 可执行文件")
 def test_exe_bundled():
     exe = nesting.nestbolt_exe()
     assert exe and os.path.isfile(exe), "Nestbolt 二进制缺失"

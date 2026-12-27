@@ -141,7 +141,8 @@ def test_v36_tier1_gate_honest_and_dispatch(built_param, built_drawing):
     assert "P1" in st["honest_boundary"]
     r = agent.dispatch("fc_runtime_status", {})
     assert r["ok"] is True and r["capability"]["level"] == "verified"
-    g = agent.dispatch("tier1_gate", {})
+    g = agent.dispatch("tier1_gate", {"param_dir": os.path.dirname(built_param["fcstd"]),
+                                      "drawing_dir": os.path.dirname(built_drawing["pdf"])})
     assert g["ok"] is True and "第一梯队" in g["text"]
     bad = agent.dispatch("fc_drawing", {"spec": {"fcstd": "nonexistent.FCStd"}})
     assert bad["ok"] is False and bad["code"] == "FCSTD_MISSING"

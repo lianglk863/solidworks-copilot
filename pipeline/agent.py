@@ -182,10 +182,10 @@ def tool_fc_drawing(spec=None, out_dir=None):
     return r
 
 
-def tool_tier1_gate():
+def tool_tier1_gate(param_dir=None, drawing_dir=None):
     if tier1_gate is None:
         return _fc_unavailable()
-    r = tier1_gate.status()
+    r = tier1_gate.status(param_dir, drawing_dir)
     r["status"] = "ok" if r.get("ok") else "failed"
     r["text"] = "第一梯队硬门槛状态：%s" % r.get("tier", "")
     return r

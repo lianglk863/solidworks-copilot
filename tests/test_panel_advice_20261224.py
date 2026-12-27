@@ -11,6 +11,8 @@ import json
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import rule_engine as re_
@@ -198,6 +200,7 @@ class _Sk(object):
         return tuple(self._segs)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="依赖 win32com 假 SolidWorks 对象")
 def test_sketch_geometry_fake():
     rect = _Sk([_Line((-19.81, 46.85), (80.19, 46.85)), _Line((-19.81, 46.85), (-19.81, -3.15)),
                 _Line((-19.81, -3.15), (80.19, -3.15)), _Line((80.19, 46.85), (80.19, -3.15))])
@@ -232,6 +235,7 @@ class _Doc(object):
         self.SelectionManager = sm
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="依赖 win32com 假 SolidWorks 对象")
 def test_selection_kinds_fake():
     sm = _Sm([10, 10, 11, 71], [_Line((0, 0), (1, 0)), _Arc((0, 0), 5), None, None])
     sel = sw_state._selection(_Doc(sm))
@@ -264,6 +268,7 @@ class _DocExt(object):
         self.Extension = ext
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="依赖 win32com 假 SolidWorks 对象")
 def test_active_command_fake():
     doc = _DocExt(_Ext("圆角", (0, "", False)))
     sw = _Sw((55, "圆角", True))

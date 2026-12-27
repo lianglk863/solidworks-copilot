@@ -1,6 +1,22 @@
-# SolidWorks Copilot V3.13.0
+# SolidWorks Copilot V3.14.0
 
 给 SolidWorks 2023 配的本地「带教 + 交图把关 + 确认后替你干」工具。定位一句话：**AI 设计辅助人工作图**——人做决定、人点确认，机器负责查状态、给带数值的步骤、按设计单出图出料、并把每次交付的证据链落盘。
+
+## V3.14.0 WSL Linux 全量失败清零（2026-12-27）
+
+把 V3.13.0 交付时如实列出的 WSL 全量 `54 failed + 2 errors` 按根因逐组清零。工具 49 个与能力 61 项计数不变，`capabilities.yaml` version 2.1→2.2，VERSION 3.14.0。
+
+| 根因组 | 原失败数 | 处置 |
+|---|---|---|
+| build123d 0.15（nanocct）与 cadquery-ocp 8.0.1 跨绑定混用 | 24 | WSL `sw312` 锁 `build123d==0.13.0` 并移除 `nanocct` 混装；CI 同步锁版；实测 `Box.wrapped` 回到 `OCP.OCP.TopoDS.TopoDS_Compound`、`BRepCheck_Analyzer.IsValid()=True` |
+| 缺 FreeCAD 无头运行时 | 5（含 2 setup ERROR） | WSL 安装 FreeCAD 1.1.0 AppImage（`/root/freecad_python` 包装器 + `FREECAD_PYTHON`）；实测 `1.1.0` 与 `1.0.2` 差异：1.0.2 无头 `TechDraw` 投影 0 可见边并静默退出，故必须 1.1+ |
+| 缺 win32com / Windows COM / Windows PE | 7 | 显式 `skipif(sys.platform != "win32")`，Windows 端照常全部执行 |
+| 缺 OpenCV 与 numpy 导入耦合 | 5 | WSL 装 `opencv-python-headless`；`pipeline/visual_judge.py` 把 `import numpy as np` 从 `try: import cv2` 中拆出 |
+| 缺 SimpleCADAPI / svglib / torch | 3 | WSL 建独立 venv `/root/venvs/simplecadapi`（仅 `simplecadapi==2.3.0.post1`，避免与主环境 OCP 混装触发 `TopoDS.Compound_s` 缺失）并补 `svglib`/`svgelements`/`torch==2.14.1+cpu`；CI 同步建隔离 venv 并设 `SWCOPILOT_STEP_PYTHON` |
+| 硬编码 Windows 路径、大小写语义与反斜杠 | 12 | `server.py` 文档键统一按 Windows 语义归一化大小写/斜杠；`pipeline/addin_bridge.py::_existing` 归一化反斜杠；`pipeline/_fc_drawing_worker.py` 兼容 FreeCAD 1.0/1.1 TechDraw 模板路径；`pipeline/agent.py::tool_tier1_gate` 接受显式证据目录；依赖本机外置照片/STEP/`_v3x_verify` 产物的用例加显式 `skipif`（不是假通过） |
+| Python 3.12 vs 3.13 AST 拒绝码差异 | 1 | `test_v42_c_route.py` 接受 `AST_TOO_LARGE`（3.12）与 `AST_TOO_DEEP`（3.13） |
+
+测试：WSL2 Ubuntu 26.04 全量 **200 passed / 24 skipped / 0 failed**（182.33 s，24 项均为显式声明的 Windows 专有 7 项与本机外置资产/未入库验证产物 17 项）；Windows 本机全量 **223 passed / 1 skipped / 0 failed**（485.68 s，唯一 skip 为无 docker 的容器用例）。`.github/workflows/ci.yml` 锁定依赖版本并把可移植集扩至除 FreeCAD 依赖的 3 个文件以外的全部用例。实测明细见 `V3.14.0_WSL全量失败清零实测报告.md`。
 
 ## V3.13.0 Docker 容器强隔离 + 模型许可门禁 + Linux/macOS CI（2026-12-27）
 

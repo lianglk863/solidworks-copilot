@@ -119,7 +119,9 @@ def doc_identity_key(state):
     typ = (doc.get("type") or "").strip()
     if not path and not name:
         return None
-    return "%s|%s|%s" % (typ, os.path.normcase(path) if path else "", name.lower())
+    # SolidWorks 文档路径按 Windows 语义大小写不敏感；Linux 上 os.path.normcase 不做归一化
+    norm_path = path.replace("\\", "/").lower() if path else ""
+    return "%s|%s|%s" % (typ.lower(), norm_path, name.lower())
 
 
 def _log_doc_switch(prev, cur):

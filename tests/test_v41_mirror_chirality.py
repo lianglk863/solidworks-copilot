@@ -5,6 +5,7 @@ import sys
 
 import numpy as np
 from PIL import Image, ImageDraw
+import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -19,6 +20,9 @@ if not os.path.isfile(CAND_PNG):
                             "neural_cad_recode_front.png")
 V2_RENDER = r"D:/deliverables/滚筒筛/2026-12-26/三维效果图/02_正视图.png"
 V1_RENDER = os.path.join(ROOT, "benchmarks", "samples", "V1_front.png")
+SKIP_ASSETS = pytest.mark.skipif(
+    not all(os.path.isfile(p) for p in (PHOTO, CAND_PNG, V2_RENDER, V1_RENDER)),
+    reason="依赖本机照片/候选渲染/滚筒筛视图资产（不入库）")
 
 TEAL = (60, 170, 175)
 DARK = (25, 25, 25)
@@ -43,6 +47,7 @@ def _mk_door(path, window_side="left", anchor_side=None):
     return str(path)
 
 
+@SKIP_ASSETS
 def test_group_norm_is_order_independent(tmp_path, monkeypatch):
     """分量顺序打乱（reversed）后整门指标与分数完全一致，消除选侧偶然。"""
     _, _, info_p = visual_judge.panel_group(PHOTO)
@@ -64,6 +69,7 @@ def test_group_norm_is_order_independent(tmp_path, monkeypatch):
         base["metrics"]["panel_group"]["photo"]["group_bbox"]
 
 
+@SKIP_ASSETS
 def test_group_fixed_correspondence_keeps_pass_reject(tmp_path):
     """整门固定对应：候选 0.7888 / V2 0.7490 放行，V1 0.5387 拒绝（正负对照不反转）。"""
     out = str(tmp_path / "judge")
@@ -81,6 +87,7 @@ def test_group_fixed_correspondence_keeps_pass_reject(tmp_path):
         assert abs(c["gap"]) <= c["eps"]
 
 
+@SKIP_ASSETS
 def test_all_external_contours_filled(tmp_path):
     """双连通域组掩膜必须填全部外轮廓（回归旧 argmax 单块导致 0.9295 -> 0.0）。"""
     m = np.zeros((100, 100), np.uint8)
@@ -96,6 +103,7 @@ def test_all_external_contours_filled(tmp_path):
     assert abs(visual_judge.contour_iou_of(pg, cg) - 0.9295) < 0.005
 
 
+@SKIP_ASSETS
 def test_chirality_decision_rules_and_mirror_fixture(tmp_path):
     """层1 手性规则（EPS 边界 + 镜像更优阻断）与合成手性夹具实测。"""
     d = visual_judge.chirality_decision
@@ -120,6 +128,7 @@ def test_chirality_decision_rules_and_mirror_fixture(tmp_path):
     assert r_mm["passed"] is False and r_mm["delivery_gate"] == "block"
 
 
+@SKIP_ASSETS
 def test_symmetric_declares_unverified(tmp_path):
     """真实照片/候选对：手性如实标 symmetric_ambiguous、mirror_verified=False。"""
     r = visual_judge.judge(PHOTO, CAND_PNG, out_dir=str(tmp_path / "j"), label="cand")
@@ -133,6 +142,7 @@ def test_symmetric_declares_unverified(tmp_path):
     assert anc["blocked"] is False
 
 
+@SKIP_ASSETS
 def test_layer2_anchor_gate_requires_same_side_and_supported(tmp_path):
     """层2 锚点门：同侧通过；镜像异侧阻断；候选缺锚点不得默认通过。"""
     photo = _mk_door(tmp_path / "p.png", window_side="both", anchor_side="left")

@@ -3,6 +3,8 @@
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import selftest
@@ -51,6 +53,7 @@ class _FakeSW:
     def ActiveDoc(self): return _FakeDoc()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="SolidWorks COM 仅在 Windows 可用")
 def test_fake_sw():
     r = selftest.run_selftest(sw=_FakeSW(), mock=False)
     assert r["overall"] == "pass", (r["overall"], r["failed_names"])
@@ -58,6 +61,7 @@ def test_fake_sw():
     print("模拟正常 SW 诊断：OK（全部 %d 项通过）" % r["passed"])
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="SolidWorks COM 仅在 Windows 可用")
 def test_endpoints():
     c = srv.app.test_client()
     r = c.get("/api/selftest")

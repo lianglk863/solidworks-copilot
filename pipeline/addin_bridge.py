@@ -59,7 +59,8 @@ MODULES = [
 
 
 def _existing(root, rel):
-    p = os.path.join(root, rel)
+    # MODULES 的探测路径沿用 Windows 反斜杠写法；在 Linux/macOS 上须先归一化分隔符
+    p = os.path.join(root, rel.replace("\\", "/"))
     return p if os.path.exists(p) else None
 
 

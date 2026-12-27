@@ -20,9 +20,10 @@ import json
 import math
 import os
 
+import numpy as np  # 与 cv2 解耦：缺 OpenCV 时其余纯 numpy/PIL 逻辑仍可导入
+
 try:
     import cv2
-    import numpy as np
     from PIL import Image
     _CV_OK = True
     _CV_ERR = ""

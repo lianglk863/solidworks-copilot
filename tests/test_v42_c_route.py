@@ -96,7 +96,9 @@ def test_translate_whitelist_compile_and_reject(tmp_path):
     assert x["ok"] is False and not marker.exists()
     deep = cqt.translate("import cadquery as cq\nr = " + "1+" * 3000 + "1")
     assert deep["ok"] is False and deep["status"] == "rejected"
-    assert deep["code"] in ("AST_TOO_DEEP", "CODE_TOO_LONG", "UNSUPPORTED_CADQUERY")
+    # Python 3.13 在 ast.parse 阶段 RecursionError -> AST_TOO_DEEP；
+    # Python 3.12 可解析后再按节点上限拒绝 -> AST_TOO_LARGE，两者均为合法拒绝
+    assert deep["code"] in ("AST_TOO_DEEP", "AST_TOO_LARGE", "CODE_TOO_LONG", "UNSUPPORTED_CADQUERY")
 
 
 def test_http_cadquery_code_backend_translated_to_program(tmp_path):

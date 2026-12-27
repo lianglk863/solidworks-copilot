@@ -4,12 +4,14 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**3.13.0**（2026-12-27）。
+- 当前版本：**3.14.0**（2026-12-27）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| [3.14.0 WSL Linux 全量失败清零](#3140-wsl-linux-全量失败清零--2026-12-27) | 2026-12-27 | 按根因清零 V3.13 遗留 WSL `54 failed + 2 errors`：WSL 锁 `build123d==0.13.0` 去 `nanocct` 混装、补 FreeCAD 1.1.0 AppImage / `opencv-python-headless` / `simplecadapi` / `svglib` / `torch`；修 `addin_bridge` 反斜杠路径、`visual_judge` numpy 导入、`server.py` 文档键大小写、`_fc_drawing_worker` TechDraw 模板多版本路径、`tool_tier1_gate` 显式证据目录；Windows 专有与本机外置资产用例改显式 skipif；CI 锁版并扩可移植集；能力 version 2.2，VERSION 3.14.0 |
+
 | [3.13.0 Docker 容器强隔离 + 许可门禁 + CI](#3130-docker-容器强隔离--模型许可门禁--linuxmacos-ci--2026-12-27) | 2026-12-27 | `sandbox_exec` 增 `isolation="docker"`（--network=none --read-only --memory=1g --pids-limit=64 --cap-drop=ALL --security-opt=no-new-privileges --user 65534:65534，WSL2 Docker 29.1.3 真跑 55460.4 mm³、container/network_isolated/filesystem_isolated=true，缺 docker/镜像 fail-closed）；`gen_adapter` 加许可字段与 `commercial_use` 门禁（UPSTREAM_LICENSE_BLOCKED，4 模型全部不可商用）；`.github/workflows/ci.yml`（Linux/macOS 可移植子集 + Docker 隔离 job）、`docker/sandbox.Dockerfile`、`LICENSE` MIT、`THIRD_PARTY_NOTICES.md`；`drafting.py` 非 Windows 可导入；新增 `test_v47_isolation_license.py` 12 项；能力 version 2.1；VERSION 3.13.0 |
 | [3.12.0 真实 GPU 推理实测](#3120-真实-gpu-推理实测--2026-12-27) | 2026-12-27 | 本机 RTX 2080 8GB 真跑 CAD-Recode v1.5 + `server.py`：5 基准样本 `is_neural_inference=true`（5/5 自报）、`translate_hit_rate=0.0`、`sandbox_rescue_rate=0.0`；实测暴露并修 3 处契约：`measure_hit_rate.py` 请求体改成 `{model, observation:{points}}`、`server.py` 502 `EMPTY_OUTPUT` 带 `is_neural_inference=true`/`device`/`elapsed_s` 且测量端读回、`extract_model_class.py` 过滤 demo 专用 import；新增 `test_v46_gpu_measure_contract.py` 3 项；VERSION 3.12.0 |
 | [3.11.0 沙箱→可编辑特征树回退](#3110-沙箱可编辑特征树回退路径--2026-12-27) | 2026-12-27 | 新增 `pipeline/sandbox_feature.py`（沙箱 trace→cadcmd/1 generic_csg + 体积交叉校验 ≤0.005 + 可选 to_fcstd）；`_cq_shim.py` 记录 CSG 图元 trace；`gen_adapter` 沙箱成功优先 `program_source=sandbox_trace_rebuilt`、失败降级 `sandbox_step`+`editable_rebuild`；`sandbox_execute` 工具返回 `feature_program`/`feature_rebuild`；工具 49/能力 61 不变，VERSION 3.11.0 |
@@ -40,6 +42,29 @@
 | [1.0.0](#100--2026-12-24) | 2026-12-24 | 首个正式打包版本：V1 面板基线（只读状态/建议卡/白名单采纳/交图体检/T3/T4/交付门禁/权限分级/真机验收/GD&T/DFM/自启与 TaskPane） |
 
 ---
+
+## [3.14.0 WSL Linux 全量失败清零] — 2026-12-27
+
+### 新增 / 变更
+- `.github/workflows/ci.yml`：锁定 `build123d==0.13.0`（避免 0.15 的 nanocct 与 cadquery-ocp 8.0.1 混装）、补 `opencv-python-headless`/`torch==2.14.1`/`svglib`/`svgelements`，另建独立 venv 装 `simplecadapi==2.3.0.post1` 并设 `SWCOPILOT_STEP_PYTHON`（与主环境 OCP 混装会触发 `TopoDS.Compound_s` 缺失），可移植集由 15 个文件扩至除 FreeCAD 依赖 3 文件外的全量。
+- `capabilities.yaml` version 2.1→2.2，`fc_runtime_status` 补 WSL2 FreeCAD 1.1.0 真机证据与 1.0.2 无头 HLR 限制。
+
+### 修复
+- `pipeline/addin_bridge.py::_existing`：安装探测路径的 Windows 反斜杠在 Linux 上归一化。
+- `pipeline/visual_judge.py`：`import numpy as np` 与 `import cv2` 解耦，缺 OpenCV 不再引发 `NameError: np`。
+- `server.py::doc_identity_key`：按 Windows 大小写/斜杠不敏感语义归一化文档键，Linux 不再误判同文档切换。
+- `pipeline/_fc_drawing_worker.py`：兼容 FreeCAD 1.1（`data/.../ISO/`）、1.0 AppImage（`share/.../ISO/` 与 `share/.../Templates/`）的 TechDraw A3 模板布局，缺失时明确 `TECHDRAW_TEMPLATE_MISSING`。
+- `pipeline/agent.py::tool_tier1_gate`：支持显式 `param_dir/drawing_dir`，不依赖硬编码 `_v36_verify`。
+- `tests/`：Windows 专有（COM/win32com/Nestbolt PE）与依赖本机实拍照片、滚筒筛 STEP、`_v3x_verify` 产物、改前规则备份的用例加显式 `skipif`；`test_v42_c_route.py` 接受 Python 3.12 的 `AST_TOO_LARGE`。
+
+### 测试与验收
+- WSL2 Ubuntu 26.04（Python 3.12 + FreeCAD 1.1.0 AppImage + sw312 venv + 独立 simplecadapi venv）：全量 **200 passed / 24 skipped / 0 failed**（182.33 s），V3.13 的 54 failed + 2 errors 全部清零。
+- Windows 本机（Python 3.13 + FreeCAD 1.1.0 + SolidWorks 2023）：全量 **223 passed / 1 skipped / 0 failed**（485.68 s），无回归。
+- 实测报告 `V3.14.0_WSL全量失败清零实测报告.md`。
+
+### 已知边界
+- 24 项跳过均为显式声明：Windows COM/PE 专有 7 项，或依赖未入库的本机照片/STEP/验证产物 17 项，不是假通过。
+- macOS 仍未真机实跑；GitHub 仓库无远端，CI 未触发；FreeCAD 1.0.2 AppImage 的无头 `TechDraw` 投影不可用，Linux 须用 1.1+。
 
 ## [3.13.0 Docker 容器强隔离 + 模型许可门禁 + Linux/macOS CI] — 2026-12-27
 

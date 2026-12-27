@@ -6,12 +6,15 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import pytest
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from pipeline import agent, cad_candidate, gated_pipeline, gen_adapter  # noqa: E402
 
 PHOTO = r"C:/Users/zhang/.workbuddy/clipboard-images/clipboard-2026-12-26T07-02-36-943Z-142b626c.jpg"
+SKIP_PHOTO = pytest.mark.skipif(not os.path.isfile(PHOTO), reason="依赖本机实拍照片（不入库）")
 
 
 class _MockHandler(BaseHTTPRequestHandler):
@@ -61,6 +64,7 @@ def test_register_backend_and_honest_claim():
     gen_adapter.unregister_backend("cad_recode")
 
 
+@SKIP_PHOTO
 def test_http_backend_config_provider_and_gate(tmp_path):
     srv, url = _http_fixture()
     try:

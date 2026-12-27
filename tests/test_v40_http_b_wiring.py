@@ -7,6 +7,7 @@ import threading
 from http.server import ThreadingHTTPServer
 
 from PIL import Image
+import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -18,8 +19,14 @@ import neural_infer_server_example as srv_example  # noqa: E402
 PHOTO = r"C:/Users/zhang/.workbuddy/clipboard-images/clipboard-2026-12-26T07-02-36-943Z-142b626c.jpg"
 CAND_PNG = os.path.join(ROOT, "_v40_verify", "pipeline", "candidates",
                         "neural_cad_recode_front.png")
+_FALLBACK_PNG = os.path.join(ROOT, "_v39_verify", "pipeline", "candidates",
+                             "neural_cad_recode_front.png")
+SKIP_PHOTO = pytest.mark.skipif(not os.path.isfile(PHOTO), reason="依赖本机实拍照片（不入库）")
 
 
+@pytest.mark.skipif(not (os.path.isfile(PHOTO) and os.path.isfile(CAND_PNG)
+                         and os.path.isfile(_FALLBACK_PNG)),
+                    reason="依赖本机照片与 _v39/_v40 候选渲染图（不入库）")
 def test_symmetric_panel_pairing_is_mirror_stable(tmp_path):
     """左右对称双扇门镜像后仍放行且分差 <=0.01；修复前会因选错扇跌到 0.49 被误拒。"""
     src = CAND_PNG
@@ -40,6 +47,7 @@ def test_symmetric_panel_pairing_is_mirror_stable(tmp_path):
         assert r["metrics"]["teal_iou"] >= 0.70 and r["metrics"]["window_iou"] >= 0.50
 
 
+@SKIP_PHOTO
 def test_http_b_service_full_chain_reaches_human_confirm(tmp_path):
     """HTTP 配置后端候选进门禁，视觉全过且人工四项清单齐备后放行。"""
     srv = ThreadingHTTPServer(("127.0.0.1", 0), srv_example.Handler)

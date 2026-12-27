@@ -66,9 +66,24 @@ def build(payload):
     doc.UndoMode = 1
     doc.recompute()
 
+    # FreeCAD 1.1(Windows) 用 data/Mod/TechDraw/Templates/ISO/；1.0 AppImage(Linux) 用 share/Mod/TechDraw/Templates/
     fcroot = os.path.dirname(App.getHomePath())
-    tmpl_path = os.path.join(fcroot, "data", "Mod", "TechDraw", "Templates", "ISO",
-                             "A3_Landscape_ISO5457_minimal.svg")
+    tmpl_name = "A3_Landscape_ISO5457_minimal.svg"
+    tmpl_cands = [
+        os.path.join(fcroot, "data", "Mod", "TechDraw", "Templates", "ISO", tmpl_name),
+        os.path.join(fcroot, "data", "Mod", "TechDraw", "Templates", tmpl_name),
+        os.path.join(fcroot, "share", "Mod", "TechDraw", "Templates", "ISO", tmpl_name),
+        os.path.join(fcroot, "share", "Mod", "TechDraw", "Templates", tmpl_name),
+        os.path.join(App.getResourceDir(), "Mod", "TechDraw", "Templates", tmpl_name),
+    ]
+    tmpl_path = next((p for p in tmpl_cands if os.path.isfile(p)), "")
+    if not tmpl_path:
+        import glob as _glob
+        hits = _glob.glob(os.path.join(fcroot, "**", tmpl_name), recursive=True)
+        tmpl_path = hits[0] if hits else tmpl_cands[0]
+    if not os.path.isfile(tmpl_path):
+        return {"ok": False, "code": "TECHDRAW_TEMPLATE_MISSING",
+                "text": "未找到 TechDraw A3 模板：%r" % tmpl_cands}
     page = doc.addObject("TechDraw::DrawPage", "Sheet")
     tmpl = doc.addObject("TechDraw::DrawSVGTemplate", "A3Template")
     tmpl.Template = tmpl_path

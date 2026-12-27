@@ -4,6 +4,8 @@ import json
 import os
 import sys
 
+import pytest
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
@@ -17,11 +19,15 @@ V2_STEP = DRUM + "/滚筒筛.step"
 V1_STEP = DRUM + "/备份/V1_初版/滚筒筛.step"
 V1_RENDER = os.path.join(ROOT, "benchmarks", "samples", "V1_front.png")
 OUT = os.path.join(ROOT, "_v37_verify")
+BENCH_REPORT = os.path.join(OUT, "benchmark", "benchmark_report.json")
+# 本机实拍照片与滚筒筛交付件不入库；缺失时显式跳过而非误判失败
+NEED_ASSETS = all(os.path.isfile(p) for p in (PHOTO, V2_RENDER, V2_STEP, V1_STEP, V1_RENDER))
+SKIP_ASSETS = pytest.mark.skipif(not NEED_ASSETS, reason="依赖本机照片/滚筒筛 STEP 资产（不入库）")
 
 
 def test_v37_registration_and_capabilities():
-    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.13.0"
-    assert agent_mcp.SERVER_VERSION == "3.13.0"
+    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.14.0"
+    assert agent_mcp.SERVER_VERSION == "3.14.0"
     assert len(agent.TOOL_SPECS) == 49 and len(agent.tool_schemas()) == 49
     m = capabilities.matrix()
     assert m["counts"] == {"total": 61, "verified": 17, "stable": 5, "pilot": 33, "blocked": 6}
@@ -29,6 +35,7 @@ def test_v37_registration_and_capabilities():
     assert set(("visual_judge", "photo_scale", "benchmark_run")) <= set(agent._TOOLS)
 
 
+@SKIP_ASSETS
 def test_v37_visual_judge_accepts_v2_rejects_v1():
     assert os.path.isfile(PHOTO) and os.path.isfile(V2_RENDER) and os.path.isfile(V1_RENDER)
     v2 = visual_judge.judge(PHOTO, V2_RENDER, V2_STEP,
@@ -47,6 +54,7 @@ def test_v37_visual_judge_accepts_v2_rejects_v1():
     assert os.path.isfile(v2["heatmaps"]["panel"]) and os.path.isfile(v2["heatmaps"]["window"])
 
 
+@SKIP_ASSETS
 def test_v37_visual_judge_rejects_no_panel_candidate():
     cand = os.path.join(OUT, "judge", "no_panel_probe.png")
     visual_judge.project_step(V1_STEP, view="front", out_png=cand)
@@ -56,6 +64,7 @@ def test_v37_visual_judge_rejects_no_panel_candidate():
     assert r["metrics"]["teal_iou"] == 0.0 and r["metrics"]["window_iou"] == 0.0
 
 
+@SKIP_ASSETS
 def test_v37_scale_gate_blocks_without_reference():
     no = photo_scale.scale_from_reference(PHOTO)
     assert no["status"] == "needs_input" and no["absolute_mm_allowed"] is False
@@ -96,6 +105,7 @@ def test_v37_camera_calibration_and_pose():
     assert not photo_scale.multiview_scale_check([1.01636, 1.08100])["ok"]
 
 
+@SKIP_ASSETS
 def test_v37_geometry_and_editability_metrics():
     g = benchmark.geometry_metrics(V2_STEP, V1_STEP)
     assert g["chamfer_mm"] > 50.0 and g["bbox_iou_3d"] < 0.8
@@ -105,6 +115,7 @@ def test_v37_geometry_and_editability_metrics():
     assert e["expression_count"] == 30 and e["edit_linked"] and e["undo_restored"] and e["redo_restored"]
 
 
+@pytest.mark.skipif(not os.path.isfile(BENCH_REPORT), reason="需先运行 _v37_verify 生成基准报告")
 def test_v37_public_benchmark_report():
     rp = os.path.join(OUT, "benchmark", "benchmark_report.json")
     assert os.path.isfile(rp)

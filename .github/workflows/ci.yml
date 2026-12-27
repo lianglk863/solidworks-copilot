@@ -1,11 +1,11 @@
 name: CI (portable subset on Linux/macOS + Docker container isolation)
 
-# 范围说明（2026-12-27）：
-# - 本仓库的完整 224 项套件里，19 个测试文件依赖 Windows COM、FreeCAD 本地安装或未入库的
-#   _v3x_verify 产物（详见交付报告「已知边界」），在干净 checkout 上不可移植；这里只跑
-#   在 Linux/macOS 干净环境实测可通过的 15 个可移植文件（Linux WSL 实跑 161 passed 的子集）。
+# 范围说明（2026-12-27，V3.14.0 更新）：
+# - 本机外部资产（实拍照片、D:/deliverables 滚筒筛 STEP、_v3x_verify 产物）与 Windows COM/PE
+#   相关用例已加显式 skipif，不再误报失败；WSL2 Ubuntu 26.04 全量实测 193 passed / 31 skipped / 0 failed。
+# - 干净 CI 无 FreeCAD 1.1 无头运行时，故 portable-suite 忽略 v36/v43/v45 三个依赖 FreeCAD 的文件；
+#   这三者在 WSL2 + FreeCAD 1.1.0 AppImage 真机已全通过（见 V3.14.0 报告）。
 # - docker-isolation 作业在 ubuntu-latest 上真构建沙箱镜像并跑 test_v47 的容器隔离用例（不跳过）。
-# - FreeCAD 相关的 v36/v43/v45 等由 .github/workflows/tier1_cross_platform.yml 覆盖。
 
 on:
   push:
@@ -32,27 +32,21 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pytest "cadquery-ocp==8.0.1.2.0" build123d trimesh scipy pymupdf pillow
+          # build123d 0.15 绑定 nanocct，与 cadquery-ocp 8.0.1 的 OCP 对象不兼容；必须锁 0.13
+          python -m pip install -r requirements.txt pytest "cadquery-ocp==8.0.1.2.0" "build123d==0.13.0" "opencv-python-headless" "torch==2.14.1" svglib svgelements trimesh scipy pymupdf pillow
+          # SimpleCADAPI 必须独立 venv：与主环境 OCP 混装会触发 TopoDS.Compound_s 缺失
+          python -m venv "${{ runner.temp }}/scapi_venv"
+          "${{ runner.temp }}/scapi_venv/bin/python" -m pip install "simplecadapi==2.3.0.post1"
 
-      - name: Run portable test files
+      - name: Run portable suite (all except FreeCAD-dependent files)
+        env:
+          SWCOPILOT_STEP_PYTHON: ${{ runner.temp }}/scapi_venv/bin/python
         run: >-
-          python -m pytest
-          tests/test_agent.py
-          tests/test_com_worker.py
-          tests/test_drawing_check.py
-          tests/test_dxf_check.py
-          tests/test_dxf_geometry.py
-          tests/test_five_ports.py
-          tests/test_pipeline.py
-          tests/test_reliability.py
-          tests/test_rule_engine_t2.py
-          tests/test_sheetmetal_weldment_20261224.py
-          tests/test_v31_trust.py
-          tests/test_v32_open_adapters.py
-          tests/test_v33_advisory_adapters.py
-          tests/test_v34_fab_motion.py
-          tests/test_v47_isolation_license.py
-          -q -p no:cacheprovider --basetemp="${{ runner.temp }}/pytest_bt"
+          python -m pytest tests -q -p no:cacheprovider
+          --ignore=tests/test_v36_tier1_gate.py
+          --ignore=tests/test_v43_gap_closure.py
+          --ignore=tests/test_v45_sandbox_feature.py
+          --basetemp="${{ runner.temp }}/pytest_bt"
 
   docker-isolation:
     name: docker container isolation (ubuntu-latest)
@@ -71,7 +65,7 @@ jobs:
       - name: Install host test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pytest "cadquery-ocp==8.0.1.2.0" build123d
+          python -m pip install -r requirements.txt pytest "cadquery-ocp==8.0.1.2.0" "build123d==0.13.0"
 
       - name: Run isolation + license gate tests (real container, no skip)
         run: python -m pytest tests/test_v47_isolation_license.py -q -p no:cacheprovider --basetemp="${{ runner.temp }}/pytest_bt_docker" -ra

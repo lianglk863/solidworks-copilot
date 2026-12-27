@@ -5,6 +5,8 @@ import os
 import sys
 import tempfile
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from drills import drill_engine
@@ -111,6 +113,8 @@ def test_t4_weekly_stats():
     print("T4 周错因统计：OK（空日志不编造 + 合成日志分类与周表正确）")
 
 
+@pytest.mark.skipif(not os.path.isfile(review.BEFORE_RULES),
+                    reason="依赖本机改前规则备份（不入库）")
 def test_t4_hit_rate_and_endpoint():
     cmp = review.hit_rate_compare()
     assert "error_quick" not in open(review.BEFORE_RULES, encoding="utf-8").read()

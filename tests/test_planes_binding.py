@@ -3,6 +3,8 @@
 import os
 import sys
 
+import pytest
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "pipeline"))
@@ -62,6 +64,7 @@ def test_select_component_plane_bilingual():
     assert ext.calls[1][0] == "Front Plane@立板-1@装配体1"
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="早绑定缓存读取依赖 Windows COM")
 def test_early_binding_cache_info():
     info = sw_conn.binding_info()
     assert "early_bound_typelib" in info and "typelib_major" in info

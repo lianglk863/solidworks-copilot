@@ -1,4 +1,4 @@
-version: '2.1'
+version: '2.2'
 updated: '2026-12-27'
 policy: Tool success != Task success：每个能力必须标明证据等级；blocked 一律返回 CAPABILITY_GAP，不谎报成功；没有真机/实测证据的能力不得标 verified。
 levels:
@@ -293,8 +293,8 @@ entries:
   kind: tool
   level: verified
   title: 跨平台 FreeCAD 无头内核探测（第一梯队硬门槛 1）
-  evidence: V3.6 实跑 pipeline/fc_runtime.py：FreeCAD 1.1.0 / OCCT headless，Part/Sketcher/Spreadsheet/TechDraw 五模块可用、solidworks_dependent=False；Windows 真机全程无 SW COM 参与
-  limitation: Linux/macOS 仅落地 .github/workflows/tier1_cross_platform.yml，未在真机实跑；需 FREECAD_PYTHON/FREECAD_HOME 或标准安装路径
+  evidence: V3.6 实跑 pipeline/fc_runtime.py：FreeCAD 1.1.0 / OCCT headless，Part/Sketcher/Spreadsheet/TechDraw 五模块可用、solidworks_dependent=False；Windows 真机全程无 SW COM 参与；V3.14 WSL2 Ubuntu 26.04 实跑 FreeCAD 1.1.0 AppImage（FREECAD_PYTHON 指向无头解释器）跨 4 视图工程图/参数树/交付包全通过
+  limitation: macOS 真机仍未实跑；Linux 需 FREECAD_PYTHON/FREECAD_HOME 或标准安装路径，且 TechDraw 需 FreeCAD 1.1+（1.0.2 AppImage 的无头 HLR 投影不出边）
 - id: fc_param_tree
   kind: tool
   level: verified
