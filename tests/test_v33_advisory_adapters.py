@@ -336,7 +336,7 @@ def test_soma_roadmap_only_no_code():
 # ---------------------------------------------------------------- 工具登记、能力矩阵、版本
 def test_capabilities_v33_registration():
     m = capabilities.matrix()
-    assert m["counts"] == {"total": 63, "verified": 17, "stable": 5, "pilot": 35, "blocked": 6}   # V3.8 候选/门禁 +3
+    assert m["counts"] == {"total": 63, "verified": 17, "stable": 6, "pilot": 34, "blocked": 6}   # V3.8 候选/门禁 +3
     assert capabilities.tool_level("solid_metrics") == "pilot"
     assert capabilities.tool_level("role_review") == "pilot"
     v = capabilities.validate([t["name"] for t in agent.TOOL_SPECS])
@@ -345,7 +345,7 @@ def test_capabilities_v33_registration():
     assert capabilities.gate("review.visual_llm")["allowed"] is False      # 视觉评审仍 blocked
     import yaml
     y = yaml.safe_load(open(os.path.join(ROOT, "capabilities.yaml"), encoding="utf-8"))
-    assert y["version"] == "2.3"
+    assert y["version"] == "2.4"
     lim = [e for e in y["entries"] if e["id"] == "review.visual_llm"][0]
     assert lim["level"] == "blocked" and "solid_metrics" in lim["evidence"]
 
@@ -371,6 +371,6 @@ def test_agent_dispatch_v33(tmp_path, step_box):
 
 def test_mcp_version_v33():
     import agent_mcp
-    assert agent_mcp.SERVER_VERSION == "3.15.0"
+    assert agent_mcp.SERVER_VERSION == "3.16.0"
     assert "solid_metrics" in agent_mcp.INSTRUCTIONS and "role_review" in agent_mcp.INSTRUCTIONS
-    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.15.0"
+    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.16.0"

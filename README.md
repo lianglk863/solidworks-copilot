@@ -1,6 +1,18 @@
-# SolidWorks Copilot V3.15.0
+# SolidWorks Copilot V3.16.0
 
 给 SolidWorks 2023 配的本地「带教 + 交图把关 + 确认后替你干」工具。定位一句话：**AI 设计辅助人工作图**——人做决定、人点确认，机器负责查状态、给带数值的步骤、按设计单出图出料、并把每次交付的证据链落盘。
+
+## V3.16.0 同轴心配合 + 尺寸链真实产品校准（2026-12-27）
+
+两件遗留一起做：① 装配层的**同轴心配合**（`assembly.advanced_mates` 里最缺的一项）；② 用**真实产品**给 `tolerance_chain_check` 做校准（粮仓 V3.0、滚筒筛 V2）。
+
+| 项 | 改了什么 | 实测结果 |
+|---|---|---|
+| 同轴心配合 `concentric` | `_fc_assembly_worker.solve_mates`：从零件圆柱面提取轴线（同轴同半径归组、按侧面积取主圆柱面；也可 `axis_a/axis_b` 用 `"Z"` 或 `{dir,origin}` 显式指定）→ 自动算旋转把 b 轴对齐 a 轴（最小旋转，`flip` 可反向）→ 平移使两轴线重合且「b 圆柱中点 = a 圆柱中点 + `offset_mm`」→ `spin_deg` 绕轴自转定相位；`assembly_package._validate` 同步校验；求解后用最终 placement 复算**轴线距离 <1e-4 mm、夹角 <1e-4°**，不过即 `MATE_CONCENTRIC_VERIFY_FAILED` | `tests/test_v51_concentric_mate.py` 4 项：φ10 销轴入 φ12 孔 → 落位 (30,10,0)、干涉 0、销轴自由度只剩绕 Z 自转（dof=1）；轴向沿 X 的销轴自动转 90° 进 Z 向孔；`offset_mm=20` 抬到 z=20、`spin_deg=90` 相位；失败路径 `MATE_NO_CYLINDER` / `MATE_AXIS_NOT_FOUND` / `ASSEMBLY_INTERFERENCE`（r7 过盈）/ `MATE_CONFLICT`（同零件再给 angle）/ `MATE_BAD_AXIS` / `MATE_BAD_CONCENTRIC` 全部 fail-closed |
+| 尺寸链真实产品校准 | `benchmarks/tolerance_chains/` 4 条真实产品链 + `benchmarks/run_tolerance_calibration.py`：独立参考实现（2^n 角点穷举极值、解析 σ、解析均值）复核工具的极值/RSS/蒙特卡洛，并核对闭合环公称 = 产品设计基准 | 4/4 链全过：粮仓 V3.0 总高链 11 环 = 30000（±12.6 / RSS 16.446）、M16 穿孔链 φ18 H14 − 16 h13 = 2.00~2.70 mm（σ 0.1466、Cpk 0.80、超差 0）；滚筒筛 V2 中心高链 430+500=930、排料净空链 500−452=48 mm（极值下限 45.2 > 验收 20）；`tests/test_v52_tolerance_calibration.py` 4 项 |
+| 能力矩阵 | `tolerance_chain_check` pilot→**stable**（真实产品校准完成）；`assembly.advanced_mates` 仍 blocked 但如实注明同轴心已接入、剩余缺口重列；`assembly_delivery` limitation 补 concentric 规则与边界；version 2.3→**2.4**（63 项：verified 17 / stable 6 / pilot 34 / blocked 6）；VERSION 3.16.0 | 工具数不变 51 |
+
+诚实边界：concentric 是 FreeCAD 侧确定性配合（非 SolidWorks 原生配合），绕轴旋转自由、轴向位置按中点对齐约定（机械上的沿轴滑移未建模成约束），同一零件同时给 concentric 与 angle 视为冲突；尺寸链校准验证的是算法正确性，公差取自 GB/T 1800.2 / GB/T 1804-m / GB/T 3103.1 或报告声明的工程假设，**不是实测工艺数据**，未标定过程能力 Cpk；宽度/齿轮/齿条/凸轮/槽/铰链配合、子装配、其余 5 项 blocked 与 34 项 pilot 校准仍未做。
 
 ## V3.15.0 草图翻译器补强与 B/C 遗留处置（2026-12-27）
 

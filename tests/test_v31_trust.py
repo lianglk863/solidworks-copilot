@@ -60,7 +60,7 @@ def test_capabilities_registry_covers_tools():
     # 17 个工具全部登记
     assert set(m["tools"]) == {t["name"] for t in agent.TOOL_SPECS}
     assert m["tools"]["run_pipeline"] == "verified"
-    assert m["tools"]["tolerance_chain_check"] == "pilot"
+    assert m["tools"]["tolerance_chain_check"] == "stable"   # V3.16 真实产品校准后 pilot→stable
 
 
 def test_capability_gate_and_matrix_text():
@@ -496,7 +496,7 @@ def test_capabilities_yaml_is_source_and_json_mirror():
     assert y == j, "capabilities.yaml 与 capabilities.json 不一致（改完跑 python capabilities.py export）"
     assert capabilities.load() == capabilities.load(yml) == capabilities.load(js)
     # V3.3：30 项；V3.4 新增 5 工具（cad_build/sw_export/drawing_annotate/assembly_op/sw_addins）+ 5 blocked 能力 + 3 项升级
-    assert capabilities.matrix()["counts"] == {"total": 63, "verified": 17, "stable": 5, "pilot": 35, "blocked": 6}
+    assert capabilities.matrix()["counts"] == {"total": 63, "verified": 17, "stable": 6, "pilot": 34, "blocked": 6}
     assert capabilities.validate()["ok"] is True
     td = _tmp()
     try:

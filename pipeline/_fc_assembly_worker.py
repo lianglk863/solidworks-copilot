@@ -3,7 +3,7 @@
 
 输入 payload：
   parts: [{name, step, qty?, material?}]           已由宿主编译/准备好的零件 STEP
-  mates: [{type:"fix"|"mate"|"coaxial", ...}]      配合约束（轴对齐，确定性求解）
+  mates: [{type:"fix"|"mate"|"coaxial"|"angle"|"concentric", ...}]  配合约束（确定性求解）
   tree : {"name":..., "children":[{"name":...}|{"part":..., "qty":...}]}   BOM 结构树
   explode: {"mode":"direction"|"radial", "direction":[..], "spacing_mm":..}
 输出：装配 FCStd（App::Part 层级 + 零件引用）、爆炸 FCStd/STEP/SVG、BOM 树与汇总、
@@ -52,6 +52,138 @@ def _center(bb):
     return [(bb["xmin"] + bb["xmax"]) / 2.0,
             (bb["ymin"] + bb["ymax"]) / 2.0,
             (bb["zmin"] + bb["zmax"]) / 2.0]
+
+
+# ---------------------------------------------------------------- 圆柱面/轴线（V3.16 同轴心配合）
+def _cylinders(shape):
+    """提取零件圆柱面，按「同轴同半径」归并为组（按侧面积降序）。
+
+    每组：{"dir":[ux,uy,uz]（方向规范化为首个非零分量>0）, "origin":[x,y,z]（该组轴向中点，位于轴线上）,
+           "radius", "length", "area", "faces"}。仅用于同轴心配合的轴线识别，不替代 B-Rep。
+    """
+    raw = []
+    for f in shape.Faces:
+        try:
+            s = f.Surface
+        except Exception:
+            continue
+        if s.__class__.__name__ not in ("Cylinder", "GeomCylinder"):
+            continue
+        try:
+            ax = App.Vector(s.Axis)
+            if ax.Length < 1e-9:
+                continue
+            ax.normalize()
+            c = App.Vector(s.Center)
+            r = float(s.Radius)
+            area = float(f.Area)
+        except Exception:
+            continue
+        for comp in (ax.x, ax.y, ax.z):
+            if abs(comp) > 1e-9:
+                if comp < 0:
+                    ax = ax * -1.0
+                break
+        off = c - ax * c.dot(ax)          # 轴线上距原点最近点（与轴垂直的偏移）
+        ts = []
+        for e in f.Edges:
+            for v in e.Vertexes:
+                ts.append(v.Point.dot(ax))
+        if not ts:
+            continue
+        raw.append({"dir": ax, "off": off, "r": r, "area": area,
+                    "tmin": min(ts), "tmax": max(ts)})
+    groups = []
+    for it in raw:
+        for g in groups:
+            if (abs(g["dir"].dot(it["dir"])) > 1.0 - 1e-9 and abs(g["r"] - it["r"]) < 1e-3
+                    and (g["off"] - it["off"]).Length < 1e-2):
+                g["area"] += it["area"]
+                g["faces"] += 1
+                g["tmin"] = min(g["tmin"], it["tmin"])
+                g["tmax"] = max(g["tmax"], it["tmax"])
+                break
+        else:
+            groups.append({"dir": it["dir"], "off": it["off"], "r": it["r"], "area": it["area"],
+                           "faces": 1, "tmin": it["tmin"], "tmax": it["tmax"]})
+    out = []
+    for g in groups:
+        mid_t = (g["tmin"] + g["tmax"]) / 2.0
+        out.append({"dir": [g["dir"].x, g["dir"].y, g["dir"].z],
+                    "origin": [g["off"].x + g["dir"].x * mid_t,
+                               g["off"].y + g["dir"].y * mid_t,
+                               g["off"].z + g["dir"].z * mid_t],
+                    "radius": g["r"], "length": g["tmax"] - g["tmin"],
+                    "area": g["area"], "faces": g["faces"]})
+    out.sort(key=lambda x: -x["area"])
+    return out
+
+
+def _pick_axis(spec, cylinders, label):
+    """解析同轴心配合某侧的轴线：显式 {dir,origin} / "X"|"Y"|"Z" 轴向筛选 / 省略=最大圆柱面组。"""
+    def norm(v):
+        if isinstance(v, str):
+            return {"X": [1.0, 0.0, 0.0], "Y": [0.0, 1.0, 0.0], "Z": [0.0, 0.0, 1.0]}.get(v.strip().upper())
+        if isinstance(v, (list, tuple)) and len(v) == 3:
+            try:
+                x = [float(t) for t in v]
+            except (TypeError, ValueError):
+                return None
+            n = math.sqrt(sum(t * t for t in x))
+            return [t / n for t in x] if n > EPS else None
+        return None
+
+    key = "axis_" + label
+    if isinstance(spec, dict):
+        d = norm(spec.get("dir"))
+        if d is None:
+            return None, {"code": "MATE_BAD_AXIS", "part": label,
+                          "message": "%s.dir 须为 X/Y/Z 或三元非零向量" % key}
+        o = spec.get("origin") or [0.0, 0.0, 0.0]
+        if not isinstance(o, (list, tuple)) or len(o) != 3:
+            return None, {"code": "MATE_BAD_AXIS", "part": label, "message": "%s.origin 须为三元数组" % key}
+        try:
+            o = [float(t) for t in o]
+        except (TypeError, ValueError):
+            return None, {"code": "MATE_BAD_AXIS", "part": label, "message": "%s.origin 须为数值" % key}
+        return {"dir": d, "origin": o, "source": "explicit"}, None
+    if spec is not None and not isinstance(spec, str):
+        return None, {"code": "MATE_BAD_AXIS", "part": label, "message": "%s 只接受 X/Y/Z 或 {dir,origin}" % key}
+    cyls = cylinders or []
+    if isinstance(spec, str):
+        d0 = norm(spec)
+        if d0 is None:
+            return None, {"code": "MATE_BAD_AXIS", "part": label, "message": "%s 只接受 X/Y/Z" % key}
+        cands = [c for c in cyls if abs(abs(sum(c["dir"][i] * d0[i] for i in range(3))) - 1.0) < 1e-6]
+        if not cands:
+            return None, {"code": "MATE_AXIS_NOT_FOUND", "part": label,
+                          "message": "零件 %s 没有与 %s 轴平行的圆柱面（共 %d 个圆柱面）" % (label, spec, len(cyls))}
+    else:
+        cands = cyls
+    if not cands:
+        return None, {"code": "MATE_NO_CYLINDER", "part": label,
+                      "message": "零件 %s 没有圆柱面，无法自动识别同轴心轴线；请改用显式 %s={dir,origin}" % (label, key)}
+    best = max(cands, key=lambda c: c["area"])
+    return {"dir": list(best["dir"]), "origin": list(best["origin"]), "source": "auto",
+            "radius": round(best["radius"], 4), "length": round(best["length"], 4)}, None
+
+
+def _rot_obj(r):
+    """{axis,deg} 旋转字典 → FreeCAD Rotation。"""
+    if not r:
+        return App.Rotation()
+    deg = float(r.get("deg", 0.0) or 0.0)
+    if abs(deg) <= 1e-12:
+        return App.Rotation()
+    return App.Rotation(App.Vector(*(r.get("axis") or [0.0, 0.0, 1.0])), deg)
+
+
+def _rot_dict(R):
+    ang = float(R.Angle)
+    if abs(ang) <= 1e-12:
+        return {"axis": [0.0, 0.0, 1.0], "deg": 0.0}
+    ax = R.Axis
+    return {"axis": [ax.x, ax.y, ax.z], "deg": round(math.degrees(ang), 9)}
 
 
 def _placed(shape, t, rot=None, pivot=None):
@@ -103,12 +235,23 @@ def _norm_axis(axis):
     return [x / n for x in v]
 
 
-def solve_mates(parts, mates):
-    """确定性求解轴对齐平移配合 + 显式角度配合。返回 {placed, rotation, rot_constrained, dof_analysis, trace, errors}。"""
+def solve_mates(parts, mates, shapes=None):
+    """确定性求解轴对齐平移配合 + 显式角度配合 + 同轴心配合。
+
+    V3.16 新增 concentric：取两侧圆柱面轴线（自动选最大圆柱面组或 axis_a/axis_b 指定），
+    先绕原点旋转 b 使两轴同向（最小旋转；flip=true 取反向），再平移使两轴线重合且
+    「b 选定圆柱中点 = a 选定圆柱中点 + 沿 a 轴方向 offset_mm」。轴向位置是确定性约定，
+    不是额外约束；绕轴旋转自由度保持自由。返回 {placed, rotation, rot_constrained,
+    dof_analysis, trace, errors, floating, concentric_verify}。
+    """
     t = {p["name"]: [None, None, None] for p in parts}
+    info = {p["name"]: p for p in parts}
     local = {p["name"]: p["bbox"] for p in parts}
     rot = {p["name"]: {"axis": [0.0, 0.0, 1.0], "deg": 0.0} for p in parts}
     rot_set = set()
+    conc_parts = {}
+    conc_owned = set()      # 朝向由 concentric 设定的零件（其基底朝向另存，避免自转 spin 反复叠加）
+    conc_base = {}
     errors, trace = [], []
 
     def set_comp(name, axis, value, why):
@@ -121,26 +264,49 @@ def solve_mates(parts, mates):
         t[name][axis] = value
         trace.append({"part": name, "axis": "xyz"[axis], "value": round(value, 4), "by": why})
 
+    def set_rot_obj(name, R, why, extra=None):
+        cur = rot[name] if name in rot_set else None
+        if cur is not None:
+            diff = R.multiply(_rot_obj(cur).inverted())
+            if abs(float(diff.Angle)) > 1e-6:
+                errors.append({"code": "MATE_CONFLICT", "part": name, "axis": "rotation",
+                               "existing": cur, "new": _rot_dict(R), "mate": why,
+                               "message": "零件 %s 的朝向被两个配合给出不同结果" % name})
+                return False
+        rot[name] = _rot_dict(R)
+        rot_set.add(name)
+        row = {"part": name, "axis": "rotation", "deg": round(rot[name]["deg"], 4),
+               "vector": rot[name]["axis"], "by": why}
+        if extra:
+            row.update(extra)
+        trace.append(row)
+        return True
+
     def set_rot(name, axis, deg, why):
         ax = _norm_axis(axis)
         if ax is None:
             errors.append({"code": "MATE_BAD_AXIS", "part": name, "mate": why,
                            "message": "旋转轴须为 X/Y/Z 或三元非零向量"})
             return
-        cur = rot[name] if name in rot_set else None
-        if cur is not None and (max(abs(cur["axis"][i] - ax[i]) for i in range(3)) > 1e-5
-                                or abs(cur["deg"] - deg) > 1e-5):
-            errors.append({"code": "MATE_CONFLICT", "part": name, "axis": "rotation",
-                           "existing": cur, "new": {"axis": ax, "deg": deg}, "mate": why,
-                           "message": "零件 %s 的旋转被两个配合给出不同值" % name})
-            return
-        rot[name] = {"axis": ax, "deg": deg}
-        rot_set.add(name)
-        trace.append({"part": name, "axis": "rotation", "deg": round(deg, 4),
-                      "vector": ax, "by": why})
+        set_rot_obj(name, App.Rotation(App.Vector(*ax), float(deg)), why)
 
     def done(name):
         return all(v is not None for v in t[name])
+
+    def _c_rot(name, R):
+        """R 作用于零件后的包围盒中心（与 _placed/_feature_placement 的 pivot 补偿一致）。"""
+        if shapes is None or name not in shapes:
+            return _center(local[name])
+        s = shapes[name].copy()
+        if abs(float(R.Angle)) > 1e-12:
+            s.rotate(App.Vector(0, 0, 0), App.Vector(R.Axis), math.degrees(float(R.Angle)))
+        return _center(_bbox(s))
+
+    def _off(name, tv, R):
+        """世界平移向量：世界点 = R·局部点 + off（off = t + pivot − 旋转后包围盒中心）。"""
+        pv = _center(local[name])
+        cr = _c_rot(name, R)
+        return [tv[i] + pv[i] - cr[i] for i in range(3)]
 
     for round_i in range(len(parts) + 2):
         changed = False
@@ -175,6 +341,87 @@ def solve_mates(parts, mates):
                         continue
                     deg += rot[a]["deg"]
                 set_rot(p, m.get("axis", "Z"), deg, "angle(a=%s)" % a if a else "angle")
+                continue
+            if kind == "concentric":
+                # V3.16 同轴心：a、b 的圆柱轴线重合
+                if a not in t or b not in t:
+                    errors.append({"code": "MATE_UNKNOWN_PART", "mate": mi, "a": a, "b": b})
+                    continue
+                if a == b:
+                    errors.append({"code": "MATE_BAD_CONCENTRIC", "mate": mi, "message": "concentric 的 a 与 b 不能是同一零件"})
+                    continue
+                if not done(a):
+                    continue
+                try:
+                    off_mm = float(m.get("offset_mm", m.get("offset", 0.0)) or 0.0)
+                except (TypeError, ValueError):
+                    errors.append({"code": "MATE_BAD_CONCENTRIC", "mate": mi, "message": "offset_mm 须为数值"})
+                    continue
+                A, errA = _pick_axis(m.get("axis_a"), info[a].get("cylinders"), a)
+                if errA:
+                    errors.append(dict(errA, mate=mi))
+                    continue
+                B, errB = _pick_axis(m.get("axis_b"), info[b].get("cylinders"), b)
+                if errB:
+                    errors.append(dict(errB, mate=mi))
+                    continue
+                Ra = _rot_obj(rot[a]) if a in rot_set else App.Rotation()
+                base_dict = conc_base.get(b) if b in conc_owned else (rot[b] if b in rot_set else None)
+                Rb = _rot_obj(base_dict)
+                Da = Ra.multVec(App.Vector(*A["dir"]))
+                Da.normalize()
+                Db = Rb.multVec(App.Vector(*B["dir"]))
+                Db.normalize()
+                target = Da * (-1.0 if m.get("flip") else 1.0)
+                cang = max(-1.0, min(1.0, Db.dot(target)))
+                ang = math.acos(cang)
+                if ang < 1e-9:
+                    Q = App.Rotation()
+                else:
+                    if math.pi - ang < 1e-6:
+                        ref = App.Vector(1, 0, 0) if abs(Db.x) < 0.9 else App.Vector(0, 1, 0)
+                        u = Db.cross(ref)
+                    else:
+                        u = Db.cross(target)
+                    u.normalize()
+                    Q = App.Rotation(u, math.degrees(ang))
+                Rb_new = Q.multiply(Rb)
+                try:
+                    spin = float(m.get("spin_deg", 0.0) or 0.0)
+                except (TypeError, ValueError):
+                    errors.append({"code": "MATE_BAD_CONCENTRIC", "mate": mi, "message": "spin_deg 须为数值"})
+                    continue
+                if abs(spin) > 1e-12:
+                    # 绕对齐后的世界轴 Da 自转（键槽/孔位相位）
+                    Rb_new = App.Rotation(Da, spin).multiply(Rb_new)
+                prev_rot = rot[b] if b in rot_set else None
+                if not set_rot_obj(b, Rb_new, "concentric(a=%s)" % a,
+                                   {"mate_type": "concentric", "axis_a": A, "axis_b": B,
+                                    "offset_mm": off_mm}):
+                    continue
+                if prev_rot != rot[b]:
+                    changed = True
+                if b not in conc_owned:
+                    conc_owned.add(b)
+                    conc_base[b] = base_dict
+                # b 的局部轴中点 → 世界：先 R 再 off；令其落在 a 轴线上且满足轴向 offset
+                offa = _off(a, t[a], Ra)
+                Ma = Ra.multVec(App.Vector(*A["origin"])) + App.Vector(*offa)
+                Tm = Ma + Da * off_mm
+                rpb = Rb_new.multVec(App.Vector(*B["origin"]))
+                offb = [Tm.x - rpb.x, Tm.y - rpb.y, Tm.z - rpb.z]
+                crb = _c_rot(b, Rb_new)
+                pvb = _center(local[b])
+                tb = [offb[i] - pvb[i] + crb[i] for i in range(3)]
+                for ax in range(3):
+                    before = t[b][ax]
+                    set_comp(b, ax, tb[ax], "concentric(a=%s)" % a)
+                    changed = changed or before != t[b][ax]
+                conc_parts.setdefault(b, [])
+                row = {"with": a, "axis_world": [Da.x, Da.y, Da.z], "offset_mm": off_mm,
+                       "a_axis": A, "b_axis": B}
+                if not any(c["with"] == a for c in conc_parts[b]):
+                    conc_parts[b].append(row)
                 continue
             if a not in t or b not in t:
                 errors.append({"code": "MATE_UNKNOWN_PART", "mate": mi, "a": a, "b": b})
@@ -223,29 +470,85 @@ def solve_mates(parts, mates):
     dof_parts = {}
     for name, v in t.items():
         free_t = ["xyz"[i] for i in range(3) if v[i] is None]
-        # 现有求解器只解平移；角度配合只约束绕指定轴的 1 个旋转自由度
-        if name in rot_set:
-            ax = rot[name]["axis"]
-            axis_label = ("rx" if abs(ax[0]) > 0.999 else "ry" if abs(ax[1]) > 0.999
-                          else "rz" if abs(ax[2]) > 0.999 else "r_axis")
-            free_r = ["rx", "ry", "rz"]
-            if axis_label in free_r:
-                free_r.remove(axis_label)
+        entry = {"free_translation_axes": free_t}
+        if name in conc_parts:
+            # 同轴心：绕轴旋转自由（轴对齐坐标轴时只剩 1 个转动自由度），轴向位置由中点对齐约定确定
+            Dv = conc_parts[name][0]["axis_world"]
+            lab = None
+            for i, axc in enumerate("xyz"):
+                others = [abs(Dv[(i + 1) % 3]), abs(Dv[(i + 2) % 3])]
+                if abs(Dv[i]) > 0.999 and max(others) < 1e-3:
+                    lab = "r" + axc
+            free_r = [lab] if lab else ["rx", "ry", "rz"]
+            entry.update({
+                "free_rotation_axes": free_r, "dof": len(free_t) + len(free_r),
+                "rotation_constrained": True, "rotation": rot[name],
+                "constraints": [{"type": "concentric", "with": c["with"], "offset_mm": c["offset_mm"],
+                                 "continuous_rotation_axis_world": [round(x, 6) for x in c["axis_world"]]}
+                                for c in conc_parts[name]],
+                "dof_note": "同轴心：绕轴旋转自由（连续转动）；轴向位置由求解器中点对齐约定确定（不是额外约束，机械上沿轴滑移仍可能）"})
         else:
-            free_r = ["rx", "ry", "rz"]
-        dof_parts[name] = {"free_translation_axes": free_t, "free_rotation_axes": free_r,
-                           "dof": len(free_t) + len(free_r),
-                           "rotation_constrained": name in rot_set,
-                           "rotation": rot[name] if name in rot_set else None}
+            # 现有求解器只解平移；角度配合只约束绕指定轴的 1 个旋转自由度
+            if name in rot_set:
+                ax = rot[name]["axis"]
+                axis_label = ("rx" if abs(ax[0]) > 0.999 else "ry" if abs(ax[1]) > 0.999
+                              else "rz" if abs(ax[2]) > 0.999 else "r_axis")
+                free_r = ["rx", "ry", "rz"]
+                if axis_label in free_r:
+                    free_r.remove(axis_label)
+            else:
+                free_r = ["rx", "ry", "rz"]
+            entry.update({"free_rotation_axes": free_r, "dof": len(free_t) + len(free_r),
+                          "rotation_constrained": name in rot_set,
+                          "rotation": rot[name] if name in rot_set else None})
+        dof_parts[name] = entry
+    if conc_parts and rot_set != set(conc_parts):
+        rs = "explicit_angle_plus_concentric"
+    elif conc_parts:
+        rs = "concentric_only" if not (rot_set - set(conc_parts)) else "explicit_angle_plus_concentric"
+    else:
+        rs = "explicit_angle_only" if rot_set else "unconstrained"
     dof = {"ok": True,
-           "method": "轴对齐平移求解 + 显式 angle/fix(rot) 角度配合；无角度配合时旋转视为自由（不假定为 0）",
-           "rotation_solver": "explicit_angle_only" if rot_set else "unconstrained",
+           "method": "轴对齐平移求解 + 显式 angle/fix(rot) 角度配合 + concentric 同轴心（圆柱轴线对齐）；"
+                     "无角度/同轴约束时旋转视为自由（不假定为 0）",
+           "rotation_solver": rs,
            "parts": dof_parts,
            "total_free_dof": sum(x["dof"] for x in dof_parts.values()),
-           "warning": (None if rot_set else "未提供 angle/fix(rot) 配合：所有零件绕 X/Y/Z 的旋转自由度未约束，"
+           "warning": (None if rot_set else "未提供 angle/fix(rot)/concentric 配合：所有零件绕 X/Y/Z 的旋转自由度未约束，"
                                            "当前 identity 朝向仅是默认初值，不代表装配约束已闭合")}
+
+    # 同轴心结果独立复核：用最终 placement 重算两轴线距离与夹角（按实际几何，不信任求解中间量）
+    verify = []
+    for mi, m in enumerate(mates or []):
+        if not isinstance(m, dict) or m.get("type") != "concentric":
+            continue
+        a, b = m.get("a"), m.get("b")
+        if a not in t or b not in t or a not in rot or b not in rot or not done(a) or not done(b):
+            continue
+        A, errA = _pick_axis(m.get("axis_a"), info[a].get("cylinders"), a)
+        B, errB = _pick_axis(m.get("axis_b"), info[b].get("cylinders"), b)
+        if errA or errB:
+            continue
+        Ra = _rot_obj(rot[a]) if a in rot_set else App.Rotation()
+        Rb = _rot_obj(rot[b]) if b in rot_set else App.Rotation()
+        Da = Ra.multVec(App.Vector(*A["dir"]))
+        Da.normalize()
+        Db = Rb.multVec(App.Vector(*B["dir"]))
+        Db.normalize()
+        Pa = Ra.multVec(App.Vector(*A["origin"])) + App.Vector(*_off(a, t[a], Ra))
+        Pb = Rb.multVec(App.Vector(*B["origin"])) + App.Vector(*_off(b, t[b], Rb))
+        dv = Pb - Pa
+        perp = dv - Da * dv.dot(Da)
+        tgt = Da * (-1.0 if m.get("flip") else 1.0)
+        ang = math.degrees(math.acos(max(-1.0, min(1.0, Db.dot(tgt)))))
+        verify.append({"mate": mi, "a": a, "b": b,
+                       "line_distance_mm": round(perp.Length, 8),
+                       "angle_deg": round(ang, 8),
+                       "axial_offset_mm": round(dv.dot(Da), 6),
+                       "ok": bool(perp.Length < 1e-4 and ang < 1e-4)})
     return {"placed": t, "rotation": rot, "rot_constrained": sorted(rot_set),
-            "dof_analysis": dof, "trace": trace, "errors": errors, "floating": floating}
+            "dof_analysis": dof, "trace": trace, "errors": errors, "floating": floating,
+            "concentric_verify": verify}
 
 
 # ---------------------------------------------------------------- 文档构建
@@ -365,7 +668,9 @@ def build(payload):
     tree = payload.get("tree") or {"name": name, "children": [{"part": p["name"], "qty": 1} for p in parts]}
     explode = payload.get("explode") or {}
 
-    # 1) 读零件 STEP，记录本地包围盒/体积
+    # 1) 读零件 STEP，记录本地包围盒/体积；有同轴心配合时提取圆柱面轴线候选
+    mates_in = payload.get("mates") or []
+    need_cyl = any(isinstance(m, dict) and m.get("type") == "concentric" for m in mates_in)
     shapes, pinfo = {}, {}
     for p in parts:
         s = _read_step(p["step"])
@@ -374,11 +679,12 @@ def build(payload):
         pinfo[p["name"]] = dict(p)
         pinfo[p["name"]].update({
             "bbox": bb, "volume_mm3": round(float(s.Volume), 3),
+            "cylinders": _cylinders(s) if need_cyl else [],
             "bbox_size_mm": [round(bb["xmax"] - bb["xmin"], 2), round(bb["ymax"] - bb["ymin"], 2),
                              round(bb["zmax"] - bb["zmin"], 2)]})
 
     # 2) 配合求解
-    sol = solve_mates(list(pinfo.values()), payload.get("mates") or [])
+    sol = solve_mates(list(pinfo.values()), mates_in, shapes=shapes)
     res = {"ok": False, "status": "failed", "out_dir": os.path.abspath(out_dir),
            "name": name, "parts": len(parts), "mates": len(payload.get("mates") or [])}
     if sol["errors"]:
@@ -387,8 +693,14 @@ def build(payload):
         return res
     if sol["floating"]:
         res.update(code="ASSEMBLY_UNDER_CONSTRAINED", floating=sol["floating"], solve=sol,
-                   text="以下零件未被完全约束（需 fix/mate/coaxial 给全 xyz）：%s" %
+                   text="以下零件未被完全约束（需 fix/mate/coaxial/concentric 给全 xyz）：%s" %
                         ", ".join("%s(%s)" % (f["part"], ",".join(f["missing"])) for f in sol["floating"]))
+        return res
+    bad_ver = [v for v in (sol.get("concentric_verify") or []) if not v.get("ok")]
+    if bad_ver:
+        res.update(code="MATE_CONCENTRIC_VERIFY_FAILED", errors=bad_ver, solve=sol,
+                   text="同轴心配合求解后复核未过：轴线距离 %s mm / 夹角 %s°，拒绝交付" % (
+                       bad_ver[0].get("line_distance_mm"), bad_ver[0].get("angle_deg")))
         return res
     placed = {k: [round(float(x), 4) for x in v] for k, v in sol["placed"].items()}
     rotation = sol["rotation"]
@@ -606,7 +918,8 @@ def build(payload):
         "placement": placed, "rotation": rotation, "rot_constrained": sorted(rot_constrained),
         "dof_analysis": sol["dof_analysis"], "qty_realization": qty_realization,
         "instances": items if instances is not None else None,
-        "solve": {"trace": sol["trace"]},
+        "solve": {"trace": sol["trace"], "concentric_verify": sol.get("concentric_verify") or []},
+        "concentric_verify": sol.get("concentric_verify") or [],
         "placed_shapes": {nm: pinfo[nm]["bbox_size_mm"] for nm in names},
         "interference": {"checked": True, "tolerance_mm3": TOL_MM3, "intersecting_pairs": len(pairs),
                          "pairs": pairs, "clean": clean},

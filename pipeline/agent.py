@@ -1591,10 +1591,10 @@ TOOL_SPECS = [
          "timeout_s": {"type": "integer", "description": "超时秒数（默认 30）"}},
          "required": ["code"]}},
     {"name": "assembly_delivery", "fn": tool_assembly_delivery,
-     "description": "装配层级交付（pilot）：多零件（cadcmd/1 候选或 STEP）+ 轴对齐平移配合（fix/mate/coaxial）与显式单轴角度配合（angle/fix(rot)）确定性求解（冲突/欠约束 fail-closed）+ 自由度分析 → FreeCAD App::Part 层级装配 FCStd → 两两干涉 → BOM 树与汇总 → 爆炸视图 FCStd/STEP/等轴测 SVG；可选 qty>1 实体实例偏移(instance_placements) 与装配尺寸链(tolerance_chain)；仍需人工确认。",
+     "description": "装配层级交付（pilot）：多零件（cadcmd/1 候选或 STEP）+ 轴对齐平移配合（fix/mate/coaxial）、显式单轴角度配合（angle/fix(rot)）与同轴心配合（concentric：圆柱面轴线对齐/自动旋转/offset_mm/spin_deg，求解后用实际几何复核轴线距离与夹角）确定性求解（冲突/欠约束/复核不过 fail-closed）+ 自由度分析 → FreeCAD App::Part 层级装配 FCStd → 两两干涉 → BOM 树与汇总 → 爆炸视图 FCStd/STEP/等轴测 SVG；可选 qty>1 实体实例偏移(instance_placements) 与装配尺寸链(tolerance_chain)；仍需人工确认。",
      "parameters": {"type": "object", "properties": {
          "parts": {"type": "array", "description": "[{name, program?|step?, material?}]"},
-         "mates": {"type": "array", "description": "配合约束 [fix|mate|coaxial|angle]"},
+         "mates": {"type": "array", "description": "配合约束 [fix|mate|coaxial|angle|concentric]；concentric 可带 axis_a/axis_b（X|Y|Z 或 {dir,origin}，省略取最大圆柱面组）、offset_mm（沿 a 轴偏移，默认 0）、flip（反向对齐）、spin_deg（绕轴自转）"},
          "tree": {"type": "object", "description": "BOM 结构树 {name, children:[{name,children}|{part,qty}]}"},
          "explode": {"type": "object", "description": "{mode:'direction'|'radial', direction:[x,y,z], spacing_mm}"},
          "instance_placements": {"type": "object", "description": "可选 qty>1 实体实例偏移 {part:[[dx,dy,dz],...]}；不提供则 qty 仅 BOM 计数"},

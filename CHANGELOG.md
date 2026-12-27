@@ -4,12 +4,13 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**3.15.0**（2026-12-27）。
+- 当前版本：**3.16.0**（2026-12-27）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| [3.16.0 同轴心配合与尺寸链真实产品校准](#3160-同轴心配合与尺寸链真实产品校准--2026-12-27) | 2026-12-27 | `assembly_delivery` 新增 `concentric` 同轴心配合（圆柱面轴线识别/自动旋转对齐/`offset_mm`/`flip`/`spin_deg`/几何复核 fail-closed，自由度报告绕轴自转）;`tolerance_chain_check` 在粮仓 V3.0、滚筒筛 V2 共 4 条真实尺寸链上校准（`benchmarks/tolerance_chains/` + 独立参考穷举复核 4/4），能力 pilot→stable;能力 version 2.4（stable 6 / pilot 34），VERSION 3.16.0 |
 | [3.15.0 草图翻译器补强与 B/C 遗留处置](#3150-草图翻译器补强与-bc-遗留处置--2026-12-27) | 2026-12-27 | 新增 `cadquery_sketch_translator`（纯 AST，CadQuery 2.6 Sketch 链：`sketch/segment/arc/close/push/circle/rect/assemble/reset/face/finalize/extrude/union/cut` 与 XY/ZX/YZ 等平面）；`sketch_kernel` 增 OCP 2D 面域布尔 `regions_from_ops`/`extrude_regions`；`cadcmd/1` 扩 `ADD_SKETCH/CUT_SKETCH.regions`；沙箱垫片 `shim_sketch/_cq_shim` 同步 2D 面语义；草图转 FreeCAD `Part::Extrusion` 可编辑树；`delivery_package` L1/L2 分档；`photo_pointcloud`+`engine_parity` 两新工具（`photo_to_pointcloud`、`engine_parity`）；`agent.tool_schemas` 注入 `level` 与 pilot/blocked 前缀；装配增 `angle`/自由度/`instance_placements`/`tolerance_chain`；真实 GPU 复测 1536 token `is_neural_inference=true` 5/5、命中率仍 0/5（失败已收敛为模型几何缺陷）；能力 version 2.3（63 项），VERSION 3.15.0 |
 | [3.14.0 WSL Linux 全量失败清零](#3140-wsl-linux-全量失败清零--2026-12-27) | 2026-12-27 | 按根因清零 V3.13 遗留 WSL `54 failed + 2 errors`：WSL 锁 `build123d==0.13.0` 去 `nanocct` 混装、补 FreeCAD 1.1.0 AppImage / `opencv-python-headless` / `simplecadapi` / `svglib` / `torch`；修 `addin_bridge` 反斜杠路径、`visual_judge` numpy 导入、`server.py` 文档键大小写、`_fc_drawing_worker` TechDraw 模板多版本路径、`tool_tier1_gate` 显式证据目录；Windows 专有与本机外置资产用例改显式 skipif；CI 锁版并扩可移植集；能力 version 2.2，VERSION 3.14.0 |
 
@@ -41,6 +42,30 @@
 | [2.1.0](#210--2026-12-24) | 2026-12-24 | 自建智能体：12 个工具 + 离线路由 + OpenAI 兼容工具循环 + 交互 CLI + MCP stdio 服务 |
 | [2.0.0](#200--2026-12-24) | 2026-12-24 | V2 流水线补全：工程图自动带尺寸、gb_steel 材质写入、基准面配合 + 真实干涉检查、LLM 确认闭环 |
 | [1.0.0](#100--2026-12-24) | 2026-12-24 | 首个正式打包版本：V1 面板基线（只读状态/建议卡/白名单采纳/交图体检/T3/T4/交付门禁/权限分级/真机验收/GD&T/DFM/自启与 TaskPane） |
+
+---
+
+## [3.16.0 同轴心配合与尺寸链真实产品校准] — 2026-12-27
+
+### 新增 / 变更
+- 装配同轴心配合 `concentric`（`pipeline/_fc_assembly_worker.py`、`pipeline/assembly_package.py`、`pipeline/agent.py` schema）：
+  圆柱面提取 `_cylinders()`（同轴同半径归组、侧面积排序）+ 轴线选择 `_pick_axis()`（`axis_a/axis_b` 可给 `"X"|"Y"|"Z"` 或 `{dir,origin}`，省略取最大圆柱面组）；
+  自动旋转 `Rb_new = Q·Rb`（最小旋转，`flip` 反向）+ `spin_deg` 绕轴自转；平移使两轴线重合且 b 圆柱中点 = a 圆柱中点 + `offset_mm`；
+  求解后用最终 placement 独立复核轴线距离与夹角（`MATE_CONCENTRIC_VERIFY_FAILED`）；无圆柱面 `MATE_NO_CYLINDER`、轴筛不到 `MATE_AXIS_NOT_FOUND`、输入非法 `MATE_BAD_AXIS` / `MATE_BAD_CONCENTRIC`；
+  自由度 `dof_analysis` 对同轴件报 `free_rotation_axes=[绕轴]`、`constraints` 与 `dof_note`（轴向为确定性地中点对齐约定，非额外约束）；与同零件 `angle` 视为朝向冲突 `MATE_CONFLICT`。
+- `tools` 不变（51）；`agent.tool_schemas()` 的 `assembly_delivery` 描述与 `mates` schema 同步说明 `concentric` 及参数。
+- 能力矩阵 `capabilities.yaml` / `.json` version 2.3→2.4：`tolerance_chain_check` pilot→stable（真实产品校准完成）；`assembly_delivery`、`assembly.advanced_mates` limitation 同步；计数 verified 17 / stable 6 / pilot 34 / blocked 6（63 项）。
+- 尺寸链真实产品校准：`benchmarks/tolerance_chains/`（`liangcang_v30_total_height.json`、`liangcang_v30_bolt_clearance.json`、`drum_screen_v2_center_height.json`、`drum_screen_v2_discharge_clearance.json`、`calibration_report.json`）+ `benchmarks/run_tolerance_calibration.py`（独立参考：2^n 角点穷举极值 / 解析 σ / 解析均值 / 设计基准核对）。
+- 新增 `tests/test_v51_concentric_mate.py`（4 项）、`tests/test_v52_tolerance_calibration.py`（4 项）；5 个测试文件的版本断言 3.15.0→3.16.0，`test_v31_trust.py` 等级断言与 7 个测试文件的能力计数同步。
+
+### 实测结果
+- `concentric`：φ10×18 销轴入 φ12 孔 → 落位 (30,10,0)，轴线距离 0 / 夹角 0，干涉 0，销轴 dof=1（仅 rz 自由）；轴向沿 X 的销轴自动绕 −Y 转 90° 进 Z 向孔；`offset_mm=20` 落位 z=20、`spin_deg=90` 相位正确；过盈销 r7 被 `ASSEMBLY_INTERFERENCE` 拦住。
+- 尺寸链：4/4 链全过。粮仓 V3.0 总高 11 环 = 30000（极值 ±12.6 mm、RSS 16.446、σ_MC 4.756 vs 解析 4.748）；M16 穿孔链 = 2.00~2.70 mm（RSS 0.5077、σ_MC 0.1464 vs 解析 0.1466、Cpk 0.799、超差 0）；滚筒筛 V2 中心高 430+500=930（±1.6）；排料净空 500−452=48 mm（极值 45.2~50.8，验收 ≥20 恒成立）。
+- 详见 `V3.16.0_同轴配合与尺寸链真实产品校准实测报告.md`。
+
+### 已知边界
+- `concentric` 为 FreeCAD 侧确定性配合（非 SolidWorks 原生配合）；轴向位置是「中点对齐 + offset_mm」约定，机械上的沿轴滑移未建模为约束；绕轴相位只有 `spin_deg`，与 `angle` 不叠加；圆柱面按几何识别，锥面/球面无自动轴线；宽度/齿轮/齿条/凸轮/槽/铰链、子装配与柔性装配仍未接入（`assembly.advanced_mates` 保持 blocked）。
+- 尺寸链校准验证的是算法在真实产品链上的正确性；公差值为标准表（GB/T 1800.2 / GB/T 1804-m / GB/T 3103.1）或报告声明的工程假设，**非实测工艺数据**，未标定过程能力 Cpk，不含焊接变形/热影响。
 
 ---
 

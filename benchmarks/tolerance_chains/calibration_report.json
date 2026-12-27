@@ -1,0 +1,797 @@
+{
+  "summary": {
+    "ok": true,
+    "chains": 4,
+    "chains_ok": 4,
+    "products": [
+      "滚筒筛（圆筒初清筛）精细三维模型 V2（2026-12-26）",
+      "装配式镀锌波纹钢板锥底粮仓 φ5000×H30000（V3.0，2026-12-25）"
+    ],
+    "products_n": 2,
+    "sigma_rel_tol": 0.03,
+    "caveat": "公差取值来自标准表（GB/T 1800.2 / GB/T 1804-m / GB/T 3103.1）或工程假设，非实测工艺数据；校准验证的是尺寸链算法（极值/RSS/蒙特卡洛）在真实产品链上的正确性，不是过程能力 Cpk 的实测标定"
+  },
+  "chains": [
+    {
+      "file": "drum_screen_v2_center_height.json",
+      "name": "滚筒筛 V2 筛筒中心高组成链（封闭环 = 筛筒中心高）",
+      "product": "滚筒筛（圆筒初清筛）精细三维模型 V2（2026-12-26）",
+      "source": "D:/deliverables/滚筒筛/2026-12-26/市场调研与配件参数清单.md：机壳高 Z 430~1600、前脸圆开口 R400 圆心高 930、筛筒 φ904 中心高 930；交付说明.md 第 10 项：V1 中心高 1030 误读 → V2 改 930",
+      "tolerance_basis": "GB/T 1804-2000 m 级：430（>400~1000）±0.8；500（>400~1000）±0.8。尺寸本身为照片反推（±5% 定标误差），公差是工程假设不是实测",
+      "tolerance_is_measured": false,
+      "links": 2,
+      "ok": true,
+      "checks": [
+        {
+          "check": "check_ok",
+          "ok": true,
+          "detail": {
+            "code": null,
+            "status": "ok"
+          }
+        },
+        {
+          "check": "nominal",
+          "ok": true,
+          "detail": {
+            "tool": 930.0,
+            "ref": 930.0
+          }
+        },
+        {
+          "check": "worst_lower",
+          "ok": true,
+          "detail": {
+            "tool": 928.4,
+            "ref_enum": 928.4
+          }
+        },
+        {
+          "check": "worst_upper",
+          "ok": true,
+          "detail": {
+            "tool": 931.6,
+            "ref_enum": 931.6
+          }
+        },
+        {
+          "check": "worst_tolerance",
+          "ok": true,
+          "detail": {
+            "tool": 3.2,
+            "ref_enum": 3.2
+          }
+        },
+        {
+          "check": "rss_tolerance",
+          "ok": true,
+          "detail": {
+            "tool": 2.262742,
+            "ref": 2.2627417
+          }
+        },
+        {
+          "check": "mc_available",
+          "ok": true,
+          "detail": {
+            "note": null
+          }
+        },
+        {
+          "check": "mc_sigma_vs_analytic",
+          "ok": true,
+          "detail": {
+            "tool_sigma": 0.655672,
+            "analytic_sigma": 0.653197,
+            "rel_err": 0.00379
+          }
+        },
+        {
+          "check": "mc_mean_vs_analytic",
+          "ok": true,
+          "detail": {
+            "tool_mean": 929.996563,
+            "analytic_mean": 930.0,
+            "diff": 0.003437,
+            "bound": 0.018475
+          }
+        },
+        {
+          "check": "mc_within_worst_case",
+          "ok": true,
+          "detail": {
+            "mc_min": 928.424395,
+            "mc_max": 931.590305,
+            "worst": [
+              928.4,
+              931.6
+            ]
+          }
+        },
+        {
+          "check": "design_nominal_match",
+          "ok": true,
+          "detail": {
+            "tool_nominal": 930.0,
+            "design_value": 930.0,
+            "source": "D:/deliverables/滚筒筛/2026-12-26/市场调研与配件参数清单.md：机壳高 Z 430~1600、前脸圆开口 R400 圆心高 930、筛筒 φ904 中心高 930；交付说明.md 第 10 项：V1 中心高 1030 误读 → V2 改 930"
+          }
+        }
+      ],
+      "result": {
+        "nominal": 930.0,
+        "worst": {
+          "es": 1.6,
+          "ei": -1.6,
+          "tolerance": 3.2,
+          "upper": 931.6,
+          "lower": 928.4
+        },
+        "rss": {
+          "tolerance": 2.262742,
+          "half": 1.131371,
+          "upper": 931.131371,
+          "lower": 928.868629,
+          "assumption": "±3σ 对称独立分布"
+        },
+        "mc": {
+          "samples": 20000,
+          "seed": 20261227,
+          "dist": "uniform",
+          "mean": 929.996563,
+          "sigma": 0.655672,
+          "min": 928.424395,
+          "max": 931.590305,
+          "p0_135": 928.481574,
+          "p99_865": 931.524778,
+          "spec": null
+        },
+        "sensitivity": [
+          {
+            "name": "前脸圆心至机壳底",
+            "dir": 1,
+            "tol_total": 1.6,
+            "sigma": 0.46188,
+            "variance_pct": 50.0,
+            "worst_case_pct": 50.0,
+            "corr": 0.707
+          },
+          {
+            "name": "机壳底标高 ZB（基准面至机壳底）",
+            "dir": 1,
+            "tol_total": 1.6,
+            "sigma": 0.46188,
+            "variance_pct": 50.0,
+            "worst_case_pct": 50.0,
+            "corr": 0.711
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "file": "drum_screen_v2_discharge_clearance.json",
+      "name": "滚筒筛 V2 筛筒底部排料净空链（封闭环 = 筛筒最低点至机壳底净空）",
+      "product": "滚筒筛（圆筒初清筛）精细三维模型 V2（2026-12-26）",
+      "source": "D:/deliverables/滚筒筛/2026-12-26/市场调研与配件参数清单.md：前脸圆心高 930、机壳底 ZB=430、筛筒 φ904 → 净空 = 930 − 452 − 430 = 48 mm",
+      "tolerance_basis": "最短独立环写法：机壳底既作圆心高的基准又作净空下界，链中相消 → 净空 = （圆心至机壳底 500）−（筛筒外半径 452）。500 按 GB/T 1804-m ±0.8；φ904 卷制半径按 ±2.0 工程假设（照片反推件，非实测）",
+      "tolerance_is_measured": false,
+      "links": 2,
+      "ok": true,
+      "checks": [
+        {
+          "check": "check_ok",
+          "ok": true,
+          "detail": {
+            "code": null,
+            "status": "ok"
+          }
+        },
+        {
+          "check": "nominal",
+          "ok": true,
+          "detail": {
+            "tool": 48.0,
+            "ref": 48.0
+          }
+        },
+        {
+          "check": "worst_lower",
+          "ok": true,
+          "detail": {
+            "tool": 45.2,
+            "ref_enum": 45.2
+          }
+        },
+        {
+          "check": "worst_upper",
+          "ok": true,
+          "detail": {
+            "tool": 50.8,
+            "ref_enum": 50.8
+          }
+        },
+        {
+          "check": "worst_tolerance",
+          "ok": true,
+          "detail": {
+            "tool": 5.6,
+            "ref_enum": 5.6
+          }
+        },
+        {
+          "check": "rss_tolerance",
+          "ok": true,
+          "detail": {
+            "tool": 4.308132,
+            "ref": 4.308131846
+          }
+        },
+        {
+          "check": "mc_available",
+          "ok": true,
+          "detail": {
+            "note": null
+          }
+        },
+        {
+          "check": "mc_sigma_vs_analytic",
+          "ok": true,
+          "detail": {
+            "tool_sigma": 1.239513,
+            "analytic_sigma": 1.243651,
+            "rel_err": 0.00333
+          }
+        },
+        {
+          "check": "mc_mean_vs_analytic",
+          "ok": true,
+          "detail": {
+            "tool_mean": 47.995077,
+            "analytic_mean": 48.0,
+            "diff": 0.004923,
+            "bound": 0.035176
+          }
+        },
+        {
+          "check": "mc_within_worst_case",
+          "ok": true,
+          "detail": {
+            "mc_min": 45.218016,
+            "mc_max": 50.775347,
+            "worst": [
+              45.2,
+              50.8
+            ]
+          }
+        },
+        {
+          "check": "design_nominal_match",
+          "ok": true,
+          "detail": {
+            "tool_nominal": 48.0,
+            "design_value": 48.0,
+            "source": "D:/deliverables/滚筒筛/2026-12-26/市场调研与配件参数清单.md：前脸圆心高 930、机壳底 ZB=430、筛筒 φ904 → 净空 = 930 − 452 − 430 = 48 mm"
+          }
+        },
+        {
+          "check": "spec_bounds_match_requirement",
+          "ok": true,
+          "detail": {
+            "spec": [
+              20.0,
+              80.0
+            ],
+            "requirement": [
+              20,
+              80
+            ]
+          }
+        },
+        {
+          "check": "worst_case_meets_requirement",
+          "ok": true,
+          "detail": {
+            "worst_range": [
+              45.2,
+              50.8
+            ],
+            "requirement": [
+              20,
+              80
+            ]
+          }
+        }
+      ],
+      "result": {
+        "nominal": 48.0,
+        "worst": {
+          "es": 2.8,
+          "ei": -2.8,
+          "tolerance": 5.6,
+          "upper": 50.8,
+          "lower": 45.2
+        },
+        "rss": {
+          "tolerance": 4.308132,
+          "half": 2.154066,
+          "upper": 50.154066,
+          "lower": 45.845934,
+          "assumption": "±3σ 对称独立分布"
+        },
+        "mc": {
+          "samples": 20000,
+          "seed": 20261227,
+          "dist": "uniform",
+          "mean": 47.995077,
+          "sigma": 1.239513,
+          "min": 45.218016,
+          "max": 50.775347,
+          "p0_135": 45.327985,
+          "p99_865": 50.670593,
+          "spec": {
+            "lower": 20.0,
+            "upper": 80.0,
+            "source": "requirement",
+            "out_of_spec_samples": 0,
+            "out_of_spec_pct": 0.0,
+            "cpk": 7.529,
+            "worst_case_pass": true
+          }
+        },
+        "sensitivity": [
+          {
+            "name": "筛筒外半径（φ904/2）",
+            "dir": -1,
+            "tol_total": 4.0,
+            "sigma": 1.154701,
+            "variance_pct": 86.2,
+            "worst_case_pct": 71.4,
+            "corr": 0.927
+          },
+          {
+            "name": "前脸圆心至机壳底",
+            "dir": 1,
+            "tol_total": 1.6,
+            "sigma": 0.46188,
+            "variance_pct": 13.8,
+            "worst_case_pct": 28.6,
+            "corr": 0.368
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "file": "liangcang_v30_bolt_clearance.json",
+      "name": "粮仓 V3.0 M16 螺栓穿孔直径间隙链（封闭环 = 孔径 − 杆径）",
+      "product": "装配式镀锌波纹钢板锥底粮仓 φ5000×H30000（V3.0，2026-12-25）",
+      "source": "D:/deliverables/粮仓/2026-12-25_V3.0/下料与螺栓清单_V3.0.md：全部 296 套 M16 4.8 级、连接板/法兰孔 φ18（如 檐口法兰 48×φ18 @φ4860、锥斗上口 48×φ18 @φ4180、节点板 96×φ18）",
+      "tolerance_basis": "GB/T 1800.2-2020 标准公差：φ18 属 >10~18 段 IT14 = 0.43 mm → 孔 φ18 H14 = +0.43/0；M16 螺栓杆按 GB/T 3103.1 产品等级 A / h13：16 mm 属 >10~18 段 IT13 = 0.27 mm → 16 0/-0.27",
+      "tolerance_is_measured": false,
+      "links": 2,
+      "ok": true,
+      "checks": [
+        {
+          "check": "check_ok",
+          "ok": true,
+          "detail": {
+            "code": null,
+            "status": "ok"
+          }
+        },
+        {
+          "check": "nominal",
+          "ok": true,
+          "detail": {
+            "tool": 2.0,
+            "ref": 2.0
+          }
+        },
+        {
+          "check": "worst_lower",
+          "ok": true,
+          "detail": {
+            "tool": 2.0,
+            "ref_enum": 2.0
+          }
+        },
+        {
+          "check": "worst_upper",
+          "ok": true,
+          "detail": {
+            "tool": 2.7,
+            "ref_enum": 2.7
+          }
+        },
+        {
+          "check": "worst_tolerance",
+          "ok": true,
+          "detail": {
+            "tool": 0.7,
+            "ref_enum": 0.7
+          }
+        },
+        {
+          "check": "rss_tolerance",
+          "ok": true,
+          "detail": {
+            "tool": 0.50774,
+            "ref": 0.507740091
+          }
+        },
+        {
+          "check": "mc_available",
+          "ok": true,
+          "detail": {
+            "note": null
+          }
+        },
+        {
+          "check": "mc_sigma_vs_analytic",
+          "ok": true,
+          "detail": {
+            "tool_sigma": 0.146448,
+            "analytic_sigma": 0.146572,
+            "rel_err": 0.00085
+          }
+        },
+        {
+          "check": "mc_mean_vs_analytic",
+          "ok": true,
+          "detail": {
+            "tool_mean": 2.348891,
+            "analytic_mean": 2.35,
+            "diff": 0.001109,
+            "bound": 0.004146
+          }
+        },
+        {
+          "check": "mc_within_worst_case",
+          "ok": true,
+          "detail": {
+            "mc_min": 2.003779,
+            "mc_max": 2.697252,
+            "worst": [
+              2.0,
+              2.7
+            ]
+          }
+        },
+        {
+          "check": "design_nominal_match",
+          "ok": true,
+          "detail": {
+            "tool_nominal": 2.0,
+            "design_value": 2.0,
+            "source": "D:/deliverables/粮仓/2026-12-25_V3.0/下料与螺栓清单_V3.0.md：全部 296 套 M16 4.8 级、连接板/法兰孔 φ18（如 檐口法兰 48×φ18 @φ4860、锥斗上口 48×φ18 @φ4180、节点板 96×φ18）"
+          }
+        },
+        {
+          "check": "spec_bounds_match_requirement",
+          "ok": true,
+          "detail": {
+            "spec": [
+              1.0,
+              2.7
+            ],
+            "requirement": [
+              1.0,
+              2.7
+            ]
+          }
+        },
+        {
+          "check": "worst_case_meets_requirement",
+          "ok": true,
+          "detail": {
+            "worst_range": [
+              2.0,
+              2.7
+            ],
+            "requirement": [
+              1.0,
+              2.7
+            ]
+          }
+        }
+      ],
+      "result": {
+        "nominal": 2.0,
+        "worst": {
+          "es": 0.7,
+          "ei": 0.0,
+          "tolerance": 0.7,
+          "upper": 2.7,
+          "lower": 2.0
+        },
+        "rss": {
+          "tolerance": 0.50774,
+          "half": 0.25387,
+          "upper": 2.25387,
+          "lower": 1.74613,
+          "assumption": "±3σ 对称独立分布"
+        },
+        "mc": {
+          "samples": 20000,
+          "seed": 20261227,
+          "dist": "uniform",
+          "mean": 2.348891,
+          "sigma": 0.146448,
+          "min": 2.003779,
+          "max": 2.697252,
+          "p0_135": 2.018482,
+          "p99_865": 2.682497,
+          "spec": {
+            "lower": 1.0,
+            "upper": 2.7,
+            "source": "requirement",
+            "out_of_spec_samples": 0,
+            "out_of_spec_pct": 0.0,
+            "cpk": 0.799,
+            "worst_case_pass": true
+          }
+        },
+        "sensitivity": [
+          {
+            "name": "法兰/节点板孔 φ18 H14",
+            "dir": 1,
+            "tol_total": 0.43,
+            "sigma": 0.12413,
+            "variance_pct": 71.7,
+            "worst_case_pct": 61.4,
+            "corr": 0.847
+          },
+          {
+            "name": "M16 螺栓杆 h13",
+            "dir": -1,
+            "tol_total": 0.27,
+            "sigma": 0.077942,
+            "variance_pct": 28.3,
+            "worst_case_pct": 38.6,
+            "corr": 0.526
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "file": "liangcang_v30_total_height.json",
+      "name": "粮仓 V3.0 总装竖向高度链（封闭环 = 总高 H）",
+      "product": "装配式镀锌波纹钢板锥底粮仓 φ5000×H30000（V3.0，2026-12-25）",
+      "source": "D:/deliverables/粮仓/2026-12-25_V3.0/交付说明_V3.0.md、下料与螺栓清单_V3.0.md（下料表 z 标高逐项）",
+      "tolerance_basis": "各线性尺寸按 GB/T 1804-2000 m 级（未注公差）按尺寸段取值：≤3 ±0.1 / >3~6 ±0.1 / >6~30 ±0.2 / >30~120 ±0.3 / >120~400 ±0.5 / >400~1000 ±0.8 / >1000~2000 ±1.2 / >2000~4000 ±2；筒身板高 26482 为 24 片弧板环拼 + 竖向搭接，采用焊接累积工程估计 ±8.0（非标准表值，属假设）",
+      "tolerance_is_measured": false,
+      "links": 11,
+      "ok": true,
+      "checks": [
+        {
+          "check": "check_ok",
+          "ok": true,
+          "detail": {
+            "code": null,
+            "status": "ok"
+          }
+        },
+        {
+          "check": "nominal",
+          "ok": true,
+          "detail": {
+            "tool": 30000.0,
+            "ref": 30000.0
+          }
+        },
+        {
+          "check": "worst_lower",
+          "ok": true,
+          "detail": {
+            "tool": 29987.4,
+            "ref_enum": 29987.4
+          }
+        },
+        {
+          "check": "worst_upper",
+          "ok": true,
+          "detail": {
+            "tool": 30012.6,
+            "ref_enum": 30012.6
+          }
+        },
+        {
+          "check": "worst_tolerance",
+          "ok": true,
+          "detail": {
+            "tool": 25.2,
+            "ref_enum": 25.2
+          }
+        },
+        {
+          "check": "rss_tolerance",
+          "ok": true,
+          "detail": {
+            "tool": 16.446276,
+            "ref": 16.446276174
+          }
+        },
+        {
+          "check": "mc_available",
+          "ok": true,
+          "detail": {
+            "note": null
+          }
+        },
+        {
+          "check": "mc_sigma_vs_analytic",
+          "ok": true,
+          "detail": {
+            "tool_sigma": 4.755971,
+            "analytic_sigma": 4.747631,
+            "rel_err": 0.00176
+          }
+        },
+        {
+          "check": "mc_mean_vs_analytic",
+          "ok": true,
+          "detail": {
+            "tool_mean": 29999.961634,
+            "analytic_mean": 30000.0,
+            "diff": 0.038366,
+            "bound": 0.134283
+          }
+        },
+        {
+          "check": "mc_within_worst_case",
+          "ok": true,
+          "detail": {
+            "mc_min": 29989.067464,
+            "mc_max": 30010.597023,
+            "worst": [
+              29987.4,
+              30012.6
+            ]
+          }
+        },
+        {
+          "check": "design_nominal_match",
+          "ok": true,
+          "detail": {
+            "tool_nominal": 30000.0,
+            "design_value": 30000.0,
+            "source": "D:/deliverables/粮仓/2026-12-25_V3.0/交付说明_V3.0.md、下料与螺栓清单_V3.0.md（下料表 z 标高逐项）"
+          }
+        }
+      ],
+      "result": {
+        "nominal": 30000.0,
+        "worst": {
+          "es": 12.6,
+          "ei": -12.6,
+          "tolerance": 25.2,
+          "upper": 30012.6,
+          "lower": 29987.4
+        },
+        "rss": {
+          "tolerance": 16.446276,
+          "half": 8.223138,
+          "upper": 30008.223138,
+          "lower": 29991.776862,
+          "assumption": "±3σ 对称独立分布"
+        },
+        "mc": {
+          "samples": 20000,
+          "seed": 20261227,
+          "dist": "uniform",
+          "mean": 29999.961634,
+          "sigma": 4.755971,
+          "min": 29989.067464,
+          "max": 30010.597023,
+          "p0_135": 29990.145426,
+          "p99_865": 30009.716459,
+          "spec": null
+        },
+        "sensitivity": [
+          {
+            "name": "波纹筒身板高 26482（z1990..28472）",
+            "dir": 1,
+            "tol_total": 16.0,
+            "sigma": 4.618802,
+            "variance_pct": 94.6,
+            "worst_case_pct": 63.5,
+            "corr": 0.973
+          },
+          {
+            "name": "伞形仓顶高 1300（z28500..29800）",
+            "dir": 1,
+            "tol_total": 2.4,
+            "sigma": 0.69282,
+            "variance_pct": 2.1,
+            "worst_case_pct": 9.5,
+            "corr": 0.14
+          },
+          {
+            "name": "方管支腿长 1762（z12..1774）",
+            "dir": 1,
+            "tol_total": 2.4,
+            "sigma": 0.69282,
+            "variance_pct": 2.1,
+            "worst_case_pct": 9.5,
+            "corr": 0.138
+          },
+          {
+            "name": "环梁腹板高 178（z1798..1976）",
+            "dir": 1,
+            "tol_total": 1.0,
+            "sigma": 0.288675,
+            "variance_pct": 0.4,
+            "worst_case_pct": 4.0,
+            "corr": 0.08
+          },
+          {
+            "name": "顶帽高 200（z29800..30000）",
+            "dir": 1,
+            "tol_total": 1.0,
+            "sigma": 0.288675,
+            "variance_pct": 0.4,
+            "worst_case_pct": 4.0,
+            "corr": 0.056
+          },
+          {
+            "name": "底脚板 t12（z0..12）",
+            "dir": 1,
+            "tol_total": 0.4,
+            "sigma": 0.11547,
+            "variance_pct": 0.1,
+            "worst_case_pct": 1.6,
+            "corr": 0.025
+          },
+          {
+            "name": "支腿顶连接板 t10（z1774..1784）",
+            "dir": 1,
+            "tol_total": 0.4,
+            "sigma": 0.11547,
+            "variance_pct": 0.1,
+            "worst_case_pct": 1.6,
+            "corr": 0.029
+          },
+          {
+            "name": "檐口上法兰 t14（z28486..28500）",
+            "dir": 1,
+            "tol_total": 0.4,
+            "sigma": 0.11547,
+            "variance_pct": 0.1,
+            "worst_case_pct": 1.6,
+            "corr": 0.019
+          },
+          {
+            "name": "檐口下法兰 t14（z28472..28486）",
+            "dir": 1,
+            "tol_total": 0.4,
+            "sigma": 0.11547,
+            "variance_pct": 0.1,
+            "worst_case_pct": 1.6,
+            "corr": 0.017
+          },
+          {
+            "name": "环梁上翼缘 t14（z1976..1990）",
+            "dir": 1,
+            "tol_total": 0.4,
+            "sigma": 0.11547,
+            "variance_pct": 0.1,
+            "worst_case_pct": 1.6,
+            "corr": 0.018
+          },
+          {
+            "name": "环梁下翼缘 t14（z1784..1798）",
+            "dir": 1,
+            "tol_total": 0.4,
+            "sigma": 0.11547,
+            "variance_pct": 0.1,
+            "worst_case_pct": 1.6,
+            "corr": 0.02
+          }
+        ],
+        "warnings": []
+      }
+    }
+  ]
+}

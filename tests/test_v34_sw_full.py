@@ -294,7 +294,7 @@ def test_addin_tool_actions(tmp_path):
 # ---------------------------------------------------------------- 6) 工具登记 / 能力矩阵 / 版本
 def test_capabilities_v34_registration():
     m = capabilities.matrix()
-    assert m["counts"] == {"total": 63, "verified": 17, "stable": 5, "pilot": 35, "blocked": 6}
+    assert m["counts"] == {"total": 63, "verified": 17, "stable": 6, "pilot": 34, "blocked": 6}
     v = capabilities.validate([t["name"] for t in agent.TOOL_SPECS])
     assert v["ok"], v
     assert len(agent.TOOL_SPECS) == 51 and len(agent.tool_schemas()) == 51
@@ -361,7 +361,7 @@ def test_agent_dispatch_v34(tmp_path):
 
 def test_mcp_and_version_v34():
     import agent_mcp
-    assert agent_mcp.SERVER_VERSION == "3.15.0"
-    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.15.0"
+    assert agent_mcp.SERVER_VERSION == "3.16.0"
+    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.16.0"
     for kw in ("cad_build", "sw_export", "drawing_annotate", "assembly_op", "sw_addins"):
         assert kw in agent_mcp.INSTRUCTIONS

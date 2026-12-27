@@ -5,12 +5,16 @@
   parts  : [{name, program?|step?, material?}]     cadcmd/1 候选（现场编译 STEP）或现成 STEP
   mates  : [{"type":"fix","part":..,"at":[x,y,z]},
             {"type":"mate","a":..,"b":..,"gap":0,"dx":0,"dy":0},
-            {"type":"coaxial","a":..,"b":..,"dx":0,"dy":0}]   （轴对齐平移配合）
+            {"type":"coaxial","a":..,"b":..,"dx":0,"dy":0},     （轴对齐平移配合：按包围盒中心）
+            {"type":"angle","part":..,"axis":"Z","deg":90},
+            {"type":"concentric","a":..,"b":..,"offset_mm":0,"flip":false,
+             "axis_a":"Z"|{"dir":[..],"origin":[..]},"axis_b":...}]  （V3.16 同轴心：圆柱轴线重合）
   tree   : {"name":..,"children":[{"name":..,"children":[...]} | {"part":..,"qty":n}]}
   explode: {"mode":"direction"|"radial","direction":[0,0,1],"spacing_mm":40}
 
 确定性约束求解（不动角度）：贴面 mate 令 b 的世界 zmin = a 的世界 zmax + gap 并对齐 XY
-中心；coaxial 只约束 XY；fix 给绝对位置。同一零件同分量被给出不同值 → MATE_CONFLICT；
+中心；coaxial 只约束 XY（按包围盒中心）；concentric 按圆柱面轴线对齐（旋转 b 使两轴同向，
+平移使两轴线重合，b 圆柱中点落在 a 圆柱中点 + offset_mm 处）；fix 给绝对位置。同一零件同分量被给出不同值 → MATE_CONFLICT；
 有零件分量未被约束 → ASSEMBLY_UNDER_CONSTRAINED（fail-closed，不默认摆 0）。
 干涉超阈（>1e-3 mm³）→ ASSEMBLY_INTERFERENCE。所有产物写 manifest，auto_release_allowed=False。
 """
@@ -26,7 +30,7 @@ except ImportError:
     import fc_runtime
     import tolerance_chain as tolerance_chain_mod
 
-_TYPES = ("fix", "mate", "coaxial", "angle")
+_TYPES = ("fix", "mate", "coaxial", "angle", "concentric")
 
 
 def _sha256(path):
@@ -68,6 +72,36 @@ def _validate(parts, mates):
                 errs.append({"code": "MATE_UNKNOWN_PART", "index": i, "part": r})
         if m["type"] == "angle" and m.get("deg") is None:
             errs.append({"code": "MATE_BAD_ANGLE", "index": i, "message": "angle 配合须给 deg"})
+        if m["type"] == "concentric":
+            # V3.16 同轴心：轴线对齐（圆柱面自动识别或显式 axis_a/axis_b）
+            if m.get("a") == m.get("b"):
+                errs.append({"code": "MATE_BAD_CONCENTRIC", "index": i, "message": "concentric 的 a 与 b 不能是同一零件"})
+            for key in ("axis_a", "axis_b"):
+                ax = m.get(key)
+                if ax is None:
+                    continue
+                if isinstance(ax, str):
+                    if ax.strip().upper() not in ("X", "Y", "Z"):
+                        errs.append({"code": "MATE_BAD_AXIS", "index": i, "message": "%s 只接受 X/Y/Z 或 {dir,origin}" % key})
+                elif isinstance(ax, dict):
+                    d = ax.get("dir")
+                    ok = (isinstance(d, (list, tuple)) and len(d) == 3
+                          and all(isinstance(t, (int, float)) and not isinstance(t, bool) for t in d)
+                          and any(abs(float(t)) > 1e-12 for t in d))
+                    if not ok:
+                        errs.append({"code": "MATE_BAD_AXIS", "index": i, "message": "%s.dir 须为三元非零数值数组" % key})
+                    o = ax.get("origin")
+                    if o is not None and not (isinstance(o, (list, tuple)) and len(o) == 3
+                                              and all(isinstance(t, (int, float)) and not isinstance(t, bool) for t in o)):
+                        errs.append({"code": "MATE_BAD_AXIS", "index": i, "message": "%s.origin 须为三元数值数组" % key})
+                else:
+                    errs.append({"code": "MATE_BAD_AXIS", "index": i, "message": "%s 只接受 X/Y/Z 或 {dir,origin}" % key})
+            off = m.get("offset_mm", m.get("offset"))
+            if off is not None and (isinstance(off, bool) or not isinstance(off, (int, float))):
+                errs.append({"code": "MATE_BAD_CONCENTRIC", "index": i, "message": "offset_mm 须为数值"})
+            spin = m.get("spin_deg")
+            if spin is not None and (isinstance(spin, bool) or not isinstance(spin, (int, float))):
+                errs.append({"code": "MATE_BAD_CONCENTRIC", "index": i, "message": "spin_deg 须为数值（度）"})
     return errs
 
 
@@ -160,6 +194,7 @@ def build_assembly(parts, mates=None, tree=None, out_dir=None, name="assembly",
                                    "rotation": r.get("rotation"),
                                    "rot_constrained": r.get("rot_constrained"),
                                    "trace_count": len((r.get("solve") or {}).get("trace") or []),
+                                   "concentric_verify": r.get("concentric_verify") or [],
                                    "floating": []}
     res["stages"]["dof_analysis"] = dict(r.get("dof_analysis") or {})
     res["qty_realization"] = r.get("qty_realization") or "bom_only"
@@ -225,7 +260,9 @@ def _write_manifest(out_dir, name, res):
     data["generated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
     data["limits"] = [
         "AI 候选初模不得跳过硬门禁直接投产；仍需人工确认",
-        "平移配合仅轴对齐（fix/mate/coaxial）；角度配合仅显式 angle/fix(rot) 绕单轴，不含同轴度/齿轮/凸轮等高级机械配合",
+        "平移配合仅轴对齐（fix/mate/coaxial）；角度配合仅显式 angle/fix(rot) 绕单轴；同轴心配合 concentric 取两侧圆柱面轴线"
+        "（自动选最大圆柱面组或 axis_a/axis_b 指定），旋转到同向并令两轴线重合，轴向位置按「b 圆柱中点 = a 圆柱中点 + offset_mm」"
+        "约定确定、绕轴旋转自由；仍不含宽度/齿轮/齿条/凸轮/槽/铰链等其余高级配合与子装配",
         "dof_analysis 报告各零件未约束的平移/旋转自由度；无 angle/fix(rot) 时旋转自由度未解，identity 朝向仅是默认初值",
         "qty>1 默认仅 BOM 计数（qty_realization=bom_only），不生成重复实体也不做实例间干涉；"
         "需给 instance_placements={part:[[dx,dy,dz],...]} 才实体化并逐实例干涉",

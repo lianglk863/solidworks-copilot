@@ -197,8 +197,8 @@ def test_motion_mock_and_paths(tmp_path):
 # ---------------------------------------------------------------- 4) 矩阵与登记
 def test_capabilities_v34_fab_registration():
     m = capabilities.matrix()
-    assert m["counts"] == {"total": 63, "verified": 17, "stable": 5, "pilot": 35, "blocked": 6}
-    assert m["version"] == "2.3"
+    assert m["counts"] == {"total": 63, "verified": 17, "stable": 6, "pilot": 34, "blocked": 6}
+    assert m["version"] == "2.4"
     v = capabilities.validate([t["name"] for t in agent.TOOL_SPECS])
     assert v["ok"], v
     assert len(agent.TOOL_SPECS) == 51 and len(agent.tool_schemas()) == 51

@@ -137,7 +137,7 @@ def test_fits_check_fail_closed_and_recommend():
 # ---------------------------------------------------------------- 能力矩阵登记（V3.2）
 def test_capabilities_v32_registration():
     m = capabilities.matrix()
-    assert m["counts"] == {"total": 63, "verified": 17, "stable": 5, "pilot": 35, "blocked": 6}   # V3.8 候选/门禁 +3
+    assert m["counts"] == {"total": 63, "verified": 17, "stable": 6, "pilot": 34, "blocked": 6}   # V3.8 候选/门禁 +3
     assert capabilities.tool_level("fits_check") == "stable"
     assert capabilities.tool_level("step_verify") == "pilot"
     assert capabilities.tool_level("contract_verify") == "pilot"
@@ -465,6 +465,6 @@ def test_agent_dispatch_v32(step_box, tmp_path):
 
 def test_mcp_version_bumped():
     import agent_mcp
-    assert agent_mcp.SERVER_VERSION == "3.15.0"
+    assert agent_mcp.SERVER_VERSION == "3.16.0"
     assert "fits_check" in agent_mcp.INSTRUCTIONS and "step_verify" in agent_mcp.INSTRUCTIONS
     assert "contract_verify" in agent_mcp.INSTRUCTIONS and "drawing_edit" in agent_mcp.INSTRUCTIONS
