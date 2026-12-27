@@ -222,10 +222,14 @@ def make_drawing(spec=None, out_dir=None):
     views_ok = len(states) >= 4 and all("Up-to-date" in v for v in states.values()) and len(placements) >= 4
     dims_ok = len([d for d in (r.get("dimensions") or [])
                    if d.get("value_mm") and d["value_mm"] > 0]) >= 2
-    bom_ok = len(r.get("bom") or []) >= 3
+    # V3.11：BOM 门禁阈值可由调用方指定（generic_csg 单件候选按 ADD 组件数校验 ≥1；
+    # 模板候选不传时维持 ≥3，V3.10 默认模板候选的 DRAWING_GATE_FAILED 不变）
+    bom_min = max(1, int(spec.get("bom_min") or 3))
+    bom_ok = len(r.get("bom") or []) >= bom_min
     gate = {"ok": views_ok and dims_ok and bom_ok and r["dxf_bytes"] > 1000
             and os.path.getsize(svg_path) > 1000 and pdf_info["pdf_bytes"] > 1000,
-            "views_ok": views_ok, "dimensions_ok": dims_ok, "bom_ok": bom_ok}
+            "views_ok": views_ok, "dimensions_ok": dims_ok, "bom_ok": bom_ok,
+            "bom_min": bom_min}
     r.update({"svg": svg_path, "svg_bytes": os.path.getsize(svg_path),
               "pdf": pdf_info["pdf"], "pdf_bytes": pdf_info["pdf_bytes"],
               "dxf_entities": len(view_svgs), "placed_views": list(placements),

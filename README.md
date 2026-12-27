@@ -1,6 +1,19 @@
-# SolidWorks Copilot V3.10.0
+# SolidWorks Copilot V3.11.0
 
 给 SolidWorks 2023 配的本地「带教 + 交图把关 + 确认后替你干」工具。定位一句话：**AI 设计辅助人工作图**——人做决定、人点确认，机器负责查状态、给带数值的步骤、按设计单出图出料、并把每次交付的证据链落盘。
+
+## V3.11.0 沙箱→可编辑特征树回退路径（2026-12-27）
+
+补 V3.10「沙箱支线可编辑性回退」（B/C 矛盾 1）：沙箱垫片执行时同源记录 CSG 图元 trace，宿主侧重建为 cadcmd/1 并经主内核体积交叉校验，通过则走 candidate_delivery 出可编辑特征树，不通过则明确降级 STEP 候选（L2）。工具/能力计数不变（49 / 61 / version 2.0），版本 3.11.0。
+
+| 改动 | 实跑结果 |
+|---|---|
+| `pipeline/sandbox_feature.py`（新）+ `_cq_shim.py` trace + `_sandbox_exec_worker.py`/`sandbox_exec.py` 透出 `trace` | `box(100,60,10)+孔r15深5+柱r8h30`：trace 3 条 → `ADD_BOX/CUT_CYL/CUT_CYL`；重编译 55460.4 mm³ vs 沙箱 55460.399 mm³（相对差 1.8e-08） |
+| `sandbox_feature.rebuild(to_fcstd=True)` | 原生特征树 5 个、6 对象、16 别名/16 表达式、UndoMode=1；改 `op00_lx` 100→125 体积 55460.4→70460.4、undo 还原、redo 回改；STEP 复测通过 |
+| `gen_adapter` + `agent.sandbox_execute` | 可重建 → `program_source=sandbox_trace_rebuilt` / `feature_program`；不可表达（cutThruAll / sphere / `.val()`）→ `sandbox_step` + `SANDBOX_TRACE_MISSING`；CUT 先于 ADD、体积不一致 → fail-closed 降级 |
+| `fc_drawing.py` / `delivery_package.py` BOM 门禁 `bom_min` | 沙箱重建程序跑完整 `candidate_delivery`：**ok=True（5.1 s）**，四视图/2 尺寸/BOM 1 行（`generic_csg` 单件按 `max(1,len(bom_names))` 校验）/DXF 29,537 B/SVG 8,236 B/PDF 4,878 B/FCStd 8,294 B/manifest SHA256 6 项；模板候选仍 ≥3 行，V3.10 负结果不变 |
+
+诚实边界：只重建轴对齐 CSG 图元；体积交叉校验只比体积不比拓扑；L2 的 STEP 候选没有特征树；详见 `SANDBOX_TO_FEATURE_TREE.md`。
 
 ## V3.10.0 装配层级（多零件配合/BOM 树/爆炸图）+ 隔离沙箱执行（2026-12-27）
 

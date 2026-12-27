@@ -38,7 +38,8 @@ def test_csg_candidate_delivery_end_to_end(tmp_path):
     assert st["editable_fcstd"]["reopen"]["ok"] is True
     assert st["editable_fcstd"]["step_verify"]["ok"] is True
     dr = st["drawing"]
-    assert dr["ok"] and dr["gate"] == {"ok": True, "views_ok": True, "dimensions_ok": True, "bom_ok": True}
+    assert dr["ok"] and all(dr["gate"].get(k) is True for k in ("ok", "views_ok", "dimensions_ok", "bom_ok"))
+    assert dr["gate"].get("bom_min") == 3  # 模板含基体+多 ADD 图元：阈值仍 ≥3
     assert dr["bom_count"] >= 3 and dr["interference"]["checked"] is True
     assert st["tolerance_chain"]["status"] == "needs_input"
     for k in ("drawing_dxf", "drawing_svg", "drawing_pdf", "compile_step", "fcstd", "fcstd_step"):

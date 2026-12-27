@@ -106,9 +106,10 @@ def _v39_unavailable():
 try:
     import assembly_package  # noqa: E402
     import sandbox_exec  # noqa: E402
+    import sandbox_feature  # noqa: E402
     _V310_IMPORT_ERR = ""
 except Exception as _e:  # pragma: no cover
-    assembly_package = sandbox_exec = None
+    assembly_package = sandbox_exec = sandbox_feature = None
     _V310_IMPORT_ERR = repr(_e)
 
 
@@ -296,6 +297,21 @@ def tool_sandbox_execute(code="", out_dir=None, name="sandbox", timeout_s=None):
     r = sandbox_exec.execute_cadquery(code, out_dir=out_dir, name=name,
                                       timeout=int(timeout_s or sandbox_exec.DEFAULT_TIMEOUT))
     r.setdefault("status", "ok" if r.get("ok") else "rejected")
+    # V3.11 回退路径：沙箱 trace → cadcmd/1 可编辑程序（仅校验，不重编译；重建+体积校验走 rebuild）
+    if r.get("ok") and sandbox_feature is not None:
+        fp = sandbox_feature.program_from_trace(r.get("trace"))
+        r["feature_rebuild"] = {
+            "available": bool(fp.get("ok")), "code": fp.get("code"),
+            "how": ("把 feature_program 交给 candidate_delivery(program=...) 出原生可编辑特征树 + 图纸；"
+                    "体积会与沙箱 STEP 交叉校验（sandbox_feature.rebuild）"
+                    if fp.get("ok") else
+                    "trace 不可表达（模型输出取了原始形/无界构造），降级为 STEP 候选（L2）："
+                    "可交 assembly_delivery 作零件，但没有可编辑特征树")}
+        if fp.get("ok"):
+            r["feature_program"] = fp["program"]
+        r["text"] = (r.get("text") or "") + (
+            "｜可编辑回退：%s" % ("feature_program 可用（candidate_delivery 出特征树）"
+                                 if fp.get("ok") else "trace 不可表达，降级 STEP 候选"))
     return r
 
 

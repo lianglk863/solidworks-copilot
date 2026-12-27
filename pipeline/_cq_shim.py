@@ -105,9 +105,19 @@ def _solids(shape):
     return n
 
 
+_KEEP = object()
+
+
+def _combine(trace, ops):
+    """trace/ops: list|None；任一方不可表达（None）则结果为 None（fail-closed）。"""
+    if trace is None or ops is None:
+        return None
+    return list(trace) + list(ops)
+
+
 class Workplane(object):
     def __init__(self, plane="XY", origin=(0.0, 0.0, 0.0), obj=None, _shape=None,
-                 _pending=None, _sk_off=(0.0, 0.0), _sel=None):
+                 _pending=None, _sk_off=(0.0, 0.0), _sel=None, _trace=_KEEP):
         if plane not in ("XY", "xy", None):
             raise ShimError("CQ_SHIM_UNSUPPORTED:plane_%s" % plane, "仅支持 XY 工作平面")
         self.plane = "XY"
@@ -116,19 +126,26 @@ class Workplane(object):
         self._pending = list(_pending or [])
         self._sk_off = tuple(_sk_off)
         self._sel = _sel
+        # V3.11 结构追踪：list= 该实体的 CSG 图元序列（可重建 cadcmd/1）；None= 不可表达
+        self.trace = [] if _trace is _KEEP else _trace
 
     # ---- 内部 ----
-    def _clone(self, shape=None, pending=None, sk_off=None, sel=None, origin=None):
+    def _clone(self, shape=None, pending=None, sk_off=None, sel=None, origin=None,
+               trace=_KEEP):
+        if trace is _KEEP:
+            trace = None if self.trace is None else list(self.trace)
         return Workplane("XY", origin or self.origin,
                          _shape=self._shape if shape is None else shape,
                          _pending=self._pending if pending is None else pending,
                          _sk_off=self._sk_off if sk_off is None else sk_off,
-                         _sel=self._sel if sel is None else sel)
+                         _sel=self._sel if sel is None else sel,
+                         _trace=trace)
 
     def _add_tool(self, tool):
         self._shape = _fuse(self._shape, tool)
 
-    def _profile_tool(self, dz_from, dz_to):
+    def _profile_items(self, dz_from, dz_to):
+        """把当前草图轮廓 → [(kind, dims, center)]；几何与结构追踪共用同一套坐标。"""
         if not self._pending:
             raise ShimError("CQ_SHIM_NO_PROFILE", "extrude/cut 之前没有 circle/rect")
         ox, oy, oz = self.origin
@@ -137,17 +154,42 @@ class Workplane(object):
         h = z1 - z0
         if h <= 0:
             raise ShimError("CQ_SHIM_BAD_DISTANCE", "拉伸/切除距离为 0")
-        tool = None
+        items = []
         for p in self._pending:
             if p[0] == "circle":
-                r = p[1]
-                s = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(ox + cx + p[2], oy + cy + p[3], z0),
-                                                   gp_Dir(0, 0, 1)), r, h).Shape()
+                items.append(("cyl", (float(p[1]), h),
+                              (ox + cx + p[2], oy + cy + p[3], z0 + h / 2.0)))
             else:
                 w, d = p[1], p[2]
-                s = BRepPrimAPI_MakeBox(gp_Pnt(ox + cx + p[3] - w / 2.0,
-                                               oy + cy + p[4] - d / 2.0, z0), w, d, h).Shape()
-            tool = _fuse(tool, s)
+                items.append(("box", (float(w), float(d), h),
+                              (ox + cx + p[3], oy + cy + p[4], z0 + h / 2.0)))
+        return items, z0, h
+
+    @staticmethod
+    def _ops_from_items(mode, items):
+        ops = []
+        for kind, dims, c in items:
+            ctr = [float(c[0]), float(c[1]), float(c[2])]
+            if kind == "cyl":
+                ops.append({"op": mode + "_CYL", "radius": dims[0], "height": dims[1],
+                            "center": ctr})
+            else:
+                ops.append({"op": mode + "_BOX", "size": [dims[0], dims[1], dims[2]],
+                            "center": ctr})
+        return ops
+
+    def _profile_tool(self, dz_from, dz_to):
+        items, z0, h = self._profile_items(dz_from, dz_to)
+        tool = None
+        for kind, dims, c in items:
+            if kind == "cyl":
+                sh = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(c[0], c[1], z0), gp_Dir(0, 0, 1)),
+                                              dims[0], h).Shape()
+            else:
+                w, d = dims[0], dims[1]
+                sh = BRepPrimAPI_MakeBox(gp_Pnt(c[0] - w / 2.0, c[1] - d / 2.0, z0),
+                                         w, d, h).Shape()
+            tool = _fuse(tool, sh)
         return tool
 
     # ---- 实体构造 ----
@@ -159,7 +201,9 @@ class Workplane(object):
         y = oy - (width / 2.0 if centered[1] else 0.0)
         z = oz - (height / 2.0 if centered[2] else 0.0)
         s = BRepPrimAPI_MakeBox(gp_Pnt(x, y, z), float(length), float(width), float(height)).Shape()
-        n = self._clone()
+        op = {"op": "ADD_BOX", "size": [float(length), float(width), float(height)],
+              "center": [x + float(length) / 2.0, y + float(width) / 2.0, z + float(height) / 2.0]}
+        n = self._clone(trace=_combine(self.trace, [op]))
         n._add_tool(s)
         return n
 
@@ -170,14 +214,16 @@ class Workplane(object):
         z = oz - (height / 2.0 if centered[2] else 0.0)
         s = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(ox, oy, z), gp_Dir(0, 0, 1)),
                                      float(radius), float(height)).Shape()
-        n = self._clone()
+        op = {"op": "ADD_CYL", "radius": float(radius), "height": float(height),
+              "center": [ox, oy, z + float(height) / 2.0]}
+        n = self._clone(trace=_combine(self.trace, [op]))
         n._add_tool(s)
         return n
 
     def sphere(self, radius):
         ox, oy, oz = self.origin
         s = BRepPrimAPI_MakeSphere(gp_Pnt(ox, oy, oz), float(radius)).Shape()
-        n = self._clone()
+        n = self._clone(trace=None)  # generic_csg 无球体图元：如实标不可重建
         n._add_tool(s)
         return n
 
@@ -198,17 +244,24 @@ class Workplane(object):
 
     def extrude(self, distance, both=False):
         d = float(distance)
+        items, _, _ = self._profile_items(0.0, d)
         tool = self._profile_tool(0.0, d)
+        ops = self._ops_from_items("ADD", items)
         if both:
+            items2, _, _ = self._profile_items(0.0, -d)
             tool = _fuse(tool, self._profile_tool(0.0, -d))
-        n = self._clone(pending=[])
+            ops += self._ops_from_items("ADD", items2)
+        n = self._clone(pending=[], trace=_combine(self.trace, ops))
         n._add_tool(tool)
         return n
 
     def cutBlind(self, distance):
         d = float(distance)
-        tool = self._profile_tool(0.0, d if d < 0 else -d)
-        n = self._clone(pending=[])
+        dz = d if d < 0 else -d
+        items, _, _ = self._profile_items(0.0, dz)
+        tool = self._profile_tool(0.0, dz)
+        ops = self._ops_from_items("CUT", items)
+        n = self._clone(pending=[], trace=_combine(self.trace, ops))
         n._shape = _cut(self._shape, tool)
         return n
 
@@ -224,7 +277,7 @@ class Workplane(object):
                 s = BRepPrimAPI_MakeBox(gp_Pnt(ox + p[3] - w / 2.0, oy + p[4] - d / 2.0, oz - 1e4),
                                         w, d, 2e4).Shape()
             tool = _fuse(tool, s)
-        n = self._clone(pending=[])
+        n = self._clone(pending=[], trace=None)  # 贯穿任意深度：无界图元不可表达
         n._shape = _cut(n._shape, tool)
         return n
 
@@ -235,12 +288,27 @@ class Workplane(object):
         return other
 
     def cut(self, toCut, clean=True):
-        n = self._clone(pending=[])
+        ops = None
+        if isinstance(toCut, Workplane) and toCut.trace:
+            conv = []
+            for t in toCut.trace:
+                if not t["op"].startswith("ADD_"):
+                    conv = None
+                    break
+                conv.append(dict(t, op="CUT_" + t["op"][4:]))
+            ops = conv
+        n = self._clone(pending=[], trace=_combine(self.trace, ops))
         n._shape = _cut(self._shape, self._other_shape(toCut))
         return n
 
     def union(self, toUnion=None, clean=True):
-        n = self._clone(pending=[])
+        if toUnion is None:
+            return self._clone(pending=[])
+        ops = None
+        if isinstance(toUnion, Workplane) and toUnion.trace:
+            if all(t["op"].startswith("ADD_") for t in toUnion.trace):
+                ops = [dict(t) for t in toUnion.trace]
+        n = self._clone(pending=[], trace=_combine(self.trace, ops))
         n._add_tool(self._other_shape(toUnion))
         return n
 
@@ -276,6 +344,14 @@ class Workplane(object):
         n = self._clone()
         n._shape = _translate(self._shape, v) if self._shape is not None else None
         n.origin = (self.origin[0] + v[0], self.origin[1] + v[1], self.origin[2] + v[2])
+        if n.trace is not None:
+            moved = []
+            for t in n.trace:
+                c = list(t.get("center") or [0.0, 0.0, 0.0])
+                t2 = dict(t)
+                t2["center"] = [float(c[0]) + v[0], float(c[1]) + v[1], float(c[2]) + v[2]]
+                moved.append(t2)
+            n.trace = moved
         return n
 
     # ---- 未实现：如实拒绝 ----

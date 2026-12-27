@@ -364,17 +364,41 @@ def propose_from_upstream(model, observation=None, allow_upstream=False,
                                               "isolation", "kernel", "stats", "elapsed_ms",
                                               "violation") if k in sb}
                 if sb.get("ok"):
-                    return {"ok": True, "status": "ok", "model": model,
-                            "model_name": meta["name"], "program": None,
-                            "program_source": "sandbox_step", "step": sb["step"],
-                            "kernel": sb.get("kernel"), "sandbox": sandbox,
-                            "translation": translation, "backend": backend,
-                            "is_neural_inference": not is_mock0,
-                            "domain_shift": "unverified", "clean_rerender_benchmark": True,
-                            "auto_release_allowed": False,
-                            "text": ("翻译器未覆盖（%s），已转入隔离沙箱执行并经 OCP 内核复检为 STEP 候选；"
-                                     "沙箱为进程级隔离（非容器/非网络隔离），仍须视觉判官与人工确认"
-                                     % tr.get("code"))}
+                    sandbox["trace"] = sb.get("trace")
+                    # V3.11 回退路径：沙箱 trace → cadcmd/1 重建 + 体积交叉校验（失败降级 STEP 候选 L2）
+                    try:
+                        from . import sandbox_feature
+                    except ImportError:
+                        import sandbox_feature
+                    rb = sandbox_feature.rebuild(
+                        sb, out_dir=os.path.join(out_dir or os.getcwd(), "sandbox_feature"),
+                        name="upstream_%s" % model, compile_check=True)
+                    common = {"ok": True, "status": "ok", "model": model,
+                              "model_name": meta["name"], "step": sb["step"],
+                              "kernel": sb.get("kernel"), "sandbox": sandbox,
+                              "translation": translation, "backend": backend,
+                              "is_neural_inference": not is_mock0,
+                              "domain_shift": "unverified", "clean_rerender_benchmark": True,
+                              "auto_release_allowed": False}
+                    if rb.get("ok"):
+                        return dict(common, program=rb["program"],
+                                    program_source="sandbox_trace_rebuilt",
+                                    volume_check=rb.get("volume_check"),
+                                    editable_rebuild={"ok": True, "code": None,
+                                                      "text": rb.get("text")},
+                                    text=("翻译器未覆盖（%s）；沙箱执行后由 trace 重建为可编辑 cadcmd/1 程序"
+                                          "（与沙箱 STEP 体积交叉校验通过），可交 candidate_delivery 出"
+                                          "原生可编辑特征树；沙箱为进程级隔离（非容器/非网络隔离），"
+                                          "仍须视觉判官与人工确认" % tr.get("code")))
+                    return dict(common, program=None,
+                                program_source="sandbox_step",
+                                editable_rebuild={"ok": False, "code": rb.get("code"),
+                                                  "text": rb.get("text"),
+                                                  "volume_check": rb.get("volume_check")},
+                                text=("翻译器未覆盖（%s），已转入隔离沙箱执行并经 OCP 内核复检为 STEP 候选；"
+                                      "trace 重建不可用（%s）→ 降级为 STEP 候选；沙箱为进程级隔离"
+                                      "（非容器/非网络隔离），仍须视觉判官与人工确认"
+                                      % (tr.get("code"), rb.get("code"))))
                 return {"ok": False, "status": "rejected", "code": "SANDBOX_CANDIDATE_FAILED",
                         "model": model, "model_name": meta["name"], "backend": backend,
                         "translation": translation, "sandbox": sandbox,

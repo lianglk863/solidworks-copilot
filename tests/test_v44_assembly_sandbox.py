@@ -86,11 +86,13 @@ def test_http_backend_untranslatable_falls_back_to_sandbox(tmp_path):
         rej = gen_adapter.propose_from_upstream("cad_recode", {}, allow_upstream=True,
                                                 out_dir=str(tmp_path / "a"), config_path="")
         assert rej["ok"] is False and rej["code"] == "UPSTREAM_TRANSLATE_FAILED"
-        # 开沙箱 → 进程隔离执行 + OCP 内核复检的 STEP 候选
+        # 开沙箱 → 进程隔离执行 + OCP 内核复检；V3.11 起 trace 可重建为可编辑 cadcmd/1 程序
         ok = gen_adapter.propose_from_upstream("cad_recode", {}, allow_upstream=True,
                                                out_dir=str(tmp_path / "b"), config_path="",
                                                allow_sandbox=True)
-        assert ok["ok"] is True and ok["program_source"] == "sandbox_step", ok.get("text")
+        assert ok["ok"] is True and ok["program_source"] == "sandbox_trace_rebuilt", ok.get("text")
+        assert ok["program"]["template"] == "generic_csg"
+        assert ok["volume_check"]["ok"] is True and ok["volume_check"]["relative_diff"] < 0.005
         assert os.path.isfile(ok["step"]) and ok["auto_release_allowed"] is False
         assert ok["sandbox"]["isolation"]["level"] == "process_guarded"
         assert ok["translation"]["code"] == "UNSUPPORTED_CADQUERY"

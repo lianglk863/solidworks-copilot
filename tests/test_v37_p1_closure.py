@@ -20,8 +20,8 @@ OUT = os.path.join(ROOT, "_v37_verify")
 
 
 def test_v37_registration_and_capabilities():
-    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.10.0"
-    assert agent_mcp.SERVER_VERSION == "3.10.0"
+    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.11.0"
+    assert agent_mcp.SERVER_VERSION == "3.11.0"
     assert len(agent.TOOL_SPECS) == 49 and len(agent.tool_schemas()) == 49
     m = capabilities.matrix()
     assert m["counts"] == {"total": 61, "verified": 17, "stable": 5, "pilot": 33, "blocked": 6}

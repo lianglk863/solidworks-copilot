@@ -371,6 +371,6 @@ def test_agent_dispatch_v33(tmp_path, step_box):
 
 def test_mcp_version_v33():
     import agent_mcp
-    assert agent_mcp.SERVER_VERSION == "3.10.0"
+    assert agent_mcp.SERVER_VERSION == "3.11.0"
     assert "solid_metrics" in agent_mcp.INSTRUCTIONS and "role_review" in agent_mcp.INSTRUCTIONS
-    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.10.0"
+    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "3.11.0"

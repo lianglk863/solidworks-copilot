@@ -86,6 +86,8 @@ def run(payload):
     if result is None:
         return {"ok": False, "code": "SANDBOX_NO_RESULT",
                 "error": "代码未产出 result（CadQuery 约定变量名 result）"}
+    # V3.11：取垫片执行时记录的 CSG 结构 trace（None=不可重建）
+    trace = getattr(result, "trace", None) if hasattr(result, "val") else None
     shape = result.val() if hasattr(result, "val") else result
     try:
         import _cq_shim
@@ -104,6 +106,7 @@ def run(payload):
             return {"ok": False, "code": "SANDBOX_STEP_EXPORT_FAILED",
                     "error": "STEP 导出失败", "stats": stats}
         return {"ok": True, "step": out_step, "stats": stats, "engine": "ocp_cq_shim_v1",
+                "trace": trace, "trace_ok": trace is not None,
                 "elapsed_ms": int((time.time() - t0) * 1000)}
     except Exception as e:
         return {"ok": False, "code": "SANDBOX_EXPORT_ERROR", "error": repr(e),

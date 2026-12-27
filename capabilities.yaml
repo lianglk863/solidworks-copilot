@@ -366,7 +366,7 @@ entries:
   level: pilot
   title: CadQuery 源码隔离沙箱执行（AST 预检 + 独立子进程 + 受限运行环境 + STEP 内核复检）
   evidence: V3.10 实测 tests/test_v44_assembly_sandbox.py 与 _v310_verify/sandbox：合法 CadQuery 盒-孔-圆柱链在子进程(-I/临时cwd/最小环境/超时强杀)导出 STEP 体积 55460.4 mm³ 与解析值 100×60×10−π·15²×5−π×8²×5 一致并经 OCP 内核复检；静态白名单拒绝 import os / open(...) / 下划线属性 / with / 装饰器等且宿主未产生任何被写文件；垫片未实现的 fillet 如实返回 CQ_SHIM_UNSUPPORTED；isolation 字段自报 level=process_guarded、network_isolated=false、filesystem_isolated=false
-  limitation: 非容器/非网络隔离（本机无 Docker）；执行引擎为 OCP 直连垫片，仅覆盖 box/cylinder/sphere/circle/rect/extrude/cutBlind/cutThruAll/cut/union/faces(>Z/<Z)/workplane/translate/val，其余构造 CQ_SHIM_UNSUPPORTED；沙箱产物是 STEP 候选，不还原成 cadcmd/1 程序，仍须视觉判官与人工确认
+  limitation: 非容器/非网络隔离（本机无 Docker）；执行引擎为 OCP 直连垫片，仅覆盖 box/cylinder/sphere/circle/rect/extrude/cutBlind/cutThruAll/cut/union/faces(>Z/<Z)/workplane/translate/val，其余构造 CQ_SHIM_UNSUPPORTED；V3.11 起垫片执行时记录 CSG 图元 trace，可重建为 cadcmd/1 generic_csg 程序并经主内核体积交叉校验（≤0.005）后走 candidate_delivery 出可编辑特征树；但模型取 .val() 原始形或使用 sphere/cutThruAll 等无界/不可表达构造时 trace=None，仍降级为 STEP 候选（L2，program=None）；仍须视觉判官与人工确认
 - id: assembly_delivery
   kind: tool
   level: pilot

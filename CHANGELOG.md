@@ -4,12 +4,13 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**3.10.0**（2026-12-27）。
+- 当前版本：**3.11.0**（2026-12-27）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| [3.11.0 沙箱→可编辑特征树回退](#3110-沙箱可编辑特征树回退路径--2026-12-27) | 2026-12-27 | 新增 `pipeline/sandbox_feature.py`（沙箱 trace→cadcmd/1 generic_csg + 体积交叉校验 ≤0.005 + 可选 to_fcstd）；`_cq_shim.py` 记录 CSG 图元 trace；`gen_adapter` 沙箱成功优先 `program_source=sandbox_trace_rebuilt`、失败降级 `sandbox_step`+`editable_rebuild`；`sandbox_execute` 工具返回 `feature_program`/`feature_rebuild`；工具 49/能力 61 不变，VERSION 3.11.0 |
 | [3.10.0 装配层级与隔离沙箱](#3100-装配层级多零件配合bom-树爆炸图--隔离沙箱执行2026-12-27) | 2026-12-27 | 新增 `assembly_delivery`（多零件配合求解 fix/mate/coaxial、App::Part 层级装配、干涉、BOM 树、爆炸 FCStd+STEP+SVG）与 `sandbox_execute`（AST 预检+`-I` 子进程+受限运行环境+OCP 内核复检；`gen_adapter` allow_sandbox 承接翻译失败输出）；`tools/cadrecode/measure_hit_rate.py` 命中率测量（桩自检通过，真实 GPU 未跑）；工具 47→49、能力 59→61（version 2.0） |
 | [3.9.0 C 路线套件与缺口补齐](#390-c-路线套件与缺口补齐--2026-12-27) | 2026-12-27 | C 路线部署套件（Dockerfile/server/extract/Colab/set_backend）+ CadQuery→`cadcmd/1` 纯 AST 白名单翻译器 `cadquery_translate`（generic_csg，实测拒绝 10 类白名单外输入）；`candidate_delivery` 候选→可编辑 FreeCAD 特征树（Spreadsheet+原生 Part 特征+undo/redo）+ 图纸/BOM/干涉/公差链 + manifest；工具 45→47、能力 57→59（version 1.9）；文档 `CADRECODE_C_ROUTE_DEPLOY.md`、`V3.9.0_C路线与缺口补齐实测报告.md`；全量 197 passed / 1 failed（SW 未启动） |
 | [3.8.0 生成式候选与四段门禁](#380-生成式候选与四段门禁--2026-12-27) | 2026-12-27 | 登记并核验 CAD-Recode / UniCAD-MLLM / VGGT-CAD / VGGT（本机无 CUDA、CadQuery/OCP 冲突、权重未缓存 → `UPSTREAM_UNAVAILABLE`）；落地 `cadcmd/1` 受控候选 DSL 与有界修复（40 组损坏样本 85.0%→0.0%）、四段式强制门禁 `gated_pipeline`（skip/auto 拒绝、OCP+独立 STEP 复测、视觉判官、人工四项清单）；工具 42→45、能力 54→57（version 1.8）；实测报告 `V3.8.0_生成式候选与四段门禁实测报告.md` |
@@ -37,6 +38,26 @@
 | [1.0.0](#100--2026-12-24) | 2026-12-24 | 首个正式打包版本：V1 面板基线（只读状态/建议卡/白名单采纳/交图体检/T3/T4/交付门禁/权限分级/真机验收/GD&T/DFM/自启与 TaskPane） |
 
 ---
+
+## [3.11.0 沙箱→可编辑特征树回退路径] — 2026-12-27
+
+### 新增
+- `pipeline/sandbox_feature.py`：`program_from_trace(trace)`（trace→cadcmd/1 generic_csg，走 `cad_candidate.validate_program` 全量校验）；`rebuild(sandbox, out_dir, name, compile_check=True, to_fcstd=False)`：主环境重编译 + 与沙箱 STEP 体积相对差 ≤0.005 交叉校验，通过返回 `program`（`program_source="sandbox_trace_rebuilt"`）并可 `to_fcstd` 出原生可编辑 FCStd；失败 fail-closed 返回 `fallback_step`（`SANDBOX_TRACE_MISSING` / `SANDBOX_TRACE_NOT_REPRESENTABLE` / `SANDBOX_REBUILD_COMPILE_FAILED` / `SANDBOX_VOLUME_MISMATCH` / `SANDBOX_VOLUME_UNKNOWN` / `SANDBOX_RESULT_REQUIRED`），`program=None`、`program_source="sandbox_step"`。
+- `pipeline/_cq_shim.py`：每个 `Workplane` 带 `trace`（ADD_BOX/ADD_CYL/CUT_BOX/CUT_CYL，中心与几何计算同源：`_profile_items`/`_ops_from_items`）；`box/cylinder/extrude/cutBlind/cut/union/translate` 维护，`sphere/cutThruAll/含 CUT 的工具`置 None。
+- `pipeline/_sandbox_exec_worker.py` + `pipeline/sandbox_exec.py`：成功结果透出 `trace`、`trace_ok`。
+- `pipeline/gen_adapter.py`：`allow_sandbox=True` 沙箱成功后先 `sandbox_feature.rebuild`；可重建返回 `program` + `volume_check` + `editable_rebuild`，不可重建保持 `sandbox_step` 并在 `editable_rebuild{code,text}` 写明降级原因。
+- `pipeline/agent.py`：`sandbox_execute` 工具返回加 `feature_rebuild{available,code,how}`，可重建时附 `feature_program`。
+- `pipeline/fc_drawing.py` + `pipeline/delivery_package.py`：图纸 BOM 门禁 `bom_min`——`generic_csg` 单件候选按 `max(1, len(bom_names))` 校验（BOM 只含 ADD 组件），模板候选仍 ≥3（默认模板候选负结果不变）；`gate` 增 `bom_min` 字段。
+
+### 测试
+- 新增 `tests/test_v45_sandbox_feature.py` 5 项：trace 重建→FCStd 编辑联动（55460.4→70460.4、undo/redo）；不可表达降级 STEP 候选；校验/体积失配 fail-closed；上游与工具暴露；沙箱重建程序跑 `candidate_delivery` 整包（ok=True，gate ok，`bom_min=1`，产物齐全）。
+- 更新 `tests/test_v44_assembly_sandbox.py` 1 处断言（`sandbox_step`→`sandbox_trace_rebuilt` + 体积校验）；`tests/test_v43_gap_closure.py` 的 gate 断言改为逐项 + `bom_min==3`。三文件合跑 15 passed。
+- 版本断言同步 3.10.0→3.11.0（5 个测试文件）。
+
+### 已知边界
+- 仅重建轴对齐 CSG 图元；球体/贯穿/旋转/倒角/扫掠/`.val()` 原始形一律降级 L2 STEP 候选，不冒充可编辑。
+- 交叉校验只比体积（≤0.005），不比拓扑。
+- 沙箱隔离级别不变（`process_guarded`，非容器/非网络隔离）。
 
 ## [3.10.0 装配层级与隔离沙箱] — 2026-12-27
 

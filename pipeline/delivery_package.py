@@ -107,10 +107,14 @@ def build_delivery(program, out_dir=None, name="candidate_delivery", title=None,
         bb = (tree.get("baseline") or {}).get("bbox_mm") or [1000.0, 1000.0, 1000.0]
         max_dim = max(float(v) for v in bb) or 1000.0
         scale = max(0.02, min(0.25, 240.0 / max_dim))
+        # V3.11：generic_csg 单件候选的 BOM 只有 ADD 组件（CUT 刀具不入表），阈值按组件数；
+        # 模板候选仍按 ≥3（默认模板候选只有 1 行 BOM 时继续被拒，不迁就）
+        bom_min = max(1, len(bom_names)) if program.get("template") == "generic_csg" else 3
         dr = fc_drawing.make_drawing({
             "fcstd": fc["fcstd"], "name": name + "_drawing", "title": title,
             "drawing_number": drawing_number, "scale": round(scale, 4),
             "interference": True, "view_objects": view_names, "bom_objects": bom_names,
+            "bom_min": bom_min,
         }, out_dir=os.path.join(out_dir, "drawing"))
         res["stages"]["drawing"] = {
             "ok": bool(dr.get("ok")), "code": dr.get("code"), "gate": dr.get("gate"),

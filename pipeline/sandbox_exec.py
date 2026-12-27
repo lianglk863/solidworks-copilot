@@ -195,6 +195,7 @@ def execute_cadquery(code, out_dir=None, name="sandbox", timeout=DEFAULT_TIMEOUT
         return {"ok": ok, "status": "ok" if ok else "rejected",
                 "code": None if ok else "SANDBOX_STEP_INVALID",
                 "step": step, "engine": child.get("engine"), "stats": child.get("stats"),
+                "trace": child.get("trace"), "trace_ok": bool(child.get("trace_ok")),
                 "kernel": kc, "review": {"nodes": rv["nodes"]},
                 "isolation": sandbox_info()["isolation"],
                 "elapsed_ms": int((time.time() - t0) * 1000),
