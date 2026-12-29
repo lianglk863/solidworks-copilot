@@ -1,4 +1,18 @@
-# SolidWorks Copilot V3.18.0
+# SolidWorks Copilot V4.0.0
+
+## V4.0.0 五项硬差距补齐 + SW2023 原生特征直连（2026-12-29）
+
+按开源项目直接搬运/学习移植，五项差距逐项落地并在本机 SOLIDWORKS 2023 SP1.0（rev 31.1.0）、OCP 8.0.1.0、本地 ollama `qwen2.5vl:3b` 真机复验；全部结论不跨版本套用。
+
+| 差距 | 落地内容 | 真机/实跑结果 | 边界 |
+|---|---|---|---|
+| ① SW 原生直连深度与验证规模 | 移植 `wzyn20051216/solidworks-automation-skill`(MIT) 三层验证边界契约 `capabilities.verify_contract()`、ISO M3–M12 真螺纹子技能；`czuryk/SolidworksMCP`(MIT) 早绑定 COM；新增 `pipeline/sw_native_ext.py`，工具 51→55 | `HoleWizard5` ISO/GB 螺纹孔与间隙孔、`InsertProtrusionSwept4`→Sweep、`InsertProtrusionBlend2`→Blend、`CreateDefinition(87)`→SweepThread、`InsertCosmeticThread3`→CosmeticThread：8 项操作全部通过、8 个零件冷重开特征回读全过、副本源 SHA 不变；证据 `_sw_native_ext_verify/SW2023_原生扩展实机验证.json` | 对方真机基线 SW2026 SP1.1，本机 SW2023 逐项重验；筋/拔模 COM 仍未跑通，保持 `blocked` |
+| ② 生成式 raw 0/5 | 换路线：本地/通用 LLM 写 `build123d` 确定性代码 + AST 白名单子进程 + OCP STEP 独立复测 + 四段门禁（`pipeline/_b123d_exec_worker.py`、`pipeline/b123d_route.py`），绕开 CAD-Recode CC-BY-NC 权重链 | 5 基准样例 `raw_compiled 5/5`、`raw_hit_rate 1.0`，完整四段门禁 5/5 进入 `pending_human_confirmation`，`auto_release_allowed=False`；证据 `_b123d_bench_full.log` | 仅允许 `build123d`/`math`；不产出 SLDPRT 原生特征树；`skip_gates` 一律拒绝；人工确认后仍须人工放行 |
+| ③ 视觉 LLM 复核 | 本地 ollama 部署 `qwen2.5vl:3b`（Apache-2.0 系列权重），`pipeline/vlm_review.py` 数值门前置 + 结构化 findings + 差异热图 | 数值门 passed 后 3 视图均返回结构化 JSON；高严重度阻断实测生效，无需 API key、数据不出本机；证据 `_vlm_verify/` | 3B 量化模型实测误报（合格件报 crack/missing component、confidence=0.0），只能辅助复核、不自动放行；长中文 prompt 触发 HTTP 500，固定短英文 JSON schema |
+| ④ 5 项 blocked 清理 | `model.hole_wizard`→verified、`review.visual_llm`→verified、`model.sweep_loft_rib_draft` 拆为 `model.sweep_loft`(verified) + `model.rib_draft`(blocked)；派生视图 `drawing.view_derived` 与 `addin.licensed_modules` 如实保留 blocked | blocked 由 5 项降到 3 项：`model.rib_draft`、`drawing.view_derived`、`addin.licensed_modules` | `addin.licensed_modules`（Simulation/Motion/Flow/Plastics 求解器）需商业许可，开源无解；派生视图与筋/拔模在 SW2023 COM 未跑通，返回 `CAPABILITY_GAP` 不冒称成功 |
+| ⑤ 开源发布 | `LICENSE`(MIT)、`THIRD_PARTY_NOTICES.md`、`.github/workflows/ci.yml` 已就绪，仓库无权重、无敏感资产 | 发布动作属对外操作，远端账户与仓库名需单独确认后执行 | 仓库不含 CC-BY-NC-4.0 权重，商用门禁仍在代码中 |
+
+能力矩阵升级至 `4.0.0` / schema `2.0`：共 69 项（verified 16 · stable 15 · pilot 35 · blocked 3），工具 55 个；按三层验证边界把 9 项仅有 L1 离线单测证据的历史 `verified` 如实降为 `stable`，`capabilities.verify_contract()` 返回 `ok=True`。新增 `tests/test_v57_v40_gap_closure.py` 6 项。
 
 ## V3.18.0 草图轮廓确定性修复层 + 真实 GPU 命中率复测（2026-12-28）
 

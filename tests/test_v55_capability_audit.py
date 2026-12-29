@@ -17,7 +17,7 @@ def test_audit_covers_all_blocked_and_pilot():
     rows = res["rows"]
     pl = [r for r in rows if r["level"] == "pilot"]
     bl = [r for r in rows if r["level"] == "blocked"]
-    assert len(pl) == 35 and len(bl) == 5, (len(pl), len(bl))
+    assert len(pl) == 35 and len(bl) == 3, (len(pl), len(bl))
     assert res["incomplete"] == 0
     # 每项 blocked 都有解锁说明，且三个字段齐全
     for r in bl:

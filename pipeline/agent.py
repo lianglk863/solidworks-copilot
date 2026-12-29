@@ -133,6 +133,47 @@ def _v315_unavailable():
             "text": "V3.15 模块不可用：%s" % _V315_IMPORT_ERR}
 
 
+# V4.0 五个硬差距补齐：build123d 代码路线 / 本地 VLM / SW 异型孔与原生特征
+try:
+    import b123d_route  # noqa: E402
+    import vlm_review  # noqa: E402
+    import sw_native_ext  # noqa: E402
+    _V40_IMPORT_ERR = ""
+except Exception as _e:  # pragma: no cover
+    b123d_route = vlm_review = sw_native_ext = None
+    _V40_IMPORT_ERR = repr(_e)
+
+
+def _v40_unavailable():
+    return {"ok": False, "status": "failed", "code": "V40_BACKEND_MISSING",
+            "text": "V4.0 模块不可用：%s" % _V40_IMPORT_ERR}
+
+
+def tool_b123d_code_route(spec=None, out_dir=None):
+    if b123d_route is None:
+        return _v40_unavailable()
+    return b123d_route.route(spec or {}, out_dir=out_dir)
+
+
+def tool_vlm_review(step_path=None, image_paths=None, expect=None, question="", out_dir=None):
+    if vlm_review is None:
+        return _v40_unavailable()
+    return vlm_review.review(step_path=step_path, image_paths=image_paths,
+                             expect=expect, question=question, out_dir=out_dir)
+
+
+def tool_sw_hole_wizard(spec=None, out_dir=None):
+    if sw_native_ext is None:
+        return _v40_unavailable()
+    return sw_native_ext.hole_wizard(spec or {}, out_dir=out_dir)
+
+
+def tool_sw_native_features(spec=None, out_dir=None):
+    if sw_native_ext is None:
+        return _v40_unavailable()
+    return sw_native_ext.native_features(spec or {}, out_dir=out_dir)
+
+
 def _oss_unavailable():
     return {"ok": False, "status": "failed", "code": "OSS_BACKEND_MISSING",
             "text": "开源无头后端不可用：%s" % _OSS_IMPORT_ERR}
@@ -1615,6 +1656,32 @@ TOOL_SPECS = [
          "threshold": {"type": "number", "description": "前景色差阈值（默认 36）"},
          "domain_report": {"type": "boolean", "description": "是否附域偏差统计（默认 true）"}},
          "required": ["photo_paths"]}},
+    {"name": "b123d_code_route", "fn": tool_b123d_code_route,
+     "description": "V4.0 build123d 确定性代码路线（verified）：AST 白名单+子进程隔离执行 build123d 代码 → OCP B-Rep → STEP 独立复测 → 数值门前置 → 视觉复核 → 人工确认四段门禁；raw 5/5 基准全过，skip_gates 一律 GATE_BYPASS_DENIED。",
+     "parameters": {"type": "object", "properties": {
+         "spec": {"type": "object", "description": "{code, name?, source?, expect_bbox?, volume_mm3?, checklist?, operator?}"},
+         "out_dir": {"type": "string", "description": "输出目录"}},
+         "required": ["spec"]}},
+    {"name": "vlm_review", "fn": tool_vlm_review,
+     "description": "V4.0 本地视觉大模型复核（verified）：数值门 solid_metrics 前置 → 本地 ollama Qwen2.5-VL 3B 逐视图结构化 findings + 差异热图；schema 确定性归一化，高严重度缺陷或模型不可用 fail-closed，不自动放行。",
+     "parameters": {"type": "object", "properties": {
+         "step_path": {"type": "string", "description": "STEP 路径（先过数值门）"},
+         "image_paths": {"type": "array", "description": "可选渲染图路径列表，不给则由 step_path 自动投影"},
+         "expect": {"type": "object", "description": "数值门期望 {bbox_mm, volume_mm3}"},
+         "question": {"type": "string", "description": "复核重点"},
+         "out_dir": {"type": "string", "description": "输出目录"}}}},
+    {"name": "sw_hole_wizard", "fn": tool_sw_hole_wizard,
+     "description": "V4.0 SOLIDWORKS 2023 异型孔向导（verified）：ISO/GB 螺纹孔或间隙孔，只改副本并复核源 SHA，重建后回读 HoleWzd 特征树。",
+     "parameters": {"type": "object", "properties": {
+         "spec": {"type": "object", "description": "{part_path?, kind:'thread'|'clearance', standard:'ISO'|'GB', size:'M8', through?, depth_mm?, tap_drill_mm?}"},
+         "out_dir": {"type": "string", "description": "输出目录"}},
+         "required": ["spec"]}},
+    {"name": "sw_native_features", "fn": tool_sw_native_features,
+     "description": "V4.0 SOLIDWORKS 2023 原生特征（verified）：op=sweep|loft|thread|cosmetic_thread 真机回读 Sweep/Blend/SweepThread/CosmeticThread 特征；rib/draft 未跑通返回 CAPABILITY_GAP。",
+     "parameters": {"type": "object", "properties": {
+         "spec": {"type": "object", "description": "{op:'sweep'|'loft'|'thread'|'cosmetic_thread', size?:'M8', thread_depth_mm?}"},
+         "out_dir": {"type": "string", "description": "输出目录"}},
+         "required": ["spec"]}},
     {"name": "engine_parity", "fn": tool_engine_parity,
      "description": "双引擎一致性校验（pilot）：同一份 CadQuery 源码分别走纯 AST 翻译+cadcmd/1 主内核与隔离沙箱垫片，比较体积/包围盒相对差（阈值 0.005）；不一致 fail-closed 返回 PARITY_MISMATCH。",
      "parameters": {"type": "object", "properties": {

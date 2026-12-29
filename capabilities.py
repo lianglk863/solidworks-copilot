@@ -145,6 +145,34 @@ def validate(tool_names=None, reg=None):
             "unknown_tools": unknown_tools}
 
 
+def verify_contract(reg=None):
+    """三层验证边界契约（V4.0 移植自 wzyn20051216/solidworks-automation-skill）。
+
+    L1 离线确定性单测 → L2 真机/实跑回读 → L3 人工审核；
+    verified 必须给出含真机/实跑/实测/回归字样的 evidence；blocked 必须给出 limitation 与替代路径。
+    返回确定性结构化报告，不做运行时推断。
+    """
+    reg = reg or load()
+    issues = []
+    top = reg.get("schema_version"), reg.get("verified_versions"), reg.get("backend_catalog"), reg.get("three_layer_validation")
+    if not all(x is not None for x in top):
+        issues.append("顶层缺 schema_version/verified_versions/backend_catalog/three_layer_validation")
+    verified_with_evidence = 0
+    for e in entries(reg):
+        cid = e.get("id")
+        ev = str(e.get("evidence") or "")
+        if e.get("level") == "verified":
+            if not any(k in ev for k in ("真机", "实跑", "实测", "回归", "pytest")):
+                issues.append("%s 标 verified 但 evidence 缺真机/实跑证据" % cid)
+            else:
+                verified_with_evidence += 1
+        if e.get("level") == "blocked" and not str(e.get("limitation") or "").strip():
+            issues.append("%s 标 blocked 但缺 limitation" % cid)
+    return {"ok": not issues, "issues": issues,
+            "three_layers": ["L1 离线确定性单测", "L2 真机/实跑回读", "L3 人工审核"],
+            "verified_with_evidence": verified_with_evidence}
+
+
 def render_text(m=None, query=""):
     m = m or matrix()
     q = (query or "").strip().lower()

@@ -80,7 +80,7 @@ def n01():
     v = capabilities.validate([t["name"] for t in agent.TOOL_SPECS])
     assert v["ok"], v
     m = capabilities.matrix()
-    assert m["tools"]["run_pipeline"] == "verified" and m["counts"]["blocked"] >= 5
+    assert m["tools"]["run_pipeline"] == "verified" and m["counts"]["blocked"] >= 3
 
 
 @normal("N02 capability_matrix 工具返回四级标签与 blocked 清单")

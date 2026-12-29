@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""V3.17 ③ 逐项校准底账审计：5 项 blocked + 35 项 pilot 的校准状态机读化。
+"""V3.17 ③ 逐项校准底账审计：V4.0 剩余 3 项 blocked + 35 项 pilot 的校准状态机读化。
 
 规则（全部可复算，不写死结论）：
   1. 读 capabilities.json（version 2.5）取条目；
@@ -32,17 +32,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CAP = os.path.join(ROOT, "capabilities.json")
 TESTS = os.path.join(ROOT, "tests")
 
-# blocked 5 项的解锁条件（人工核定，写死在底账里，评审可改；脚本不生成）
+# blocked 3 项的解锁条件（V4.0 人工核定，写死在底账里，评审可改；脚本不生成）
 BLOCKED_NEED = {
-    "model.sweep_loft_rib_draft": {
-        "missing": "SolidWorks 2023 真机 COM 实跑（扫描/放样/筋/拔模四类特征各 1 例，几何体积与预期比对）",
-        "blocker": "真机未验证：V3.4 仅确认类型库 API 在位，未成功建出这四类特征",
-        "unlock_by": "真机一次成功特征 + 体积/面数断言 + 失败回滚测试 → 可升 pilot",
-    },
-    "model.hole_wizard": {
-        "missing": "HoleWizard5 调用参数（标准/规格/终止条件）真机实跑",
-        "blocker": "真机尝试 HoleWizard5 返回 None；drawing_annotate 的 hole_table 因此如实 needs_input",
-        "unlock_by": "真机建出异型孔并读到 Feature 结果 + 孔表数据 → 可升 pilot",
+    "model.rib_draft": {
+        "missing": "SolidWorks 2023 早绑定 COM 真机跑通筋(Rib2)与拔模(DraftBody2)并持久化到特征树",
+        "blocker": "V4.0 四轮真机联调：InsertRib2 三种参数组合均返回 None；DraftBody2/DraftBody/InsertMultiFaceDraft 未持久化；扫描/放样已拆出并 verified",
+        "unlock_by": "真机一次成功特征 + 冷重开特征树回读 + 体积/面数断言 → 可升 pilot",
     },
     "drawing.view_derived": {
         "missing": "派生视图 API 接入（剖面视图/局部放大/向视图/中心线/中心符号/DimXp）",
@@ -53,11 +48,6 @@ BLOCKED_NEED = {
         "missing": "已安装专业模块（Simulation/Motion/Flow/Plastics 等）的许可激活与求解器调用",
         "blocker": "sw_addins 只盘点安装/加载状态（20261226 安装 20 个、进程加载 1 个），求解器调用未做未验证",
         "unlock_by": "有效许可 + 至少一个求解器跑通并回读结果 → 可升 pilot",
-    },
-    "review.visual_llm": {
-        "missing": "视觉模型凭证（API key / 本地视觉模型）与视觉复核调用",
-        "blocker": "无视觉模型凭证；现有数值门（solid_metrics）与五角色评审（role_review）只是挂点",
-        "unlock_by": "提供视觉模型凭证 + 判对/判错样本各 ≥5 例的校准 → 可升 pilot",
     },
 }
 

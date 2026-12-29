@@ -4,12 +4,14 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**3.18.0**（2026-12-28）。
+- 当前版本：**4.0.0**（2026-12-29）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| [4.0.0 五项硬差距补齐与 SW2023 原生特征直连](#400-五项硬差距补齐与-sw2023-原生特征直连--2026-12-29) | 2026-12-29 | 移植 MIT `solidworks-automation-skill` 三层验证边界契约与真螺纹子技能、`czuryk/SolidworksMCP` 早绑定 COM；新增 `pipeline/b123d_route.py` + `_b123d_exec_worker.py`（build123d 确定性代码路线，raw 5/5）、`pipeline/vlm_review.py`（本地 qwen2.5vl:3b 数值门前置）、`pipeline/sw_native_ext.py`（HoleWizard5/Sweep/Blend/SweepThread/CosmeticThread，SW2023 8 项操作与冷重开全过）；工具 51→55，能力 version 4.0.0（69 项：verified 16 / stable 15 / pilot 35 / blocked 3），9 项纯 L1 历史 verified 按契约降级 stable；新增 `tests/test_v57_v40_gap_closure.py` |
+| [3.18.0 草图轮廓修复层与真实 GPU 命中率复测](#3180-草图轮廓修复层与真实-gpu-命中率复测--2026-12-28) | 2026-12-28 | 新增 `pipeline/sketch_repair.py` 确定性草图轮廓修复层（仅 `make_face` 失败后启用：共线弧→直线、零长边/尖刺清理、自交平面化取最大有效多边形并记丢弃面积）；`_make_face_raw` 内孔绕向改按带符号面积判定；`measure_hit_rate` 命中率拆 raw/repaired/compile 三档 + `benchmarks/run_sketch_repair_eval.py`；真实 GPU 固定 5 样本 raw 0/5→repaired 5/5→compile 5/5、重采样 20 条 raw 6/20→repaired 15/20；能力 2.6；VERSION 3.18.0 |
 | [3.18.0 草图轮廓修复层与真实 GPU 命中率复测](#3180-草图轮廓修复层与真实-gpu-命中率复测--2026-12-28) | 2026-12-28 | 新增 `pipeline/sketch_repair.py` 确定性草图轮廓修复层（仅 `make_face` 失败后启用：共线弧→直线、零长边/尖刺清理、自交平面化取最大有效多边形并记丢弃面积）；`_make_face_raw` 内孔绕向改按带符号面积判定；`measure_hit_rate` 命中率拆 raw/repaired/compile 三档 + `benchmarks/run_sketch_repair_eval.py`；真实 GPU 固定 5 样本 raw 0/5→repaired 5/5→compile 5/5、重采样 20 条 raw 6/20→repaired 15/20；能力 2.6；VERSION 3.18.0 |
 | [3.17.0 高级/机械配合 + 子装配 + 过程能力标定](#3170-高级机械配合--子装配--过程能力标定--2026-12-27) | 2026-12-27 | `assembly_delivery` 新增 `width/gear/rack/cam/slot/hinge` 六类 FreeCAD 侧确定性配合与 `subassemblies` 子装配（刚体复合、独立复核、fail-closed），`assembly.advanced_mates` blocked→pilot；`tolerance_chain_check` 新增过程能力标定（每环/装配 Cpk、良率/DPMO、σ 预算、实测样本通道 `samples → dist=measured`）与 `benchmarks/run_capability_calibration.py`（粮仓筒身 ±8 假设 → 实测通道 awaiting）；能力 version 2.5（63 项：pilot 35 / blocked 5），VERSION 3.17.0 |
 | [3.16.0 同轴心配合与尺寸链真实产品校准](#3160-同轴心配合与尺寸链真实产品校准--2026-12-27) | 2026-12-27 | `assembly_delivery` 新增 `concentric` 同轴心配合（圆柱面轴线识别/自动旋转对齐/`offset_mm`/`flip`/`spin_deg`/几何复核 fail-closed，自由度报告绕轴自转）;`tolerance_chain_check` 在粮仓 V3.0、滚筒筛 V2 共 4 条真实尺寸链上校准（`benchmarks/tolerance_chains/` + 独立参考穷举复核 4/4），能力 pilot→stable;能力 version 2.4（stable 6 / pilot 34），VERSION 3.16.0 |
@@ -46,6 +48,13 @@
 | [1.0.0](#100--2026-12-24) | 2026-12-24 | 首个正式打包版本：V1 面板基线（只读状态/建议卡/白名单采纳/交图体检/T3/T4/交付门禁/权限分级/真机验收/GD&T/DFM/自启与 TaskPane） |
 
 ---
+
+## [4.0.0 五项硬差距补齐与 SW2023 原生特征直连] — 2026-12-29
+
+- **新增**：`pipeline/_b123d_exec_worker.py`（AST 白名单仅 `build123d`/`math`，`RESULT_JSON:` 前缀绕开 OCCT stdout 污染）、`pipeline/b123d_route.py`（代码→OCP 内核+STEP 独立复测+数值门→视觉复核→人工确认四段门禁）、`pipeline/vlm_review.py`（本地 ollama `qwen2.5vl:3b`，数值门前置、短英文 JSON schema、结构化 findings + 差异热图、高严重度 fail-closed）、`pipeline/sw_native_ext.py`（`hole_wizard` / `threaded_hole` / `native_features`）、`capabilities.verify_contract()`、`tests/test_v57_v40_gap_closure.py`。
+- **变更**：`pipeline/agent.py` 注册 4 个新工具（51→55）；`capabilities.yaml`/`.json` 升级 `4.0.0` / schema `2.0`，补 `verified_versions`、`backend_catalog`、`three_layer_validation`、`portfolio_origin`；`model.hole_wizard` 与 `review.visual_llm`→verified，`model.sweep_loft_rib_draft` 拆为 `model.sweep_loft`(verified) + `model.rib_draft`(blocked)；按契约把 9 项仅 L1 单测证据的历史 verified 降为 stable；`VERSION`/`agent_mcp.SERVER_VERSION`/`gated_pipeline`→4.0.0 并同步旧测试断言。
+- **测试与验收**：`_b123d_bench_full.log` raw_compiled 5/5、raw_hit_rate 1.0、四段门禁 5/5 `pending_human_confirmation`；`_vlm_verify` 数值门 passed、3 视图 JSON 返回、误报由高严重度门阻断；`_sw_native_ext_verify/SW2023_原生扩展实机验证.json` SW rev 31.1.0、8 项操作 + 8 个零件冷重开全过、副本源 SHA 不变；`capabilities.validate()` 与 `verify_contract()` 均 `ok=True`。
+- **已知边界**：`model.rib_draft`（InsertRib2/DraftBody2 在 SW2023 早绑定 COM 未持久化）、`drawing.view_derived`（派生视图探针未跑通）、`addin.licensed_modules`（商业求解器许可）保持 blocked；VLM 3B 量化模型有误报，不自动放行；开源发布远端建仓与 push 属对外动作，待单独确认账户与仓库名。
 
 ## [3.18.0 草图轮廓确定性修复层与真实 GPU 命中率复测] — 2026-12-28
 

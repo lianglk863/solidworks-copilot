@@ -197,11 +197,11 @@ def test_motion_mock_and_paths(tmp_path):
 # ---------------------------------------------------------------- 4) 矩阵与登记
 def test_capabilities_v34_fab_registration():
     m = capabilities.matrix()
-    assert m["counts"] == {"total": 63, "verified": 17, "stable": 6, "pilot": 35, "blocked": 5}
-    assert m["version"] == "2.6"
+    assert m["counts"] == {"total": 69, "verified": 16, "stable": 15, "pilot": 35, "blocked": 3}
+    assert m["version"] == "4.0.0"
     v = capabilities.validate([t["name"] for t in agent.TOOL_SPECS])
     assert v["ok"], v
-    assert len(agent.TOOL_SPECS) == 51 and len(agent.tool_schemas()) == 51
+    assert len(agent.TOOL_SPECS) == 55 and len(agent.tool_schemas()) == 55
     # 3 个新工具 pilot
     for t in ("sheetmetal_build", "weldment_build", "motion_sim"):
         assert capabilities.tool_level(t) == "pilot" and capabilities.gate(t)["allowed"] is True
@@ -214,8 +214,7 @@ def test_capabilities_v34_fab_registration():
         ev = capabilities.get(cid)["evidence"]
         assert "20261226" in ev or "真机" in ev, cid
     # 剩余 5 项 blocked 仍拒绝且带理由（V3.17 assembly.advanced_mates → pilot）
-    blocked = {"model.sweep_loft_rib_draft", "model.hole_wizard", "drawing.view_derived",
-               "addin.licensed_modules", "review.visual_llm"}
+    blocked = {"model.rib_draft", "drawing.view_derived", "addin.licensed_modules"}  # V4.0 清理后剩余 3 项
     assert {b["id"] for b in m["blocked"]} == blocked
     for cid in blocked:
         g = capabilities.gate(cid)

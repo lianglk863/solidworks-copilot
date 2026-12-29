@@ -54,7 +54,7 @@ def test_capabilities_registry_covers_tools():
     assert m["counts"]["total"] >= 24
     for lv in capabilities.LEVELS:
         assert lv in m["counts"]
-    assert m["counts"]["blocked"] >= 5
+    assert m["counts"]["blocked"] >= 3
     for e in m["entries"]:
         assert e["level"] in capabilities.LEVELS and e.get("evidence"), e
     # 17 个工具全部登记
@@ -406,7 +406,7 @@ def test_dispatch_status_capability_and_new_tools():
     r = agent.dispatch("no_such_tool", {})
     assert not r["ok"] and r["code"] == "CAPABILITY_GAP" and r["status"] == "failed" and "没有这个工具" in r["text"]
     h = agent.dispatch("agent_help")
-    assert h["ok"] and h["status"] == "ok" and h["capability"]["level"] == "verified"
+    assert h["ok"] and h["status"] == "ok" and h["capability"]["level"] == "stable"  # V4.0 三层契约降级
     cm = agent.dispatch("capability_matrix", {"query": "tolerance"})
     assert cm["ok"] and cm["status"] == "ok" and "tolerance_chain_check" in cm["text"]
     tc_r = agent.dispatch("tolerance_chain_check", {"chain": {"links": [
@@ -496,12 +496,12 @@ def test_capabilities_yaml_is_source_and_json_mirror():
     assert y == j, "capabilities.yaml 与 capabilities.json 不一致（改完跑 python capabilities.py export）"
     assert capabilities.load() == capabilities.load(yml) == capabilities.load(js)
     # V3.3：30 项；V3.4 新增 5 工具（cad_build/sw_export/drawing_annotate/assembly_op/sw_addins）+ 5 blocked 能力 + 3 项升级
-    assert capabilities.matrix()["counts"] == {"total": 63, "verified": 17, "stable": 6, "pilot": 35, "blocked": 5}
+    assert capabilities.matrix()["counts"] == {"total": 69, "verified": 16, "stable": 15, "pilot": 35, "blocked": 3}
     assert capabilities.validate()["ok"] is True
     td = _tmp()
     try:
         out = capabilities.export(yaml_path=os.path.join(td, "c.yaml"), json_path=os.path.join(td, "c.json"))
-        assert out["entries"] == 63
+        assert out["entries"] == 69
         with io.open(out["yaml"], encoding="utf-8") as f:
             assert yaml.safe_load(f) == y
         with io.open(out["json"], encoding="utf-8") as f:

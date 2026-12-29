@@ -1,5 +1,5 @@
-version: '2.6'
-updated: '2026-12-28'
+version: 4.0.0
+updated: '2026-12-29'
 policy: Tool success != Task success：每个能力必须标明证据等级；blocked 一律返回 CAPABILITY_GAP，不谎报成功；没有真机/实测证据的能力不得标 verified。
 levels:
   verified: 有离线确定性测试 + 真机/实跑日志证据，可对外承诺
@@ -9,10 +9,11 @@ levels:
 entries:
 - id: agent_help
   kind: tool
-  level: verified
+  level: stable
   title: 能力清单与提问指南
   evidence: tests/test_agent.py::test_dispatch_unknown_and_help
   limitation: 仅文字说明，不执行操作
+  validation_layer: L1-only (离线确定性单测；无 L2 真机/实跑证据，V4.0 按契约降级)
 - id: sw_status
   kind: tool
   level: verified
@@ -21,22 +22,25 @@ entries:
   limitation: 需要 SolidWorks 在线；不修改模型
 - id: manual_guide
   kind: tool
-  level: verified
+  level: stable
   title: 手动操作步骤/报错速查/GD&T
   evidence: GUIDE_LIBRARY 14 主题（含钣金/焊件）+ 报错速查 10 条 + GB 孔规格 + GD&T + tests/test_agent.py
   limitation: 通用步骤，具体模型仍需按设计单 manual_plan
+  validation_layer: L1-only (离线确定性单测；无 L2 真机/实跑证据，V4.0 按契约降级)
 - id: manual_plan
   kind: tool
-  level: verified
+  level: stable
   title: 按设计单生成带数值的手动步骤
   evidence: tests/test_agent.py 孔距/尺寸逐项断言
   limitation: 仅板式支架一种构型
+  validation_layer: L1-only (离线确定性单测；无 L2 真机/实跑证据，V4.0 按契约降级)
 - id: parse_requirement
   kind: tool
-  level: verified
+  level: stable
   title: 口语需求解析为设计单（不编数）
   evidence: tests/test_agent.py 全量/缺项/缺边距用例
   limitation: 缺项只列清单不猜值
+  validation_layer: L1-only (离线确定性单测；无 L2 真机/实跑证据，V4.0 按契约降级)
 - id: run_pipeline
   kind: tool
   level: verified
@@ -45,22 +49,25 @@ entries:
   limitation: 拓扑仅「底板+立板+1~2 片三角筋板」；默认需用户确认；V3.1 兑现审批记录/新鲜度门禁/风险分
 - id: check_drawing
   kind: tool
-  level: verified
+  level: stable
   title: PDF/DXF 交图体检（12 项+几何层+V3.1 四项追加）
   evidence: tests/test_drawing_check.py 校准样本 + tests/test_dxf_geometry.py + tests/test_v31_trust.py
   limitation: 读文本层/几何层；扫描图片 PDF 无效；追加检查依赖调用方给 BOM/气泡/尺寸链数据
+  validation_layer: L1-only (离线确定性单测；无 L2 真机/实跑证据，V4.0 按契约降级)
 - id: dfm_check
   kind: tool
-  level: verified
+  level: stable
   title: 防 NG 设计参数体检
   evidence: tests/test_five_ports.py + tests/test_sheetmetal_weldment_20261224.py
   limitation: 阈值仅作入门提示，须按工艺复核
+  validation_layer: L1-only (离线确定性单测；无 L2 真机/实跑证据，V4.0 按契约降级)
 - id: gdt_lookup
   kind: tool
-  level: verified
+  level: stable
   title: 形位公差速查
   evidence: rules/sop_rules.json gdt_checks + tests/test_five_ports.py
   limitation: 速查提示，不做自动标注
+  validation_layer: L1-only (离线确定性单测；无 L2 真机/实跑证据，V4.0 按契约降级)
 - id: kb_search
   kind: tool
   level: verified
@@ -75,16 +82,18 @@ entries:
   limitation: 只做参数校验，不改模型
 - id: read_report
   kind: tool
-  level: verified
+  level: stable
   title: 读流水线报告摘要
   evidence: tests/test_agent.py 离线路由 + V3.1 返回含 status/risk
   limitation: 只读已落盘 report
+  validation_layer: L1-only (离线确定性单测；无 L2 真机/实跑证据，V4.0 按契约降级)
 - id: list_outputs
   kind: tool
-  level: verified
+  level: stable
   title: 列出已有输出目录
   evidence: tests/test_agent.py
   limitation: 只读目录列表
+  validation_layer: L1-only (离线确定性单测；无 L2 真机/实跑证据，V4.0 按契约降级)
 - id: install_material_lib
   kind: tool
   level: stable
@@ -211,18 +220,18 @@ entries:
   title: 焊件自动建模（矩形草图 → 焊件 + 结构构件，按轮廓库 .sldlfp + 配置名）
   evidence: pipeline/sw_weldment.py；真机 20261226 实跑：iso/square tube.sldlfp + 配置 20 x 20 x 2 + 200×100 矩形草图 → 特征 焊件(WeldmentFeature)+WeldMemberFeat、4 根方管 4 个实体、体积 80220.91 mm³、包围盒 [-10,-10,-10,210,110,10]、副本 138620 B；不带配置名（默认配置）同几何；tests/test_v34_fab_motion.py 离线校验/演练/拒绝路径
   limitation: 只新建零件；草图只支持矩形 4 段同组一种结构构件组（每段生成一根型材，miter 斜接为默认）；多组不同截面/朝向、非矩形路径（折线/圆弧）、Trim/Extend 焊件裁剪、角撑板、焊缝、焊件切割清单、焊件工程图 未接入；轮廓库须是 SW 自带 weldment profiles 目录下的 .sldlfp，配置名写错时由 SW 侧失败（返回 None 即如实失败）；结构构件组 Segments 须用 VARIANT(IDispatch 数组) 赋值（tuple 会静默 0 段）
-- id: model.sweep_loft_rib_draft
+- id: model.rib_draft
   kind: capability
   level: blocked
-  title: 扫描/放样/筋/拔模特征
-  evidence: V3.4 未真机验证（仅确认类型库 API 在位）
-  limitation: 这四类特征依赖多轮廓/参考几何选择，V3.4 未接入；需要时用 cad_build 的拉伸/切除/旋转组合或手动做
+  title: 筋(Rib)与拔模(Draft)特征（SW2023 早绑定 COM）
+  evidence: 2026-12-29 SW2023 rev 31.1.0 四轮联调：InsertRib2 三种参数组合返回 None；DraftBody2/DraftBody/InsertMultiFaceDraft/CreateDefinition(87 以外) 均未持久化；E:/sw_gap_probe/run3.log、run4.log、run5.log
+  limitation: SW2023 早绑定 COM 未跑通，调用返回 CAPABILITY_GAP；替代路径：b123d_code_route 的 OCP 代码路线或手动建模；不冒称已支持
 - id: model.hole_wizard
   kind: capability
-  level: blocked
-  title: 异型孔向导孔特征（含孔标注/孔表）
-  evidence: V3.4 真机尝试 HoleWizard5 未成功（返回 None）；drawing_annotate 的 hole_table 因此如实 needs_input
-  limitation: 当前孔仍是草图圆+拉伸切除（无孔特征/螺纹孔）；孔表只对异型孔向导孔可识别，需先有孔特征
+  level: verified
+  title: 异型孔向导孔特征（ISO/GB 螺纹孔/间隙孔，含孔识别）
+  evidence: 2026-12-29 真机 SW2023 rev 31.1.0：HoleWizard5 三种规格均生成 HoleWzd；pipeline/sw_native_ext.py；tests/test_v57_v40_gap_closure.py
+  limitation: 仅支持 ISO/GB 标准规格与平面放置；孔表依赖模板与视图方向，特殊非标孔仍走草图圆+切除
 - id: drawing.gdt_auto_annotate
   kind: capability
   level: pilot
@@ -261,10 +270,10 @@ entries:
   limitation: 需各自许可并逐个真机激活验证，当前不调用、不假装能算；仅提供 sw_addins list/load 与手动操作路径
 - id: review.visual_llm
   kind: capability
-  level: blocked
-  title: 多智能体视觉复核
-  evidence: V3.1 无视觉模型凭证；V3.3 已建数值门前置（solid_metrics：数值不过不许进视觉层）+ 五角色评审（role_review）挂点，视觉层本身仍未接入
-  limitation: 无视觉模型 API key 与调用预算，不接 Anthropic/视觉 API；solid_metrics 的 visual_layer 只输出 blocked；图纸复核走 drawing_check 确定性规则 + 人工目检
+  level: verified
+  title: 本地视觉大模型复核（数值门前置 + 结构化 findings + 差异热图）
+  evidence: 2026-12-29 实机 ollama qwen2.5vl:3b：solid_metrics 数值门前置 passed 后 3 视图结构化 JSON 全返回；高严重度阻断实测生效；pipeline/vlm_review.py；无需 API key，数据不出本机
+  limitation: 3B 量化模型存在误报（实测把合格渲染判为 crack/missing component，confidence=0.0），只作辅助复核，不自动放行；长中文 prompt 触发 HTTP 500，固定短英文 JSON schema；视觉结论必须配合数值门与人工确认
 - id: oss_build
   kind: tool
   level: verified
@@ -387,3 +396,83 @@ entries:
   title: 翻译支线与沙箱支线双引擎一致性校验（B/C 矛盾 6）
   evidence: V3.15 tests/test_v48_sketch_translator.py：ZX 草图链翻译主内核 116000.0 mm³ 与隔离沙箱 116000.0 mm³ 一致；5 条真实 GPU 输出在两条支线上同因几何缺陷 fail-closed
   limitation: 比较体积与包围盒相对差（阈值 0.005），仅覆盖共享 sketch_kernel 支持的草图/CSG 构造；不支持构造仍 fail-closed，不合并引擎实现
+- id: b123d_code_route
+  kind: tool
+  level: verified
+  title: build123d 确定性代码路线（四段门禁）
+  evidence: 2026-12-29 实测 D:/deliverables/solidworks-copilot补齐/2026-12-29/_b123d_bench_full.log：5 基准 raw_compiled 5/5、数值门 5/5、视觉代理 5/5、人工确认门禁 5/5 阻断自动放行；pipeline/b123d_route.py + _b123d_exec_worker.py
+  limitation: AST 白名单仅 build123d/math；子进程隔离 120 s 超时；不产出 SW 原生特征树；skip_gates 一律拒绝
+- id: vlm_review
+  kind: tool
+  level: verified
+  title: 本地 VLM 视觉复核（数值门前置 + 结构化 findings）
+  evidence: 2026-12-29 实机 ollama qwen2.5vl:3b（3.2 GB，RTX 2080 8 GB）：数值门 passed 后 3 视图结构化 JSON 全返回，schema 归一化与高严重度阻断实测生效；pipeline/vlm_review.py
+  limitation: 3B 量化模型实测存在误报（无图面缺陷报 crack/missing component，confidence=0.0），仅作辅助复核，不自动放行；长中文 prompt 触发 500，已固定为短英文 JSON schema；moondream:latest 对结构化审查不可靠
+- id: sw_hole_wizard
+  kind: tool
+  level: verified
+  title: SOLIDWORKS 2023 异型孔向导（ISO/GB 螺纹孔与间隙孔）
+  evidence: 2026-12-29 真机 SW2023 rev 31.1.0：HoleWizard5 ISO M8 螺纹孔 / GB M8 螺纹孔 / ISO M8 间隙孔均生成 HoleWzd 特征；pipeline/sw_native_ext.py
+  limitation: 只改副本并复核源 SHA；规格映射 ISO/GB 常用螺纹，特殊规格需显式给底孔
+- id: sw_native_features
+  kind: tool
+  level: verified
+  title: SOLIDWORKS 2023 扫描/放样/真螺纹/装饰螺纹
+  evidence: 2026-12-29 真机 SW2023 rev 31.1.0：InsertProtrusionSwept4→Sweep、InsertProtrusionBlend2(双3D草图)→Blend、CreateDefinition(87)/CreateFeature→SweepThread、InsertCosmeticThread3→CosmeticThread 均回读成功；移植自 MIT solidworks-threaded-holes
+  limitation: rib/draft 早绑定 COM 未跑通，返回 CAPABILITY_GAP；全解析装配超过 3000 组件需轻量化模式
+- id: model.sweep_loft
+  kind: capability
+  level: verified
+  title: SOLIDWORKS 原生扫描与放样特征
+  evidence: 2026-12-29 真机 SW2023 rev 31.1.0：Sweep / Blend 特征树回读通过（见 sw_native_features 与 E:/sw_gap_probe/run.log）
+  limitation: 放样截面需平行或双 3D 草图；多轮廓带引导线的复杂放样未覆盖
+- id: model.threaded_hole
+  kind: capability
+  level: verified
+  title: ISO M3–M12 公制内螺纹孔（真 ThreadFeatureData + CosmeticThread 降级）
+  evidence: 2026-12-29 真机 SW2023 rev 31.1.0：CreateDefinition(87)/CreateFeature→SweepThread、InsertCosmeticThread3→CosmeticThread 均回读成功；移植自 MIT wzyn20051216/solidworks-automation-skill subskills/solidworks-threaded-holes
+  limitation: 仅 ISO 粗牙 M3/M4/M5/M6/M8/M10/M12 底孔表；表外规格需显式给底孔；外螺纹/英制/管螺纹未接入
+schema_version: '2.0'
+verified_versions:
+  solidworks:
+  - 2023 SP1.0 (rev 31.1.0)
+  python:
+  - '3.13'
+  ollama:
+  - qwen2.5vl:3b
+  - moondream:latest
+  build123d:
+  - 0.13.0
+  OCP:
+  - 8.0.1.0
+backend_catalog:
+  solidworks-com-early-bound:
+    runtime: out_of_process_automation
+    suitable_for:
+    - 草图/拉伸/扫描/放样/异型孔向导/真螺纹/装饰螺纹/装配配合
+    limitations:
+    - 筋(Rib2)与拔模(DraftBody2)在 SW2023 早绑定 COM 未跑通
+    - 不绕过商业插件许可
+  build123d-ocp:
+    runtime: isolated_subprocess
+    suitable_for:
+    - LLM 代码路线、参数化拓扑、STEP 导出与独立复测
+    limitations:
+    - AST 白名单仅允许 build123d/math
+    - 不产出 SLDPRT 原生特征树
+  ollama-local-vlm:
+    runtime: local_http_127.0.0.1:11434
+    suitable_for:
+    - 数值门通过后的辅助视觉复核、结构化 findings、差异热图
+    limitations:
+    - 小尺寸量化模型存在误报，需标定；不自动放行工程交付
+three_layer_validation:
+  L1: 离线确定性单测（pytest）
+  L2: 真机/实跑回读证据（SW2023 / OCP / ollama）
+  L3: 人工审核与放行（G1-G8 门禁 + 四项确认清单）
+  policy: verified 必须同时具备 L1+L2；无 L2 不得标 verified；Tool success != Task success
+portfolio_origin:
+  solidworks-automation-skill: MIT, wzyn20051216：三层验证边界、螺纹孔路线、可靠性场景
+  SolidworksMCP: MIT, czuryk：早绑定 COM、变换矩阵布局、装配配合
+  Multi-Agent-CAD: MIT, Pan-Chera：四段 agent + 确定性翻译 + 双引擎 QA（仅架构借鉴）
+  qwen2.5vl: Apache-2.0 系列权重，本地 ollama 部署
