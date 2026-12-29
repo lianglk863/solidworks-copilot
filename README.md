@@ -12,7 +12,9 @@
 | ④ 5 项 blocked 清理 | `model.hole_wizard`→verified、`review.visual_llm`→verified、`model.sweep_loft_rib_draft` 拆为 `model.sweep_loft`(verified) + `model.rib_draft`(blocked)；派生视图 `drawing.view_derived` 与 `addin.licensed_modules` 如实保留 blocked | blocked 由 5 项降到 3 项：`model.rib_draft`、`drawing.view_derived`、`addin.licensed_modules` | `addin.licensed_modules`（Simulation/Motion/Flow/Plastics 求解器）需商业许可，开源无解；派生视图与筋/拔模在 SW2023 COM 未跑通，返回 `CAPABILITY_GAP` 不冒称成功 |
 | ⑤ 开源发布 | `LICENSE`(MIT)、`THIRD_PARTY_NOTICES.md`、`.github/workflows/ci.yml` 已就绪，仓库无权重、无敏感资产 | 发布动作属对外操作，远端账户与仓库名需单独确认后执行 | 仓库不含 CC-BY-NC-4.0 权重，商用门禁仍在代码中 |
 
-能力矩阵升级至 `4.0.0` / schema `2.0`：共 69 项（verified 16 · stable 15 · pilot 35 · blocked 3），工具 55 个；按三层验证边界把 9 项仅有 L1 离线单测证据的历史 `verified` 如实降为 `stable`，`capabilities.verify_contract()` 返回 `ok=True`。新增 `tests/test_v57_v40_gap_closure.py` 6 项。
+能力矩阵升级至 `4.0.0` / schema `2.0`：共 69 项（verified 16 · stable 15 · pilot 35 · blocked 3），工具 55 个；按三层验证边界把 9 项仅有 L1 离线单测证据的历史 `verified` 如实降为 `stable`，`capabilities.verify_contract()` 返回 `ok=True`。新增 `tests/test_v57_v40_gap_closure.py` 6 项；全量回归 `268 passed, 1 skipped`。
+
+开源仓库：`https://github.com/lianglk863/solidworks-copilot`（MIT；`.github/workflows/ci.yml` 本地保留，待 OAuth 补 `workflow` scope 后补推）。
 
 ## V3.18.0 草图轮廓确定性修复层 + 真实 GPU 命中率复测（2026-12-28）
 
