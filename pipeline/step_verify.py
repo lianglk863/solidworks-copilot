@@ -29,7 +29,12 @@ EXPECT_KEYS = ("bbox_mm", "solids", "volume_mm3", "surface_area_mm2")
 
 
 def backend_python(python=None):
-    """隔离 venv 的 python：显式参数 > 环境变量 SWCOPILOT_STEP_PYTHON > 默认 venvs/simplecadapi。"""
+    """隔离 venv 的 python：显式参数 > 环境变量 SWCOPILOT_STEP_PYTHON > 默认 venvs/simplecadapi。
+
+    V4.1.1：默认隔离 venv 不在时（如 GitHub Actions 干净 runner），若当前解释器具备 OCP
+    （cadquery-ocp 已装），则以当前解释器作为后端，_step_worker.py 自动走 OCP 直连分支。
+    当前解释器也没有 OCP 时仍返回默认路径，让调用方得到 BACKEND_UNAVAILABLE（不降级成通过）。
+    """
     if python:
         return python
     env = os.environ.get("SWCOPILOT_STEP_PYTHON")
@@ -38,7 +43,16 @@ def backend_python(python=None):
     # ROOT = <...>/project/solidworks-copilot；venvs 在 <...>/2026-12-23/venvs/simplecadapi
     base = os.path.dirname(os.path.dirname(ROOT))
     bindir = "Scripts" if os.name == "nt" else "bin"
-    return os.path.join(base, "venvs", "simplecadapi", bindir, "python.exe" if os.name == "nt" else "python")
+    default = os.path.join(base, "venvs", "simplecadapi", bindir, "python.exe" if os.name == "nt" else "python")
+    if os.path.isfile(default):
+        return default
+    try:
+        import importlib.util
+        if importlib.util.find_spec("OCP") is not None:
+            return sys.executable
+    except Exception:
+        pass
+    return default
 
 
 def measure(path, python=None, timeout=DEFAULT_TIMEOUT):

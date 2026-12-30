@@ -90,15 +90,24 @@ def build_param_tree(spec=None, out_dir=None, verify=True):
                 r["text"] = "STEP 独立复测失败：%s" % v.get("text", "")
         except Exception as e:
             r["step_verify"] = {"ok": False, "error": repr(e)}
+            r["ok"] = False
+            r["status"] = "failed"
+            r["code"] = "STEP_VERIFY_EXCEPTION"
+            r["text"] = "STEP 独立复测异常：%r" % (e,)
     r["backend"] = "FreeCAD %s / OCCT headless (no SolidWorks)" % (r.get("runtime", {}).get("version") or "?")
     base = tree.get("baseline") or {}
-    r["text"] = ("参数化特征树完成：%d 对象 / %d 草图 / %d 约束 / %d 表达式，"
-                 "UndoMode=%d；基线 筛筒 φ%.0f×%.0f、%d 实体；%s") % (
+    summary = ("参数化特征树完成：%d 对象 / %d 草图 / %d 约束 / %d 表达式，"
+               "UndoMode=%d；基线 筛筒 φ%.0f×%.0f、%d 实体；%s") % (
         r["parametric"]["object_count"], r["parametric"]["sketch_count"],
         r["parametric"]["constraint_count"], r["parametric"]["expression_count"],
         r["parametric"]["undo_mode"], base.get("drum_od", 0), base.get("drum_len", 0),
         base.get("solids", 0),
         ("参数联动与 undo/redo 实测通过" if r["parametric"]["undo_redo_verified"] else "未执行编辑回退实测"))
+    # V4.1.1：失败时必须保留失败原因（此前无条件覆盖 text，把 STEP 复测失败伪装成成功文案）
+    if r["ok"]:
+        r["text"] = summary
+    else:
+        r["text"] = "%s；%s" % (r.get("text") or "失败", summary)
     return r
 
 

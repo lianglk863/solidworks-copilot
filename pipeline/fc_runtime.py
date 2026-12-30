@@ -29,52 +29,97 @@ _PROBE_CODE = (
 )
 
 
+def _home_of(py):
+    """由解释器路径反推 FreeCAD 安装根（<home>/bin/python* 布局）；推导不出返回 None。"""
+    try:
+        bindir = os.path.dirname(os.path.abspath(py))
+        if os.path.basename(bindir).lower() != "bin":
+            return None
+        home = os.path.dirname(bindir)
+        if os.path.isdir(os.path.join(home, "lib")) or os.path.isdir(os.path.join(home, "Mod")):
+            return home
+    except Exception:
+        pass
+    return None
+
+
+def _python_env(py, home):
+    """给 FreeCAD 自带 Python 派生无头运行环境（V4.1.1 修复 CI 三平台失败）。
+
+    Linux AppImage 解压后的 usr/bin/python、macOS FreeCAD.app 的 Resources/bin/python
+    都是可重定位包内解释器，必须把 <home>/lib、<home>/Mod 注入 PYTHONPATH 并把
+    <home>/lib 注入动态库搜索路径（LD_LIBRARY_PATH / DYLD_LIBRARY_PATH）才能 import FreeCAD；
+    只设 FREECAD_HOME 而不派生这些变量时探测必然失败（此前 tier1 CI 三平台全红的原因）。
+    Windows 便携版 bin/python.exe 自带 site 配置，不注入，保持原行为。
+    返回 None 表示沿用当前进程环境。
+    """
+    if not home or os.name == "nt":
+        return None
+    env = dict(os.environ)
+    parts = [os.path.join(home, s) for s in ("lib", "Mod", "bin")]
+    parts = [p for p in parts if os.path.isdir(p)]
+    if parts:
+        old = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = os.pathsep.join(parts + ([old] if old else []))
+    libdir = os.path.join(home, "lib")
+    if os.path.isdir(libdir):
+        key = "DYLD_LIBRARY_PATH" if platform.system() == "Darwin" else "LD_LIBRARY_PATH"
+        old = env.get(key, "")
+        env[key] = libdir + (os.pathsep + old if old else "")
+    return env
+
+
 def _candidate_pythons():
+    """返回 [(解释器, 安装根或 None)] 候选列表。"""
     cands = []
     env_py = os.environ.get("FREECAD_PYTHON", "").strip()
     if env_py:
-        cands.append(env_py)
+        cands.append((env_py, _home_of(env_py)))
     env_home = os.environ.get("FREECAD_HOME", "").strip()
     if env_home:
-        cands.extend([os.path.join(env_home, "bin", "python.exe"),
-                      os.path.join(env_home, "bin", "python"),
-                      os.path.join(env_home, "bin", "python3")])
+        cands.extend([(os.path.join(env_home, "bin", "python.exe"), env_home),
+                      (os.path.join(env_home, "bin", "python"), env_home),
+                      (os.path.join(env_home, "bin", "python3"), env_home)])
     sysname = platform.system()
     if sysname == "Windows":
-        cands.append(r"D:\tools\FreeCAD-1.1.0\bin\python.exe")
-        cands.extend(sorted(glob.glob(r"C:\Program Files\FreeCAD*\bin\python.exe"), reverse=True))
-        cands.extend(sorted(glob.glob(r"C:\Program Files (x86)\FreeCAD*\bin\python.exe"), reverse=True))
-        cands.extend(sorted(glob.glob(os.path.join(tempfile.gettempdir(), "fcport",
-                                                   "FreeCAD_*", "bin", "python.exe")), reverse=True))
+        cands.append((r"D:\tools\FreeCAD-1.1.0\bin\python.exe", None))
+        cands.extend((p, None) for p in sorted(glob.glob(r"C:\Program Files\FreeCAD*\bin\python.exe"), reverse=True))
+        cands.extend((p, None) for p in sorted(glob.glob(r"C:\Program Files (x86)\FreeCAD*\bin\python.exe"), reverse=True))
+        cands.extend((p, None) for p in sorted(glob.glob(os.path.join(tempfile.gettempdir(), "fcport",
+                                                                      "FreeCAD_*", "bin", "python.exe")), reverse=True))
     elif sysname == "Linux":
-        cands.extend(["/usr/lib/freecad/lib", "/usr/lib/freecad-python3/lib",
-                      "/opt/freecad/bin/python", "/opt/freecad-1.1/bin/python",
-                      "/usr/local/bin/freecadcmd"])
+        for p in ("/usr/lib/freecad/lib", "/usr/lib/freecad-python3/lib",
+                  "/opt/freecad/bin/python", "/opt/freecad-1.1/bin/python",
+                  "/usr/local/bin/freecadcmd"):
+            cands.append((p, None))          # 前两个是库目录，探测会失败但无害，保留兼容
     elif sysname == "Darwin":
-        cands.extend(["/Applications/FreeCAD.app/Contents/Resources/bin/python",
-                      "/opt/homebrew/bin/freecadcmd"])
-    # 去重且只保留存在的文件
+        for p in ("/Applications/FreeCAD.app/Contents/Resources/bin/python",
+                  "/opt/homebrew/bin/freecadcmd"):
+            cands.append((p, None))
+    # 去重且只保留存在的文件；home 为 None 时按路径反推
     seen = set()
     out = []
-    for p in cands:
-        key = os.path.normcase(os.path.abspath(p))
-        if key not in seen and os.path.isfile(p):
+    for py, home in cands:
+        key = os.path.normcase(os.path.abspath(py))
+        if key not in seen and os.path.isfile(py):
             seen.add(key)
-            out.append(p)
+            out.append((py, home if home else _home_of(py)))
     return out
 
 
 def discover():
     """返回 FreeCAD 无头探测结果；不抛异常，失败给明确错误码。"""
     errs = []
-    for py in _candidate_pythons():
+    for py, home in _candidate_pythons():
         try:
             cp = subprocess.run([py, "-c", _PROBE_CODE], capture_output=True,
-                                text=True, encoding="utf-8", errors="replace", timeout=30)
+                                text=True, encoding="utf-8", errors="replace", timeout=30,
+                                env=_python_env(py, home))
             line = next((ln for ln in cp.stdout.splitlines() if ln.startswith("FC_PROBE=")), "")
             if line:
                 info = json.loads(line[len("FC_PROBE="):])
                 info.update({"ok": True, "python": py, "source": "discovered",
+                             "home": home,
                              "required_modules": list(REQUIRED_MODULES),
                              "solidworks_dependent": False})
                 return info
@@ -118,7 +163,8 @@ def run_worker(worker_name, payload, timeout=300):
         os.close(fd_out)
         cp = subprocess.run([info["python"], worker, in_path, out_path],
                             capture_output=True, text=True, encoding="utf-8",
-                            errors="replace", timeout=timeout)
+                            errors="replace", timeout=timeout,
+                            env=_python_env(info["python"], info.get("home")))
         result = None
         if os.path.isfile(out_path) and os.path.getsize(out_path) > 2:
             with open(out_path, "r", encoding="utf-8") as f:
@@ -145,4 +191,7 @@ def run_worker(worker_name, payload, timeout=300):
 
 
 if __name__ == "__main__":
-    print(json.dumps(runtime_info(), ensure_ascii=False, indent=2))
+    _info = runtime_info()
+    print(json.dumps(_info, ensure_ascii=False, indent=2))
+    # V4.1.1：探测失败时以非零码退出，避免 CI/脚本把「探测失败但打印了 JSON」当绿灯
+    raise SystemExit(0 if _info.get("ok") else 1)
