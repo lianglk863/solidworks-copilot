@@ -146,13 +146,22 @@ def test_export_validate_and_refusals(tmp_path):
     # 源不存在 / 非 SW 文件
     assert sw_export.validate_export(str(tmp_path / "no.SLDPRT"), "step")[2] == "FILE_NOT_FOUND"
     assert sw_export.validate_export(str(txt), "step")[2] == "BAD_SOURCE"
-    # 装配体一律拒绝
+    # 装配体：STEP/STP 走受控合并导出；IGES/STL 仍拒绝（V4.2）
     spec, e, c = sw_export.validate_export(str(asm), "step")
+    assert c is None and spec["assembly_merge"] is True and spec["format"] == "step" and spec["out"].endswith(".step")
+    spec, e, c = sw_export.validate_export(str(asm), "stp")
+    assert c is None and spec["assembly_merge"] is True
+    spec, e, c = sw_export.validate_export(str(asm), "iges")
     assert spec is None and c == "ASSEMBLY_EXPORT_REFUSED" and "崩溃" in e[0]
-    r = sw_export.export_file(str(asm), "step")
+    r = sw_export.export_file(str(asm), "stl")
     assert not r["ok"] and r["status"] == "needs_input" and r["code"] == "ASSEMBLY_EXPORT_REFUSED"
     assert r["capability_gap"].startswith("CAPABILITY_GAP") and r["alternatives"]
-    assert not (tmp_path / "assy.step").exists()
+    assert not (tmp_path / "assy.stl").exists() and not (tmp_path / "assy.step").exists()
+    # 装配体 STEP mock 演练：按新路由放行（不生成文件、不调 SW）
+    spec, e, c = sw_export.validate_export(str(asm), "step", str(tmp_path / "assy_mock.step"))
+    assert c is None and spec["assembly_merge"] is True
+    r = sw_export.export_file(str(asm), "step", str(tmp_path / "assy_mock.step"), mock=True)
+    assert r["ok"] and r["status"] == "deck_only" and r["mock"] and not (tmp_path / "assy_mock.step").exists()
     # 默认输出名与扩展名
     for fmt, ext in (("step", ".step"), ("stp", ".step"), ("iges", ".igs"), ("igs", ".igs"), ("stl", ".stl")):
         spec, e, c = sw_export.validate_export(str(prt), fmt)
@@ -336,7 +345,9 @@ def test_agent_dispatch_v34(tmp_path):
     assert r["ok"] and r["status"] == "deck_only" and r["capability"]["level"] == "verified"
     asm = tmp_path / "a.SLDASM"
     asm.write_bytes(b"a")
-    r = agent.dispatch("sw_export", {"file_path": str(asm), "fmt": "step"})
+    r = agent.dispatch("sw_export", {"file_path": str(asm), "fmt": "step", "mock": True})
+    assert r["ok"] and r["status"] == "deck_only"
+    r = agent.dispatch("sw_export", {"file_path": str(asm), "fmt": "iges"})
     assert r["status"] == "needs_input" and r["code"] == "ASSEMBLY_EXPORT_REFUSED"
 
     drw = tmp_path / "d.SLDDRW"

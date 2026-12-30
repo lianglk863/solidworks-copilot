@@ -80,9 +80,9 @@ def export_file(file_path, fmt, out_path=None, mock=False):
             st = "needs_input"
         r = {"ok": False, "status": st, "code": code, "errors": errs, "text": "；".join(errs)}
         if code == "ASSEMBLY_EXPORT_REFUSED":
-            r["capability_gap"] = "CAPABILITY_GAP: 装配体 STEP/IGES/STL 自动导出未接入（实测会崩溃）"
-            r["alternatives"] = ["逐个零件导出：对 assembly 里的每个 .SLDPRT 调用 sw_export(fmt=step)",
-                                 "手动：SolidWorks 里打开装配体 → 文件 → 另存为 STEP（由人操作，不在自动化里）"]
+            r["capability_gap"] = "CAPABILITY_GAP: 装配体 IGES/STL 自动导出未接入（仅支持 fmt=step 的受控合并导出）"
+            r["alternatives"] = ["改导 STEP（fmt=step）：逐零件导出 + Transform2 变换合并，含体积比对",
+                                 "手动：SolidWorks 里打开装配体 → 文件 → 另存为 IGES/STL（由人操作，不在自动化里）"]
         return r
     if mock:
         return {"ok": True, "status": "deck_only", "mock": True, "format": spec["format"], "src": spec["src"],

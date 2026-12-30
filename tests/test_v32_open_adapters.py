@@ -380,7 +380,8 @@ def test_drawing_edit_protected_layers_and_bad_plans(tmp_path):
         ({"ops": [{"op": "delete_entity", "handle": title_h}]}, "PROTECTED_LAYER"),
         ({"ops": [{"op": "move_entity", "handle": seal_h, "dx": 1, "dy": 0}]}, "PROTECTED_LAYER"),
         ({"ops": [{"op": "delete_entity", "handle": rev_h}]}, "PROTECTED_LAYER"),
-        ({"ops": [{"op": "rotate_entity", "handle": title_h}]}, "UNSUPPORTED_OP"),
+        ({"ops": [{"op": "rotate_entity", "handle": title_h, "angle_deg": 15}]}, "PROTECTED_LAYER"),  # V4.2：rotate 已支持，受保护实体仍先拒
+        ({"ops": [{"op": "mirror_entity", "handle": seal_h}]}, "UNSUPPORTED_OP"),  # 白名单外操作
         ({"ops": [{"op": "add_text", "text": "x", "at": [0, 0], "layer": "NEW_LAYER"}]}, "UNKNOWN_LAYER"),
         ({"ops": [{"op": "add_text", "text": "", "at": [0, 0], "layer": "NOTES"}]}, "BAD_TEXT"),
         ({"ops": [{"op": "add_text", "text": "x", "at": "oops", "layer": "NOTES"}]}, "BAD_POINT"),

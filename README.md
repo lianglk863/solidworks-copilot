@@ -16,7 +16,7 @@
 | 7 企业形态 | 单机单用户、无多租户/权限/审计/PDM | 新增 `pipeline/enterprise.py`（SQLite 多租户 + viewer/editor/approver/admin RBAC + 哈希链审计 + token 只存 SHA256）；`pipeline/plm_adapter.py`（LocalVault 检入检出/审批禁自审批/历史 + REST 后端骨架）；`pipeline/cae_open.py`（CalculiX 子进程隔离，GPL 边界） | 单测：跨租户 `CROSS_TENANT_DENIED`、viewer 写 `FORBIDDEN`、`verify_audit_chain` 检出 UPDATE 篡改、LocalVault 全流程、REST 缺配置返回 `PLM_NOT_CONFIGURED` | 默认部署仍为单机单用户形态；企业能力是可选模块（单机 SQLite，无 SSO/LDAP，审计链不替代 WORM）；REST PLM 需客户提供 `SWCOPILOT_PLM_URL/TOKEN`；CalculiX 无内置网格、商用前须法务复核 GPL |
 | 8 外部采用与跨平台 | 仅 SW2023 真机；CI 仅 6 项；0 stars/0 forks；`ci.yml` 因缺 `workflow` scope 未推 | 本轮全部新代码为 MIT 自有，未引入外部受限资产；CI 可移植门禁保持 | 能力矩阵 74→87 项（verified 63 / stable 22 / pilot 0 / blocked 2），工具 57 不变；新增 `tests/test_v59_five_dim_closure.py` 15 项，相关子集 93 passed | **未闭环（外部依赖）**：仍仅 SW2023 真机；`gh` token 仍缺 `workflow` scope，`.github/workflows/ci.yml` 不可推；0 stars/0 forks 属真实采用度，无法由代码改动解决 |
 
-能力矩阵升级至 `4.2.0`：共 87 项（verified 63 · stable 22 · pilot 0 · blocked 2），`capabilities.validate()` 与 `capabilities.verify_contract()` 均 `ok=True`；`capabilities.render_text` 修正为只把 `level=blocked` 条目列入「明确不支持」。版本：`VERSION` 4.2.0、`agent_mcp.SERVER_VERSION` 4.2.0、`gated_pipeline` version 4.2.0。
+能力矩阵升级至 `4.2.0`：共 87 项（verified 63 · stable 22 · pilot 0 · blocked 2），`capabilities.validate()` 与 `capabilities.verify_contract()` 均 `ok=True`；`capabilities.render_text` 修正为只把 `level=blocked` 条目列入「明确不支持」。版本：`VERSION` 4.2.0、`agent_mcp.SERVER_VERSION` 4.2.0、`gated_pipeline` version 4.2.0。全量回归：Windows **291 passed**（615.15 s），其中新增 `tests/test_v59_five_dim_closure.py` 15 项；既有 3 处按新能力更新的断言见 CHANGELOG（装配 STEP 改为受控合并、`rotate_entity` 改为受保护实体拒绝 + 白名单外操作拒绝）。
 
 ## V4.1.1 GitHub Actions 三平台真跑转绿 + CI 根因修复（2026-12-30）
 
