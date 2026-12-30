@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""V3.17 ③ 逐项校准底账审计：V4.0 剩余 3 项 blocked + 35 项 pilot 的校准状态机读化。
+"""V3.17 ③ 逐项校准底账审计：V4.1 剩余 2 项 blocked（35 项 pilot 已完成逐项校准并升级）的机读化。
 
 规则（全部可复算，不写死结论）：
   1. 读 capabilities.json（version 2.5）取条目；
@@ -32,22 +32,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CAP = os.path.join(ROOT, "capabilities.json")
 TESTS = os.path.join(ROOT, "tests")
 
-# blocked 3 项的解锁条件（V4.0 人工核定，写死在底账里，评审可改；脚本不生成）
+# blocked 2 项的解锁条件（V4.1 人工核定，写死在底账里，评审可改；脚本只输出不猜）
 BLOCKED_NEED = {
-    "model.rib_draft": {
-        "missing": "SolidWorks 2023 早绑定 COM 真机跑通筋(Rib2)与拔模(DraftBody2)并持久化到特征树",
-        "blocker": "V4.0 四轮真机联调：InsertRib2 三种参数组合均返回 None；DraftBody2/DraftBody/InsertMultiFaceDraft 未持久化；扫描/放样已拆出并 verified",
-        "unlock_by": "真机一次成功特征 + 冷重开特征树回读 + 体积/面数断言 → 可升 pilot",
-    },
-    "drawing.view_derived": {
-        "missing": "派生视图 API 接入（剖面视图/局部放大/向视图/中心线/中心符号/DimXp）",
-        "blocker": "未接入：drawing_annotate 对 section_view 等类型返回 OPS_INVALID",
-        "unlock_by": "接入视图创建与尺寸引用 + 副本只读源图回归 → 可升 pilot",
-    },
     "addin.licensed_modules": {
-        "missing": "已安装专业模块（Simulation/Motion/Flow/Plastics 等）的许可激活与求解器调用",
-        "blocker": "sw_addins 只盘点安装/加载状态（20261226 安装 20 个、进程加载 1 个），求解器调用未做未验证",
-        "unlock_by": "有效许可 + 至少一个求解器跑通并回读结果 → 可升 pilot",
+        "missing": "已安装专业模块（Simulation/Motion/Flow/Plastics 等）的商业许可激活与求解器调用",
+        "blocker": "sw_license_gate 审计 11 项 restricted；开源无解，commercial_use=True 一律 LICENSE_REQUIRED 且禁止自动放行",
+        "unlock_by": "权利方有效许可 + 至少一个求解器真机跑通并回读结果 → 可升 pilot",
+    },
+    "drawing.dimxpert_center_symbols": {
+        "missing": "工程图中心线/中心符号线/DimXpert 自动标注的 SW2023 真机接入",
+        "blocker": "V4.1 仅解锁剖视/局部/向视（drawing.view_derived）；中心线/中心符号/DimXpert 未接入且无 L2 证据",
+        "unlock_by": "SW2023 真机生成特征并冷重开回读 + 离线单测 → 可升 pilot",
     },
 }
 

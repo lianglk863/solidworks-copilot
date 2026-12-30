@@ -143,6 +143,13 @@ except Exception as _e:  # pragma: no cover
     b123d_route = vlm_review = sw_native_ext = None
     _V40_IMPORT_ERR = repr(_e)
 
+# V4.1：SW 工程图派生视图 + 商用授权门禁
+try:
+    import sw_derived_views  # noqa: E402
+    import sw_license_gate  # noqa: E402
+except Exception:
+    sw_derived_views = sw_license_gate = None
+
 
 def _v40_unavailable():
     return {"ok": False, "status": "failed", "code": "V40_BACKEND_MISSING",
@@ -172,6 +179,20 @@ def tool_sw_native_features(spec=None, out_dir=None):
     if sw_native_ext is None:
         return _v40_unavailable()
     return sw_native_ext.native_features(spec or {}, out_dir=out_dir)
+
+
+def tool_sw_derived_view(spec=None, out_dir=None):
+    if sw_derived_views is None:
+        return _v40_unavailable()
+    return sw_derived_views.derived_views(spec or {}, out_dir=out_dir)
+
+
+def tool_license_check(item_id=None, commercial_use=True):
+    if sw_license_gate is None:
+        return {"ok": False, "status": "failed", "code": "LICENSE_GATE_MISSING"}
+    if item_id:
+        return sw_license_gate.check_commercial_use(item_id, commercial_use=commercial_use)
+    return sw_license_gate.audit()
 
 
 def _oss_unavailable():
@@ -1677,11 +1698,21 @@ TOOL_SPECS = [
          "out_dir": {"type": "string", "description": "输出目录"}},
          "required": ["spec"]}},
     {"name": "sw_native_features", "fn": tool_sw_native_features,
-     "description": "V4.0 SOLIDWORKS 2023 原生特征（verified）：op=sweep|loft|thread|cosmetic_thread 真机回读 Sweep/Blend/SweepThread/CosmeticThread 特征；rib/draft 未跑通返回 CAPABILITY_GAP。",
+     "description": "V4.1 SOLIDWORKS 2023 原生特征（verified）：op=sweep|loft|thread|cosmetic_thread|draft|rib_draft；draft 用 InsertMultiFaceDraft(mark1/2)，rib_draft 用原生草图+带拔模拉伸并冷重开回读拔模角。",
      "parameters": {"type": "object", "properties": {
-         "spec": {"type": "object", "description": "{op:'sweep'|'loft'|'thread'|'cosmetic_thread', size?:'M8', thread_depth_mm?}"},
+         "spec": {"type": "object", "description": "{op:'sweep'|'loft'|'thread'|'cosmetic_thread'|'draft'|'rib_draft', size?:'M8', angle_deg?:5.0, part_path?}"},
          "out_dir": {"type": "string", "description": "输出目录"}},
          "required": ["spec"]}},
+    {"name": "sw_derived_view", "fn": tool_sw_derived_view,
+     "description": "V4.1 SOLIDWORKS 2023 工程图派生视图（verified）：剖视 A-A / 局部放大 B / 向视 C，冷重开回读视图 Type=2/3/5。",
+     "parameters": {"type": "object", "properties": {
+         "spec": {"type": "object", "description": "{part_path?, views?:['section','detail','auxiliary'], template?, base_view_name?}"},
+         "out_dir": {"type": "string", "description": "输出目录"}}}},
+    {"name": "license_check", "fn": tool_license_check,
+     "description": "V4.1 商用许可与授权门禁（fail-closed）：列出禁止商用/须授权清单，或对单项返回 LICENSE_REQUIRED / UPSTREAM_LICENSE_BLOCKED 与授权路径。",
+     "parameters": {"type": "object", "properties": {
+         "item_id": {"type": "string", "description": "许可对象 id；不填则返回全量许可审计表"},
+         "commercial_use": {"type": "boolean", "description": "是否用于商业目的（默认 true，fail-closed）"}}}},
     {"name": "engine_parity", "fn": tool_engine_parity,
      "description": "双引擎一致性校验（pilot）：同一份 CadQuery 源码分别走纯 AST 翻译+cadcmd/1 主内核与隔离沙箱垫片，比较体积/包围盒相对差（阈值 0.005）；不一致 fail-closed 返回 PARITY_MISMATCH。",
      "parameters": {"type": "object", "properties": {

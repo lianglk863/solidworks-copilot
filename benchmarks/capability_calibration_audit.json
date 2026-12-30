@@ -1,0 +1,58 @@
+{
+ "capabilities_version": "4.1.0",
+ "rows": [
+  {
+   "id": "addin.licensed_modules",
+   "level": "blocked",
+   "title": "专业模块求解器调用（Simulation/Motion/Flow/Plastics/Inspection/TolAnalyst/DFMXpress/Visualize/Composer/Electrical/PCB/CAM/PDM/eDrawings）",
+   "evidence_len": 221,
+   "signals": {
+    "real_machine": true,
+    "recorded_run": false,
+    "offline_test": true,
+    "bench": false
+   },
+   "test_refs": [
+    "tests/test_v34_fab_motion.py",
+    "tests/test_v34_sw_full.py",
+    "tests/test_v57_v40_gap_closure.py"
+   ],
+   "test_refs_in_evidence": [],
+   "test_refs_missing": [],
+   "assert_lines": 215,
+   "need": {
+    "missing": "已安装专业模块（Simulation/Motion/Flow/Plastics 等）的商业许可激活与求解器调用",
+    "blocker": "sw_license_gate 审计 11 项 restricted；开源无解，commercial_use=True 一律 LICENSE_REQUIRED 且禁止自动放行",
+    "unlock_by": "权利方有效许可 + 至少一个求解器真机跑通并回读结果 → 可升 pilot"
+   },
+   "limitation": "需各自商业许可并由权利方授权后逐个真机激活验证；开源无法解锁，禁止商用与自动放行；仅提供 sw_addins list/load 与手动操作路径，以及 license_check 门禁"
+  },
+  {
+   "id": "drawing.dimxpert_center_symbols",
+   "level": "blocked",
+   "title": "中心线 / 中心符号线 / DimXpert 自动标注",
+   "evidence_len": 69,
+   "signals": {
+    "real_machine": true,
+    "recorded_run": false,
+    "offline_test": true,
+    "bench": false
+   },
+   "test_refs": [
+    "tests/test_v34_fab_motion.py",
+    "tests/test_v34_sw_full.py",
+    "tests/test_v57_v40_gap_closure.py"
+   ],
+   "test_refs_in_evidence": [],
+   "test_refs_missing": [],
+   "assert_lines": 215,
+   "need": {
+    "missing": "工程图中心线/中心符号线/DimXpert 自动标注的 SW2023 真机接入",
+    "blocker": "V4.1 仅解锁剖视/局部/向视（drawing.view_derived）；中心线/中心符号/DimXpert 未接入且无 L2 证据",
+    "unlock_by": "SW2023 真机生成特征并冷重开回读 + 离线单测 → 可升 pilot"
+   },
+   "limitation": "保持 CAPABILITY_GAP，不冒称支持；替代路径为 SOLIDWORKS 工程图手工标注或 manual_plan"
+  }
+ ],
+ "incomplete": 0
+}

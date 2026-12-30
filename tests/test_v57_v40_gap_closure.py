@@ -31,26 +31,28 @@ EVIDENCE = r"D:/deliverables/solidworks-copilot补齐/2026-12-29"
 
 
 def test_v40_version_and_capability_counts():
-    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "4.0.0"
-    assert agent_mcp.SERVER_VERSION == "4.0.0"
+    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "4.1.0"
+    assert agent_mcp.SERVER_VERSION == "4.1.0"
     m = capabilities.matrix()
-    assert m["counts"] == {"total": 69, "verified": 16, "stable": 15, "pilot": 35, "blocked": 3}
-    assert len(agent.TOOL_SPECS) == 55 and len(agent.tool_schemas()) == 55
+    assert m["counts"] == {"total": 74, "verified": 57, "stable": 15, "pilot": 0, "blocked": 2}
+    assert len(agent.TOOL_SPECS) == 57 and len(agent.tool_schemas()) == 57
     assert capabilities.validate()["ok"]
     c = capabilities.verify_contract()
-    assert c["ok"] and c["issues"] == [] and c["verified_with_evidence"] == 16
+    assert c["ok"] and c["issues"] == [] and c["verified_with_evidence"] == 57
 
 
 def test_v40_new_tools_registered_and_verified():
-    new_tools = ("b123d_code_route", "vlm_review", "sw_hole_wizard", "sw_native_features")
+    new_tools = ("b123d_code_route", "vlm_review", "sw_hole_wizard", "sw_native_features",
+                 "sw_derived_view", "license_check")
     names = {s["name"] if isinstance(s, dict) else s for s in agent.TOOL_SPECS}
     for t in new_tools:
         assert t in names
         assert capabilities.tool_level(t) == "verified"
-    for cid in ("model.sweep_loft", "model.hole_wizard", "model.threaded_hole", "review.visual_llm"):
+    for cid in ("model.sweep_loft", "model.hole_wizard", "model.threaded_hole", "review.visual_llm",
+                "model.rib_draft", "drawing.view_derived", "commercial.license_gate", "sandbox.wsl_docker"):
         assert capabilities.get(cid)["level"] == "verified"
     blocked = {e["id"] for e in capabilities.entries() if e.get("level") == "blocked"}
-    assert blocked == {"model.rib_draft", "drawing.view_derived", "addin.licensed_modules"}
+    assert blocked == {"addin.licensed_modules", "drawing.dimxpert_center_symbols"}
 
 
 def test_v40_build123d_route_ast_whitelist_and_benchmark(tmp_path):
@@ -69,8 +71,10 @@ def test_v40_vlm_normalize_fail_closed():
     assert out["defects"] == [] and out["confidence"] == 0.0
     out2, warns2 = vlm_review._normalize({"defects": "looks broken"})
     assert out2 is None and "DEFECTS_NOT_LIST" in warns2
+    # V4.1：渲染图不可证实的 crack 被确定性过滤，不再产生假高严重度
     out3, warns3 = vlm_review._normalize({"defects": [{"type": "crack", "severity": "high"}]})
-    assert out3["defects"][0]["severity"] == "high" and "CONFIDENCE_INVALID" in warns3
+    assert out3["defects"] == [] and "CONFIDENCE_INVALID" in warns3
+    assert out3["filtered_findings"][0]["code"] == "VLM_UNVERIFIABLE_FILTERED"
     assert vlm_review._extract_json("prefix {\"a\": 1} suffix") == {"a": 1}
 
 
@@ -78,8 +82,10 @@ def test_v40_sw_native_ext_constants_and_gap():
     assert sw_native_ext.SW_END_THROUGH_ALL == 1
     assert sw_native_ext.SW_FM_SWEEP_THREAD == 87
     assert sw_native_ext.ISO_COARSE["M8"] == (1.25, 6.8)
-    assert sw_native_ext.native_features({"op": "rib"})["code"] == "CAPABILITY_GAP"
-    assert sw_native_ext.native_features({"op": "draft"})["code"] == "CAPABILITY_GAP"
+    # V4.1：rib/draft 已由原生草图带拔模拉伸 + InsertMultiFaceDraft 落地，不再返回 CAPABILITY_GAP
+    assert callable(sw_native_ext.draft_native) and callable(sw_native_ext.rib_draft_native)
+    assert sw_native_ext.native_features({"op": "rib"})["code"] != "CAPABILITY_GAP"
+    assert sw_native_ext.native_features({"op": "draft"})["code"] != "CAPABILITY_GAP"
     assert sw_native_ext.threaded_hole({"size": "M99"})["code"] == "THREAD_SPEC_UNSUPPORTED"
 
 

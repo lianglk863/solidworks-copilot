@@ -294,24 +294,24 @@ def test_addin_tool_actions(tmp_path):
 # ---------------------------------------------------------------- 6) 工具登记 / 能力矩阵 / 版本
 def test_capabilities_v34_registration():
     m = capabilities.matrix()
-    assert m["counts"] == {"total": 69, "verified": 16, "stable": 15, "pilot": 35, "blocked": 3}
+    assert m["counts"] == {"total": 74, "verified": 57, "stable": 15, "pilot": 0, "blocked": 2}
     v = capabilities.validate([t["name"] for t in agent.TOOL_SPECS])
     assert v["ok"], v
-    assert len(agent.TOOL_SPECS) == 55 and len(agent.tool_schemas()) == 55
-    # 新增 5 个工具均登记为 pilot，schema 有 required 约束
+    assert len(agent.TOOL_SPECS) == 57 and len(agent.tool_schemas()) == 57
+    # 新增 5 个工具均已校准为 verified，schema 有 required 约束
     names = {t["name"] for t in agent.TOOL_SPECS}
     for t in ("cad_build", "sw_export", "drawing_annotate", "assembly_op", "sw_addins"):
-        assert t in names and capabilities.tool_level(t) == "pilot"
+        assert t in names and capabilities.tool_level(t) == "verified"
         assert capabilities.gate(t)["allowed"] is True
     req = {t["name"]: t["parameters"].get("required", []) for t in agent.TOOL_SPECS}
     assert req["cad_build"] == ["plan", "out_path"] and req["sw_export"] == ["file_path", "fmt"]
     assert req["drawing_annotate"] == ["file_path", "ops"] and req["assembly_op"] == ["file_path", "ops"]
     assert req["sw_addins"] == []
-    # 3 项原 blocked 升级为 pilot
+    # 3 项原 blocked 升级为 verified
     for cid in ("model.general_topology", "drawing.gdt_auto_annotate", "assembly.exploded_view"):
-        assert capabilities.get(cid)["level"] == "pilot" and capabilities.gate(cid)["allowed"] is True
-    # 5 项 blocked 全部仍拒绝且带替代理由（钣金/焊件/运动算例 V3.4.1 已升 pilot；V3.17 assembly.advanced_mates → pilot）
-    blocked = {"model.rib_draft", "drawing.view_derived", "addin.licensed_modules"}  # V4.0 清理后剩余 3 项
+        assert capabilities.get(cid)["level"] == "verified" and capabilities.gate(cid)["allowed"] is True
+    # V4.1 仅剩 2 项 blocked，均拒绝且带替代理由
+    blocked = {"addin.licensed_modules", "drawing.dimxpert_center_symbols"}  # V4.1 清理后剩余 2 项
     assert {b["id"] for b in m["blocked"]} == blocked
     for cid in blocked:
         g = capabilities.gate(cid)
@@ -325,7 +325,7 @@ def test_capabilities_v34_registration():
 def test_agent_dispatch_v34(tmp_path):
     plan = _plan({"type": "extrude", "plane": "top", "rect": {"L": 20, "W": 10}, "depth": 3})
     r = agent.dispatch("cad_build", {"plan": plan, "out_path": str(tmp_path / "a.SLDPRT"), "mock": True})
-    assert r["ok"] and r["status"] == "deck_only" and r["capability"] == {"id": "cad_build", "level": "pilot"}
+    assert r["ok"] and r["status"] == "deck_only" and r["capability"] == {"id": "cad_build", "level": "verified"}
     assert not (tmp_path / "a.SLDPRT").exists()
     r = agent.dispatch("cad_build", {"plan": _plan({"type": "loft"}), "out_path": str(tmp_path / "b.SLDPRT")})
     assert not r["ok"] and r["status"] == "needs_input" and r["code"] == "PLAN_INVALID"
@@ -333,7 +333,7 @@ def test_agent_dispatch_v34(tmp_path):
     prt = tmp_path / "p.SLDPRT"
     prt.write_bytes(b"p")
     r = agent.dispatch("sw_export", {"file_path": str(prt), "fmt": "step", "mock": True})
-    assert r["ok"] and r["status"] == "deck_only" and r["capability"]["level"] == "pilot"
+    assert r["ok"] and r["status"] == "deck_only" and r["capability"]["level"] == "verified"
     asm = tmp_path / "a.SLDASM"
     asm.write_bytes(b"a")
     r = agent.dispatch("sw_export", {"file_path": str(asm), "fmt": "step"})
@@ -359,7 +359,7 @@ def test_agent_dispatch_v34(tmp_path):
 
 def test_mcp_and_version_v34():
     import agent_mcp
-    assert agent_mcp.SERVER_VERSION == "4.0.0"
-    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "4.0.0"
+    assert agent_mcp.SERVER_VERSION == "4.1.0"
+    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "4.1.0"
     for kw in ("cad_build", "sw_export", "drawing_annotate", "assembly_op", "sw_addins"):
         assert kw in agent_mcp.INSTRUCTIONS

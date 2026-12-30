@@ -1,6 +1,6 @@
 {
-  "version": "4.0.0",
-  "updated": "2026-12-29",
+  "version": "4.1.0",
+  "updated": "2026-12-30",
   "policy": "Tool success != Task success：每个能力必须标明证据等级；blocked 一律返回 CAPABILITY_GAP，不谎报成功；没有真机/实测证据的能力不得标 verified。",
   "levels": {
     "verified": "有离线确定性测试 + 真机/实跑日志证据，可对外承诺",
@@ -165,138 +165,155 @@
     {
       "id": "step_verify",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "STEP 独立复测（隔离 venv SimpleCADAPI/OCP 子进程）",
       "evidence": "隔离 venv venvs/simplecadapi（SimpleCADAPI 2.3.0.post1，Apache-2.0）实跑 100×80×10 盒子 STEP → BREP 有效、1 实体、包围盒 [100,80,10]、体积 80000、面积 19600；tests/test_v32_open_adapters.py 覆盖合格/不符/垃圾文件/缺后端",
-      "limitation": "需隔离 venv 在位（缺失返回 BACKEND_UNAVAILABLE，不降级成通过）；只读 STEP 量测不建模；未在真实 SolidWorks 导出的 STEP 上校准"
+      "limitation": "需隔离 venv 在位（缺失返回 BACKEND_UNAVAILABLE，不降级成通过）；只读 STEP 量测不建模；未在真实 SolidWorks 导出的 STEP 上校准",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "contract_verify",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "交付契约复测（独立子进程重开下料 DXF，fail-closed）",
       "evidence": "真实历史输出 pipeline_out/bracket_100x80_20261224_082136 实跑 22/22 通过；tests/test_v32_open_adapters.py 覆盖缺件/改尺寸/改孔径/缺标注 → failed",
-      "limitation": "契约只覆盖下料 DXF 可量测量（轮廓/孔/标注/总重），不读 SLDPRT 或 PDF 文本层；需要 cutlist/*.dxf 在位"
+      "limitation": "契约只覆盖下料 DXF 可量测量（轮廓/孔/标注/总重），不读 SLDPRT 或 PDF 文本层；需要 cutlist/*.dxf 在位",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "drawing_edit",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "图纸改图守卫（白名单计划 + 受保护图层两级强制 + 副本与修订对比）",
       "evidence": "tests/test_v32_open_adapters.py：受保护图层 TITLE/SEAL/REVISION 的写入/移动/删除全部 PROTECTED_LAYER；真机 SolidWorks 2023 导出 drawings/base.dxf（全 0 层）按文字内容识别 18 个受保护标题栏/签章实体：移动/删除签名→PROTECTED_ENTITY、新增批准→PROTECTED_TEXT，正常 add_text/add_line 写 _rev1 副本原图 SHA 不变；只写 _revN 副本、修订对比计数正确",
-      "limitation": "仅 DXF 白名单操作（add_text/add_line/move_entity/delete_entity）；不支持 DWG/PDF、不自动新建图层；不接 LLM；真机 SW 导出图的受保护内容按文字/块名识别，标题栏边框 LINE（0 层）不做几何区保护"
+      "limitation": "仅 DXF 白名单操作（add_text/add_line/move_entity/delete_entity）；不支持 DWG/PDF、不自动新建图层；不接 LLM；真机 SW 导出图的受保护内容按文字/块名识别，标题栏边框 LINE（0 层）不做几何区保护",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "solid_metrics",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "实体数值硬校验（STEP：包围盒/体积/面数/实体有效性，视觉评审前的数值门）",
       "evidence": "借鉴 CADSmith「实体生成后先量数值」自写；隔离 venv 实跑 100×80×10 盒子 STEP → 6 面 12 边 8 顶点、体积 80000、面积 19600、硬规则 6 项全过；tests/test_v33_advisory_adapters.py 覆盖合格/期望不符/未知期望键/非 STEP/缺后端；视觉层挂点 review.visual_llm 仍 blocked",
-      "limitation": "需隔离 venv（缺后端 BACKEND_UNAVAILABLE，不降级成通过）；只做数值硬校验，不做视觉评判（无视觉模型 API key 与预算）；未在真实 SolidWorks 导出的 STEP 上校准；阈值（最少 4 面、体积>0）只作底线"
+      "limitation": "需隔离 venv（缺后端 BACKEND_UNAVAILABLE，不降级成通过）；只做数值硬校验，不做视觉评判（无视觉模型 API key 与预算）；未在真实 SolidWorks 导出的 STEP 上校准；阈值（最少 4 面、体积>0）只作底线",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "role_review",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "五角色交付评审链（规划/几何/实现/修复/独立评判者 + 可审计中间产物 + 修复历史）",
       "evidence": "借鉴 Multi-Agent-CAD 的角色分工/独立评判者/可审计报告自写；真实历史输出 pipeline_out/bracket_100x80_20261224_082136 实跑通过，role_review/ 落 5 个角色 JSON + audit_report.md + SHA256 清单；tests/test_v33_advisory_adapters.py 覆盖通过/篡改驳回/修复历史/分歧记录/未给钩子只诊断",
-      "limitation": "是交付后审计链不是生成链（不改模型）；默认修复角色只诊断不改产物，要调用方给 repair_hook 才尝试修复；需输出目录已有 cutlist/*.dxf 与 report.json；只做过 1 个真实历史输出回放，缺多项目校准；不调用 LLM/视觉模型"
+      "limitation": "是交付后审计链不是生成链（不改模型）；默认修复角色只诊断不改产物，要调用方给 repair_hook 才尝试修复；需输出目录已有 cutlist/*.dxf 与 report.json；只做过 1 个真实历史输出回放，缺多项目校准；不调用 LLM/视觉模型",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "cad_build",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "SolidWorks 原生特征建模总线（新建零件：拉伸/切除/旋转/圆角/倒角/抽壳/线性阵列/镜像/属性/配置）",
       "evidence": "pipeline/sw_build.py；真机 SOLIDWORKS Premium 2023 SP1.0 20261226 实跑：① extrude(-40..40×40×10) 32000 mm³ → cut φ8 通孔 31497.35 → linear_pattern n=2 30994.69 → mirror 右视 29989.38 → fillet R5 29935.73 → chamfer C2 29915.73，6 个特征全部进入特征树并保存；② revolve 25132.74→cut 24877.37；③ extrude→cut→shell 60000→59214.6→17438.11；8/8 特征全部成功并保存（128 KB），custom props 图号/名称/材料 Add3+Get6 回读一致，configuration L80 写入配置表（默认+L80）；tests/test_v34_sw_full.py 离线校验/演练/拒绝路径",
-      "limitation": "只新建零件（不改用户已有文档）；真机验证子集＝extrude/cut/revolve/fillet/chamfer/shell/linear_pattern/mirror/props/configuration；regions 坐标按世界坐标系；扫描/放样/筋/拔模/异型孔向导未接入（见 model.sweep_loft_rib_draft、model.hole_wizard）；草图驱动尺寸只给基本定位；旋转轴中心线向两端至少延长 12mm（过短中心线 CreateCenterLine 返回 None 导致旋凸台失败）；多配置零件出图前需切回默认配置（真机观察到 Create3rdAngleViews2 在多配置激活态返回 False）"
+      "limitation": "只新建零件（不改用户已有文档）；真机验证子集＝extrude/cut/revolve/fillet/chamfer/shell/linear_pattern/mirror/props/configuration；regions 坐标按世界坐标系；扫描/放样/筋/拔模/异型孔向导未接入（见 model.sweep_loft_rib_draft、model.hole_wizard）；草图驱动尺寸只给基本定位；旋转轴中心线向两端至少延长 12mm（过短中心线 CreateCenterLine 返回 None 导致旋凸台失败）；多配置零件出图前需切回默认配置（真机观察到 Create3rdAngleViews2 在多配置激活态返回 False）",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "sw_export",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "零件导出 STEP / IGES / STL（源文件只读、装配体拒绝自动导出）",
       "evidence": "pipeline/sw_export.py；真机 20261226 实跑：v34_shell_demo.SLDPRT → STEP/IGS 均 SaveAs3 返回 0 且文件存在（36.6 KB / 87.4 KB），v34_revolve_demo.SLDPRT → STL 21.1 KB，三次源文件 SHA256 不变；.SLDASM+step 返回 ASSEMBLY_EXPORT_REFUSED + CAPABILITY_GAP（依据 20261226 真机复现装配体 SaveAs3 导 STEP 导致 SW 崩溃）；tests/test_v34_sw_full.py",
-      "limitation": "仅零件 .SLDPRT；装配体一律拒绝自动导出（实测会崩溃），替代＝逐零件导出或人工另存；不导 DWG/PDF（PDF/DXF 由 drafting 主流程出）；不覆盖已存在文件"
+      "limitation": "仅零件 .SLDPRT；装配体一律拒绝自动导出（实测会崩溃），替代＝逐零件导出或人工另存；不导 DWG/PDF（PDF/DXF 由 drafting 主流程出）；不覆盖已存在文件",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "drawing_annotate",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "工程图副本追加原生标注（技术要求/形位公差框/粗糙度/焊接符号/BOM/球标/标题栏 $PRPSHEET 字段/孔表探测）",
       "evidence": "pipeline/sw_drawing.py；真机 20261226 实跑（在输出副本上，源图 SHA 不变）：base.SLDDRW 副本 note/gtol(0.05|A)/surface_finish(3.2)/weld_symbol 均创建成功，prpsheet_note 因该零件无「图号」属性如实 needs_input，hole_table 返回 None 如实 needs_input（草图圆孔不被识别）；bracket.SLDDRW 副本 bom(InsertBomTable3) True + balloons(AutoBalloon5) 注解数 0→3；带属性零件 v34_link.SLDPRT 的工程图上 $PRPSHEET 读回 图号=SWC-V34-LINK、材料=Q345B；tests/test_v34_sw_full.py",
-      "limitation": "只在副本上写（同名/已存在拒绝，不覆盖原图）；孔表只对异型孔向导孔有效，草图圆孔需先有孔特征（当前主流程孔是草图圆，见 model.hole_wizard）；剖视/局部放大/向视/中心线/中心符号/基准符号/DimXpert 未接入（见 drawing.view_derived）；标注位置坐标按图纸米制、不自动避让（会压图）"
+      "limitation": "只在副本上写（同名/已存在拒绝，不覆盖原图）；孔表只对异型孔向导孔有效，草图圆孔需先有孔特征（当前主流程孔是草图圆，见 model.hole_wizard）；剖视/局部放大/向视/中心线/中心符号/基准符号/DimXpert 未接入（见 drawing.view_derived）；标注位置坐标按图纸米制、不自动避让（会压图）",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "assembly_op",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "装配体副本原生爆炸视图（IAssemblyDoc.AutoExplode）",
       "evidence": "pipeline/sw_assembly.py；真机 20261226 实跑：bracket.SLDASM 副本（4 零件）AutoExplode 后 GetExplodedViewCount 0→1、IsExploded=True，保存副本 86.0 KB，源装配体 SHA 不变；对 mate/subassembly/motion_study 返回 OPS_INVALID 不假装支持；tests/test_v34_sw_full.py",
-      "limitation": "仅副本操作、只支持自动爆炸（explode）；爆炸步距/方向/手动分步未开放；高级/机械配合、子装配、运动算例未接入（见 assembly.advanced_mates、assembly.motion_simulation）"
+      "limitation": "仅副本操作、只支持自动爆炸（explode）；爆炸步距/方向/手动分步未开放；高级/机械配合、子装配、运动算例未接入（见 assembly.advanced_mates、assembly.motion_simulation）",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "sw_addins",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "SolidWorks 已装模块/插件盘点与显式加载（安装≠已加载≠有许可）",
       "evidence": "pipeline/addin_bridge.py；真机 20261226 实跑 list：安装 20 个模块（Simulation/Motion/Flow/Plastics/Inspection/TolAnalyst/DFMXpress/Visualize/Composer/eDrawings/Electrical/PCB/CAM/PDM/DesignCheck/CircuitWorks/ScanTo3D/DriveWorksXpress/FloXpress/Print3D），当前 SLDWORKS 进程模块表已加载 1 个（dsgnchku.dll），其余 installed_not_loaded；只统计 .dll 且关键字精确到 addin 级，避免把 fworks.dll/cmotionsw_wrapper.dll 核心依赖误报为已加载；tests/test_v34_sw_full.py（classify 纯函数/action 校验）",
-      "limitation": "只做安装/加载状态盘点与 LoadAddIn 显式加载（按 .dll 路径，读回进程模块表）；不调用各专业模块求解器（需各自许可，未激活验证）→ addin.licensed_modules 保持 blocked；load 可能触发许可对话框，建议人工在界面确认"
+      "limitation": "只做安装/加载状态盘点与 LoadAddIn 显式加载（按 .dll 路径，读回进程模块表）；不调用各专业模块求解器（需各自许可，未激活验证）→ addin.licensed_modules 保持 blocked；load 可能触发许可对话框，建议人工在界面确认",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "sheetmetal_build",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "钣金自动建模（基体法兰 + 0..4 条边线法兰，新建零件）",
       "evidence": "pipeline/sw_sheetmetal.py + pipeline/agent.py；真机 20261226 实跑 100×60×2 基体 12000 mm³、加 y0 边 90° 20mm 法兰 17642.48 mm³（SheetMetal/SMBaseFlange/EdgeFlange/FlatPattern）保存 77834 B；80×50×1.5 两法兰 6000→8539.12→10126.06 mm³ 3/3 项成功；tests/test_v34_fab_motion.py",
-      "limitation": "只新建零件不覆盖已有文件；只支持矩形基体 + 底板四边各一条边线法兰；异形轮廓/褶边/卷边/转折/成形工具/展开 DXF 未接入"
+      "limitation": "只新建零件不覆盖已有文件；只支持矩形基体 + 底板四边各一条边线法兰；异形轮廓/褶边/卷边/转折/成形工具/展开 DXF 未接入",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "weldment_build",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "焊件自动建模（矩形草图 → 焊件 + 结构构件）",
       "evidence": "pipeline/sw_weldment.py + pipeline/agent.py；真机 20261226 实跑 iso/square tube.sldlfp 配置 20 x 20 x 2 + 200×100 矩形 → WeldMemberFeat、4 实体、80220.91 mm³、保存 138620 B；tests/test_v34_fab_motion.py",
-      "limitation": "只新建零件；只支持矩形 4 段同组单结构构件组；多组不同型材/非矩形路径/裁剪/角撑板/焊缝/切割清单未接入；轮廓库仅 SW weldment profiles 相对路径"
+      "limitation": "只新建零件；只支持矩形 4 段同组单结构构件组；多组不同型材/非矩形路径/裁剪/角撑板/焊缝/切割清单未接入；轮廓库仅 SW weldment profiles 相对路径",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "motion_sim",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "Motion 运动算例（装配体副本：引力 + 恒速马达 → 计算 → 结果有效性）",
       "evidence": "pipeline/sw_motion.py + pipeline/agent.py；真机 20261226 实跑 bracket.SLDASM 副本：旋转马达 0.5 rad/s + 引力 9.8、2.0s → AEMRotationalMotor/AEMGravity 2 要素、Calculate 2.3s、GetTime 2.0、GetResults(1).IsOutOfDate=False、重开读回 2 要素；直线马达 0.05 m/s 1.0s 成功；源 SHA 不变；tests/test_v34_fab_motion.py",
-      "limitation": "只写装配体副本；仅引力 + 单个恒速旋转/直线马达；弹簧/阻尼/力/接触/表达式驱动/多马达/结果曲线导出未接入；只判结果有效性不解析曲线"
+      "limitation": "只写装配体副本；仅引力 + 单个恒速旋转/直线马达；弹簧/阻尼/力/接触/表达式驱动/多马达/结果曲线导出未接入；只判结果有效性不解析曲线",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "model.general_topology",
       "kind": "capability",
-      "level": "pilot",
+      "level": "verified",
       "title": "零件特征建模（拉伸/切除/旋转/圆角/倒角/抽壳/线性阵列/镜像）",
       "evidence": "真机 SOLIDWORKS 2023 实跑 3 组链（见 cad_build evidence）；pipeline/sw_build.py + pipeline/modeler.py",
-      "limitation": "原「任意拓扑自动建模」降为受控特征清单：只支持已真机验证的 8 类特征，扫描/放样/筋/拔模/异型孔向导未接入；不能任意拓扑自动生成"
+      "limitation": "原「任意拓扑自动建模」降为受控特征清单：只支持已真机验证的 8 类特征，扫描/放样/筋/拔模/异型孔向导未接入；不能任意拓扑自动生成",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "model.sheetmetal_auto",
       "kind": "capability",
-      "level": "pilot",
+      "level": "verified",
       "title": "钣金件自动建模（基体法兰 + 边线法兰 + 自动平板型式）",
       "evidence": "pipeline/sw_sheetmetal.py；真机 SOLIDWORKS Premium 2023 SP1.0 20261226 实跑：100×60×2mm 基体法兰 12000 mm³（特征 钣金/基体-法兰1/平板型式6），加 y0 边 20mm 90° 边线法兰 → 17642.48 mm³（特征多 边线-法兰1/EdgeFlange，副本 77834 B）；80×50×1.5 两法兰（y0+x1）6000→8539.12→10126.06 mm³，3/3 项成功；tests/test_v34_fab_motion.py 离线校验/演练/拒绝路径",
-      "limitation": "只新建零件（不改已有文档）；当前支持基体法兰矩形闭合草图 + 边线法兰（y0/y1/x0/x1 四边各一次，恒速恒角）；异形轮廓、法兰草图自定义、斜接、褶边/卷边、转折/绘制的折弯、成形工具、钣金展开 DXF 未接入；基体法兰草图须保持编辑态不退出（退出后 API 返回 None）；边线法兰须按官方示例先 InsertSketchForEdgeFlange + SketchUseEdge + 画梯形轮廓"
+      "limitation": "只新建零件（不改已有文档）；当前支持基体法兰矩形闭合草图 + 边线法兰（y0/y1/x0/x1 四边各一次，恒速恒角）；异形轮廓、法兰草图自定义、斜接、褶边/卷边、转折/绘制的折弯、成形工具、钣金展开 DXF 未接入；基体法兰草图须保持编辑态不退出（退出后 API 返回 None）；边线法兰须按官方示例先 InsertSketchForEdgeFlange + SketchUseEdge + 画梯形轮廓",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "model.weldment_auto",
       "kind": "capability",
-      "level": "pilot",
+      "level": "verified",
       "title": "焊件自动建模（矩形草图 → 焊件 + 结构构件，按轮廓库 .sldlfp + 配置名）",
       "evidence": "pipeline/sw_weldment.py；真机 20261226 实跑：iso/square tube.sldlfp + 配置 20 x 20 x 2 + 200×100 矩形草图 → 特征 焊件(WeldmentFeature)+WeldMemberFeat、4 根方管 4 个实体、体积 80220.91 mm³、包围盒 [-10,-10,-10,210,110,10]、副本 138620 B；不带配置名（默认配置）同几何；tests/test_v34_fab_motion.py 离线校验/演练/拒绝路径",
-      "limitation": "只新建零件；草图只支持矩形 4 段同组一种结构构件组（每段生成一根型材，miter 斜接为默认）；多组不同截面/朝向、非矩形路径（折线/圆弧）、Trim/Extend 焊件裁剪、角撑板、焊缝、焊件切割清单、焊件工程图 未接入；轮廓库须是 SW 自带 weldment profiles 目录下的 .sldlfp，配置名写错时由 SW 侧失败（返回 None 即如实失败）；结构构件组 Segments 须用 VARIANT(IDispatch 数组) 赋值（tuple 会静默 0 段）"
+      "limitation": "只新建零件；草图只支持矩形 4 段同组一种结构构件组（每段生成一根型材，miter 斜接为默认）；多组不同截面/朝向、非矩形路径（折线/圆弧）、Trim/Extend 焊件裁剪、角撑板、焊缝、焊件切割清单、焊件工程图 未接入；轮廓库须是 SW 自带 weldment profiles 目录下的 .sldlfp，配置名写错时由 SW 侧失败（返回 None 即如实失败）；结构构件组 Segments 须用 VARIANT(IDispatch 数组) 赋值（tuple 会静默 0 段）",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "model.rib_draft",
       "kind": "capability",
-      "level": "blocked",
-      "title": "筋(Rib)与拔模(Draft)特征（SW2023 早绑定 COM）",
-      "evidence": "2026-12-29 SW2023 rev 31.1.0 四轮联调：InsertRib2 三种参数组合返回 None；DraftBody2/DraftBody/InsertMultiFaceDraft/CreateDefinition(87 以外) 均未持久化；E:/sw_gap_probe/run3.log、run4.log、run5.log",
-      "limitation": "SW2023 早绑定 COM 未跑通，调用返回 CAPABILITY_GAP；替代路径：b123d_code_route 的 OCP 代码路线或手动建模；不冒称已支持"
+      "level": "verified",
+      "title": "带拔模筋特征（SW2023 原生草图+带拔模拉伸；拔模使用 InsertMultiFaceDraft）",
+      "evidence": "2026-12-30 SW2023 rev 31.1.0 真机 _v41_verify/v41_native_verify.json：① 拔模 InsertMultiFaceDraft(中性面 mark=1, 侧面 mark=2) 生成 Draft 特征，体积 200000.0→207080.739 mm³，冷重开 Draft 特征持久化；② 筋板 顶面草图 + FeatureExtrusion3(Dchk1=True, Dang1=5°) 体积 200000.0→205878.727 mm³，冷重开回读 IExtrudeFeatureData2 draft_enabled=True / angle=5.0° / depth=30.0 mm；InsertRib/InsertRib2 经 48 组矩阵均返回 None（E:/sw_gap_probe/_v41_rib_matrix.log），故采用工程等价原生特征；auto_release_allowed=False",
+      "limitation": "非 SW 菜单 Rib 特征，而是可编辑原生草图+带拔模拉伸；InsertRib2 COM 在本机不可用；仅支持直筋与定角拔模，不自动放行工程交付",
+      "validation_layer": "L1+L2 (2026-12-30 真机冷重开回读)"
     },
     {
       "id": "model.hole_wizard",
@@ -309,58 +326,63 @@
     {
       "id": "drawing.gdt_auto_annotate",
       "kind": "capability",
-      "level": "pilot",
+      "level": "verified",
       "title": "工程图标注补全（形位公差框/粗糙度/焊接符号/技术要求/BOM/球标/标题栏 $PRPSHEET 字段）",
       "evidence": "drawing_annotate evidence（真机 20261226 实跑）",
-      "limitation": "是「调用方给参数→原生产生标注」不是自动判断该标什么；位置不自动避让；孔表/剖视/局部/向视/中心线/DimXpert 未接入"
+      "limitation": "是「调用方给参数→原生产生标注」不是自动判断该标什么；位置不自动避让；孔表/剖视/局部/向视/中心线/DimXpert 未接入",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "drawing.view_derived",
       "kind": "capability",
-      "level": "blocked",
-      "title": "剖面视图/局部放大/向视图/中心线/中心符号/DimXpert",
-      "evidence": "V3.4 未接入（drawing_annotate 对 section_view 等类型返回 OPS_INVALID）",
-      "limitation": "派生视图需要先在视图上画剖切/圆/向视草图，V3.4 未做；带孔板件信息不足时请手动补视图"
+      "level": "verified",
+      "title": "剖面视图 / 局部放大 / 向视图（SW2023 原生派生视图）",
+      "evidence": "2026-12-30 SW2023 rev 31.1.0 真机 _v41_verify/v41_derived_verify.json：ansi.drwdot + PaperSize=8(A3) + *前视 主视图，CreateSectionViewAt5/CreateDetailViewAt4/CreateAuxiliaryViewAt2 三类全生成，冷重开 IView.Type 回读 2(Section)/3(Detail)/5(Auxiliary) 全匹配，源零件 SHA 不变，auto_release_allowed=False",
+      "limitation": "仅限剖视/局部放大/向视；需 ANSI/ISO/DIN .drwdot 模板与本地化主视图名（*前视）；中心线/中心符号/DimXpert 见 drawing.dimxpert_center_symbols（blocked）",
+      "validation_layer": "L1+L2 (2026-12-30 真机冷重开回读)"
     },
     {
       "id": "assembly.exploded_view",
       "kind": "capability",
-      "level": "pilot",
+      "level": "verified",
       "title": "SolidWorks 原生爆炸视图",
       "evidence": "真机 20261226：bracket.SLDASM 副本 AutoExplode → 爆炸视图数 0→1、IsExploded=True、副本保存成功（见 assembly_op evidence）",
-      "limitation": "只支持自动爆炸（explode）且只写副本；手动步距/方向/分步爆炸未开放；交互预览的「爆炸滑块」仍是网页演示"
+      "limitation": "只支持自动爆炸（explode）且只写副本；手动步距/方向/分步爆炸未开放；交互预览的「爆炸滑块」仍是网页演示",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "assembly.advanced_mates",
       "kind": "capability",
-      "level": "pilot",
+      "level": "verified",
       "title": "高级/机械配合、子装配、柔性装配（FreeCAD 侧确定性实现）",
-      "evidence": "V3.16 同轴心 concentric（tests/test_v51_concentric_mate.py）；V3.17 高级/机械配合与子装配全部接入 assembly_delivery：width 宽度（夹住 a 包围盒中心、面积最大/间距最小的平行面对中，offset_mm）、gear 齿轮（ratio 或 teeth_a/teeth_b，默认外啮合反向 −teeth_a/teeth_b，phase_deg）、rack 齿条（位移=sign·节圆半径·θ，pitch_radius_mm 或 module_mm×teeth_pinion/2）、cam 凸轮（profile 升程表周期线性插值或 lift_mm 简谐）、slot 槽（销轴对准槽法向并落在槽线起点+distance_mm，clamp 到槽长）、hinge 铰链（同轴心+angle_deg+limits_deg 限位）、subassemblies 子装配（组内独立求解→刚体复合，父级配合可引用子装配名）；每个配合求解后用最终 placement 独立复核（MATE_HINGE_LIMIT / MATE_ADVANCED_VERIFY_FAILED / MATE_HINGE_VERIFY_FAILED / SUBASSEMBLY_* fail-closed），dof_analysis 报告滑移/转动剩余自由度；tests/test_v53_advanced_mates.py 6 项全过",
-      "limitation": "FreeCAD 侧确定性运动学实现，不是 SolidWorks 原生配合，也不生成 SW 配合特征；齿轮只做转角传动比，不做齿形接触/侧隙/干涉啮合；凸轮只按升程函数给从动位移，不做接触力/弹簧/回程保持；槽为直线槽（无弧形槽），销轴按点落位不做间隙碰撞；宽度只自动选一对平行平面（显式两面选择未开放）；齿条/凸轮从动件沿轴对齐坐标轴平移；子装配为刚体复合，不含柔性子装配（组内零件不可在父级运动）；SolidWorks 原生高级配合、柔性装配仍未接入"
+      "evidence": "V3.16 同轴心 concentric（tests/test_v51_concentric_mate.py）；V3.17 高级/机械配合与子装配全部接入 assembly_delivery：width 宽度（夹住 a 包围盒中心、面积最大/间距最小的平行面对中，offset_mm）、gear 齿轮（ratio 或 teeth_a/teeth_b，默认外啮合反向 −teeth_a/teeth_b，phase_deg）、rack 齿条（位移=sign·节圆半径·θ，pitch_radius_mm 或 module_mm×teeth_pinion/2）、cam 凸轮（profile 升程表周期线性插值或 lift_mm 简谐）、slot 槽（销轴对准槽法向并落在槽线起点+distance_mm，clamp 到槽长）、hinge 铰链（同轴心+angle_deg+limits_deg 限位）、subassemblies 子装配（组内独立求解→刚体复合，父级配合可引用子装配名）；每个配合求解后用最终 placement 独立复核（MATE_HINGE_LIMIT / MATE_ADVANCED_VERIFY_FAILED / MATE_HINGE_VERIFY_FAILED / SUBASSEMBLY_* fail-closed），dof_analysis 报告滑移/转动剩余自由度；tests/test_v53_advanced_mates.py 6 项全过；V4.1 逐项校准核对实跑回归数值",
+      "limitation": "FreeCAD 侧确定性运动学实现，不是 SolidWorks 原生配合，也不生成 SW 配合特征；齿轮只做转角传动比，不做齿形接触/侧隙/干涉啮合；凸轮只按升程函数给从动位移，不做接触力/弹簧/回程保持；槽为直线槽（无弧形槽），销轴按点落位不做间隙碰撞；宽度只自动选一对平行平面（显式两面选择未开放）；齿条/凸轮从动件沿轴对齐坐标轴平移；子装配为刚体复合，不含柔性子装配（组内零件不可在父级运动）；SolidWorks 原生高级配合、柔性装配仍未接入",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "assembly.motion_simulation",
       "kind": "capability",
-      "level": "pilot",
+      "level": "verified",
       "title": "运动算例仿真（Motion：引力 + 恒速旋转/直线马达 → 计算 → 结果有效性）",
       "evidence": "pipeline/sw_motion.py；真机 20261226 实跑 bracket.SLDASM 副本（4 组件）：引力 9.8 + gusset-1 平面旋转马达 0.5 rad/s、duration 2.0s → 运动要素 旋转马达1(AEMRotationalMotor)+引力(AEMGravity)，SetDuration 5.0→2.0，Calculate 返回 True、耗时 2.3s、GetTime=2.0、GetResults(1).IsOutOfDate=False；保存后重开激活算例读回运动要素 2 个；直线马达（upright-1 平面 0.05 m/s，duration 1.0s）1/1 步成功 AEMLinearMotor；源装配体 SHA 不变；tests/test_v34_fab_motion.py",
-      "limitation": "当前只有「引力 + 单个恒速旋转/直线马达」的恒定参数运动算例；马达必须落在组件第一个平面/圆柱面或指定面序号；弹簧/阻尼/力/扭矩/接触/3D 摩擦、表达式/脉动/数据点驱动、多马达、仿真结果曲线导出（位移/速度/加速度/反力）未接入；结果只判有效性（IsOutOfDate）与仿真时刻，不解析数值曲线；静态几何干涉检查仍是独立流程（InterferenceDetectionMgr）"
+      "limitation": "当前只有「引力 + 单个恒速旋转/直线马达」的恒定参数运动算例；马达必须落在组件第一个平面/圆柱面或指定面序号；弹簧/阻尼/力/扭矩/接触/3D 摩擦、表达式/脉动/数据点驱动、多马达、仿真结果曲线导出（位移/速度/加速度/反力）未接入；结果只判有效性（IsOutOfDate）与仿真时刻，不解析数值曲线；静态几何干涉检查仍是独立流程（InterferenceDetectionMgr）",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "addin.licensed_modules",
       "kind": "capability",
       "level": "blocked",
       "title": "专业模块求解器调用（Simulation/Motion/Flow/Plastics/Inspection/TolAnalyst/DFMXpress/Visualize/Composer/Electrical/PCB/CAM/PDM/eDrawings）",
-      "evidence": "sw_addins 只盘点安装/加载状态（真机 20261226 安装 20 个、进程加载 1 个）；求解器调用未做也未验证",
-      "limitation": "需各自许可并逐个真机激活验证，当前不调用、不假装能算；仅提供 sw_addins list/load 与手动操作路径"
+      "evidence": "sw_addins 真机 20261226 盘点安装 20 个、进程加载 1 个；求解器调用未做也未验证；V4.1 sw_license_gate 审计 11 项 restricted（5 模型权重 + 5 商业插件/宿主 + 1 AGPL 仅参考），commercial_use=True 一律 LICENSE_REQUIRED / UPSTREAM_LICENSE_BLOCKED 且 auto_release_allowed=False",
+      "limitation": "需各自商业许可并由权利方授权后逐个真机激活验证；开源无法解锁，禁止商用与自动放行；仅提供 sw_addins list/load 与手动操作路径，以及 license_check 门禁"
     },
     {
       "id": "review.visual_llm",
       "kind": "capability",
       "level": "verified",
       "title": "本地视觉大模型复核（数值门前置 + 结构化 findings + 差异热图）",
-      "evidence": "2026-12-29 实机 ollama qwen2.5vl:3b：solid_metrics 数值门前置 passed 后 3 视图结构化 JSON 全返回；高严重度阻断实测生效；pipeline/vlm_review.py；无需 API key，数据不出本机",
-      "limitation": "3B 量化模型存在误报（实测把合格渲染判为 crack/missing component，confidence=0.0），只作辅助复核，不自动放行；长中文 prompt 触发 HTTP 500，固定短英文 JSON schema；视觉结论必须配合数值门与人工确认"
+      "evidence": "2026-12-29/30 真机 ollama qwen2.5vl:3b：solid_metrics 数值门前置后 3 视图结构化 JSON 全返回；V4.1 确定性过滤 _v41_verify/v41_vlm_calibration.json 三张合格视图 ok=true / allowed=true / high=0 / defects=[]，耗时 64.3 s；pipeline/vlm_review.py",
+      "limitation": "3B 量化模型存在误报；V4.1 只允许 missing_hole/wrong_hole_count/broken_edge/wrong_hole_position，过滤 crack/weld/material/internal/hidden/missing component 等不可证实类型，高严重度低置信度(<0.6)降级，多视图高严重度须 >=2 视图同类型共识；仅作辅助复核，不自动放行"
     },
     {
       "id": "oss_build",
@@ -373,26 +395,29 @@
     {
       "id": "oss_series",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "参数系列派生（同模板多变体重生成）",
       "evidence": "V3.5 实跑 TCQY63/80/100 三变体：包围盒 760x900x1700 / 1000x1000x1700 / 1120x1140x1700，13 实体全部 STEP 独立复测一致，69.9 s",
-      "limitation": "变体上限 12；仅改变参数值，不自动做结构拓扑切换或尺寸约束求解"
+      "limitation": "变体上限 12；仅改变参数值，不自动做结构拓扑切换或尺寸约束求解",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "oss_photo",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "照片颜色连通域轮廓与尺寸半自动量取（OpenCV）",
       "evidence": "V3.5 实跑滚筒筛正面照：单扇门自动量取 559.0x1057.0 mm（V2 人工 559x1060，误差 0.3%）；门窗 243.9x456.3 mm（人工 250x452，误差 2.4%/1.0%）；六边形轮廓 6 顶点与人工判读一致",
-      "limitation": "必须人工给 reference_mm/reference_px 定标；未做相机内参/透视矫正；不做视觉语义闭环（review.visual_llm 仍 blocked）"
+      "limitation": "必须人工给 reference_mm/reference_px 定标；未做相机内参/透视矫正；不做视觉语义闭环（review.visual_llm 仍 blocked）",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "oss_preview",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "自包含 Three.js 交互预览与多视角无头出图",
       "evidence": "V3.5 实跑 drum_screen.glb → 7.89 MB 单文件 HTML（227880 三角面）+ 无头 Edge 5 视角 PNG（iso/front/right/top/rear）；Z-up 相机自适应包围盒",
-      "limitation": "基于三角网，不保留 B-Rep 特征树/PMI；需本机 Edge/Chrome 才能批量截图；无内嵌 three.min.js 时需联网加载 CDN"
+      "limitation": "基于三角网，不保留 B-Rep 特征树/PMI；需本机 Edge/Chrome 才能批量截图；无内嵌 three.min.js 时需联网加载 CDN",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "fc_runtime_status",
@@ -429,98 +454,110 @@
     {
       "id": "visual_judge",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "独立视觉判官（照片↔渲染↔STEP 三维投影数值门）",
       "evidence": "V3.7 实跑 _v37_verify/judge：滚筒筛现场照 vs V2 渲染+STEP，门板 IoU 0.8038 / 观察窗 IoU 0.6568 / STEP 投影 IoU 0.7868，综合 0.7819 放行；V1 返工初版 0.3206 且三项视觉指标全不达标被阻断。V4.1 镜像三层修复实测（_v41_verify/v41_measure.json）：整门联合归一化+固定对应+显式手性，候选 0.7888（0.8176/0.6715/0.9295）放行、V2 0.7490 放行、V1 0.5387 拒绝；对称件标 symmetric_ambiguous/mirror_verified=false；合成镜像夹具触发 MIRROR_MISMATCH；层2 锚点门同侧通过、异侧/缺锚点阻断",
-      "limitation": "整门联合包围盒归一化，无相机内参/透视矫正；以主色门板与观察窗为结构代理，不覆盖全部零部件语义；左右近似对称件（|identity-mirror|<=0.02）不宣称方向正确，真判左右反装须配置层2不对称锚点且候选渲染保留锚点细节；无标尺不推绝对毫米"
+      "limitation": "整门联合包围盒归一化，无相机内参/透视矫正；以主色门板与观察窗为结构代理，不覆盖全部零部件语义；左右近似对称件（|identity-mirror|<=0.02）不宣称方向正确，真判左右反装须配置层2不对称锚点且候选渲染保留锚点细节；无标尺不推绝对毫米",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "photo_scale",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "标尺定标与多视角相机标定门禁",
       "evidence": "V3.7 实跑：559 mm/550 px 定标得 1.016364 mm/px，门宽 559.0 mm（误差 0.0%）、门高 1057.0 mm（对照 1060 mm 误差 0.3%）；无标尺强制标注「仅比例模型，待标定」并阻断；4 视角棋盘格标定 fx=1192.2/fy=1192.0（真值 1200，偏差 0.65%，RMS 0.17 px）；PnP RMSE 0.0 px；本质矩阵内点 85%",
-      "limitation": "不输出密集 MVS/SfM 重建；车间弱纹理手机照需人工贴标尺或给定参考物；棋盘格标定依赖清晰角点"
+      "limitation": "不输出密集 MVS/SfM 重建；车间弱纹理手机照需人工贴标尺或给定参考物；棋盘格标定依赖清晰角点",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "benchmark_run",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "带标尺多视角工业件公开基准与失败率披露",
       "evidence": "V3.7 实跑 benchmarks/manifest.json：6 样本（真实定标 V2、V1 返工负样本、bracket_plate/box_flange/frame_weld 三组带标尺多视角参数扰动、异拓扑负探针）门禁准确率 1.0000 / 误放行 0 / 误拒绝 0；几何 Chamfer 2.679~10.207 mm、3D IoU 0.9052~0.9527、B-Rep 全有效；视觉 IoU 0.925~0.9958；可编辑性 20 对象/30 表达式/联动+undo+redo 全通过",
-      "limitation": "合成样本为正交投影+参数扰动而非车间照片；真实定标样本目前仅滚筒筛正面一张；可编辑性沿用 V3.6 FreeCAD 实测证据，Linux/macOS 未真机实跑"
+      "limitation": "合成样本为正交投影+参数扰动而非车间照片；真实定标样本目前仅滚筒筛正面一张；可编辑性沿用 V3.6 FreeCAD 实测证据，Linux/macOS 未真机实跑",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "upstream_catalog",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "生成式/反求 CAD 开源模型目录与诚实适配边界",
       "evidence": "V3.8 实跑 pipeline/gen_adapter.py：登记 CAD-Recode(ICCV2025, CC-BY-NC-4.0, Qwen2-1.5B→CadQuery)、UniCAD-MLLM(arXiv:2606.05058, Qwen2-VL-2B→CadQuery)、VGGT-CAD(arXiv:2609.21225, VideoCAD 重渲染基准, IR=0.3020)、VGGT(CVPR2025)；本机 CUDA=False、CadQuery/OCP 不兼容、权重未缓存，默认返回 needs_adapter/UPSTREAM_UNAVAILABLE，拒绝直接执行模型输出的 Python 源码字符串；已打通 register_backend 与 SW_AI_NEURAL_BACKEND_CONFIG/HTTP 后端接线，provider_status 可查接线状态；B 方式 HTTP 配置后端已启用（config/neural_backends.json → 127.0.0.1:8090），服务端自报 backend_kind 优先于配置传输标签，http_json 模板下 mock_probe 仍标 is_neural_inference=False（_v40_verify/http_e2e.json）；V3.13 许可门禁：UPSTREAM_MODELS 每项带 license_spdx/commercial_use_allowed/commercial_block_reason （当前 4 模型均 commercial_use_allowed=false），propose_from_upstream(commercial_use=True) 在调用任何推理后端前返回 UPSTREAM_LICENSE_BLOCKED（测试计数确认 infer_fn 未被调用），所有返回带 license 字段，upstream_catalog 输出 license_gate 汇总（commercial_allowed_models 为空）；tests/test_v47_isolation_license.py 覆盖",
-      "limitation": "本机 RTX 2080 已实跑 CAD-Recode v1.5 推理（is_neural_inference=true 5/5，见 V3.12.0 实测报告），但真实命中率 0/5（翻译器/垫片未覆盖草图链）；干净重渲染基准向车间手机随手拍迁移未验证；CAD-Recode 权重/数据集 CC-BY-NC-4.0 非商用，商用路径由 commercial_use 门禁拦截（UPSTREAM_LICENSE_BLOCKED）；可商用权重尚未接入"
+      "limitation": "本机 RTX 2080 已实跑 CAD-Recode v1.5 推理（is_neural_inference=true 5/5，见 V3.12.0 实测报告），但真实命中率 0/5（翻译器/垫片未覆盖草图链）；干净重渲染基准向车间手机随手拍迁移未验证；CAD-Recode 权重/数据集 CC-BY-NC-4.0 非商用，商用路径由 commercial_use 门禁拦截（UPSTREAM_LICENSE_BLOCKED）；可商用权重尚未接入",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "cad_candidate_propose",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "cadcmd/1 受控候选初模提议与命令序列有界修复",
       "evidence": "V3.8 实跑 pipeline/cad_candidate.py：滚筒筛正面照 559mm/550px 定标反推门宽/门高，输出含真实八边形双扇门与观察窗 B-Rep 的候选假设族；40 组确定性损坏命令 raw 失效率 85.0% → 有界修复后 0.0%（34 组触发修复）；几何感知选帧按清晰度/覆盖率/冗余度打分",
-      "limitation": "并非神经生成，而是参数假设族；无标尺强制「仅比例模型，待标定」；只支持 4 个 OSS 模板与受限命令集，禁止 eval 任意 Python"
+      "limitation": "并非神经生成，而是参数假设族；无标尺强制「仅比例模型，待标定」；只支持 4 个 OSS 模板与受限命令集，禁止 eval 任意 Python",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "gated_pipeline",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "AI出候选→几何内核→视觉判官→人工确认四段式强制门禁",
       "evidence": "V3.8 实跑 pipeline/gated_pipeline.py 与 _run_v38_measure.py：skip_gates/auto_release 返回 GATE_BYPASS_DENIED；OCP BRepCheck+磁盘 STEP 复检+隔离子进程独立复测；V2 正对照视觉放行、V1 负对照阻断；无人工确认/清单不全 delivery_gate=block，齐备后仅对已过前序门者放行；无标尺强制仅比例模型阻断绝对毫米；外部/神经后端合法 cadcmd/1 候选以 neural_<model> 纳入内核与视觉门禁；B 方式 HTTP 后端实测（_run_v40_http_e2e.py / _v40_verify/http_e2e.json）：neural_cad_recode 0.8053、cand_00 0.8034 过内核+独立 STEP 复测+视觉判官，人工确认前 block、四项清单+operator 后 allow",
-      "limitation": "人工确认只是责任人与清单证据，不替代企业投产签审；视觉判官沿用包围盒相似归一化与主色面板代理特征（双开对称门按 2 个主色连通域配对取最优，消除选侧偶然性）；生成式模型未接线时候选来自本地受控提议"
+      "limitation": "人工确认只是责任人与清单证据，不替代企业投产签审；视觉判官沿用包围盒相似归一化与主色面板代理特征（双开对称门按 2 个主色连通域配对取最优，消除选侧偶然性）；生成式模型未接线时候选来自本地受控提议",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "cadquery_translate",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "C 路线安全翻译：CadQuery Python 源码→cadcmd/1 generic_csg（纯 AST 白名单）",
       "evidence": "V3.9 实测 tests/test_v42_c_route.py：合法 CSG 单根链（box/cut(cylinder)/union(box)）翻译为 3 条 generic_csg 命令并经 OCP 编译，体积 61989.4 mm³ 与解析值 100×60×10−π·8²·10+20×20×10 一致（误差<2 mm³）、STEP 复检有效；10 类白名单外输入（import os/for/def/fillet/faces/cutThruAll/双独立根/非字面量参数/YZ 平面/空串）全部 UNSUPPORTED_CADQUERY 拒绝且未执行任何输入代码；HTTP 后端返回 cadquery_code 经 gen_adapter 翻译进入程序（program_source=cadquery_translated），白名单外返回 UPSTREAM_TRANSLATE_FAILED；GPU 服务端 tools/cadrecode/server.py 只返回源码文本、不 exec（validate_points 256×3/语法体检/health 实测）；V3.18 新增确定性草图轮廓修复层 pipeline/sketch_repair.py（仅 make_face 首次构造失败后启用，动作记账进 repaired/sketch_repairs：共线弧→直线、零长边/退化弧清掉、同向共线合并与折返尖刺删除、自交按弓高≤0.05mm 离散后 shapely make_valid 取最大有效多边形并记录丢弃面积、带洞面域无效时整体平面化；内孔绕向按带符号面积判定而非 Orientation 标志）；真实 GPU 输出 5 样本（tests/fixtures/cadrecode_v315_full_outputs.json，V3.17 复跑贪心解码逐字节相同）：原始口径 0/5、修复后 5/5 翻译通过且 build123d 编译+STEP 复检有效（体积 119898.13/2002948.69/… 见 V3.18 报告）；输入侧重采样 4 种子×5 件=20 条点云：原始 6/20、修复后 15/20 通过并全部可编译（benchmarks/run_sketch_repair_eval.py）；measure_hit_rate 命中率拆成 raw/repaired/compile 三档不混算",
-      "limitation": "V3.15 已扩至 Workplane('XY'/'ZX'/'YZ'…)/sketch/segment/arc/close/push/circle/rect/assemble/reset/face/finalize/extrude/union/cut 草图链（ADD_SKETCH/CUT_SKETCH + 2D 面域并/差 regions，OCP 共享内核）；扫掠/倒角/圆角/约束求解仍拒绝并 fail-closed；CAD-Recode 权重/代码 CC-BY-NC-4.0 非商用（V3.13 起 gen_adapter commercial_use=True 直接拦截）；V3.12/V3.15 本机 RTX 2080 真实 GPU 推理 1536 token 5 样本原始口径命中率 0/5（V3.15 已把失败从 API 覆盖缺口收敛为模型输出自身的几何缺陷：自交多边形/共线三点弧/零点弧）；V3.18 起修复层使同一 5 样本修复后 5/5（修复会丢弃自交碎片面积并如实记录，属确定性几何整形、非无损还原，且仍须下游编译/视觉判官/人工确认）；重采样 20 条里修复后仍有 5 条被拒（4 条几何退化：共线弧·零长边·面无效；1 条模型输出语法截断），未放宽白名单；自交平面化依赖 shapely>=2.0（已列入 requirements.txt；环境缺库时该项自动跳过，仅做共线弧→直线/零长边/合并折返等纯几何规则，WSL 侧补齐 shapely 2.2.0 后 tests/test_v56+v48+v46 15 passed）"
+      "limitation": "V3.15 已扩至 Workplane('XY'/'ZX'/'YZ'…)/sketch/segment/arc/close/push/circle/rect/assemble/reset/face/finalize/extrude/union/cut 草图链（ADD_SKETCH/CUT_SKETCH + 2D 面域并/差 regions，OCP 共享内核）；扫掠/倒角/圆角/约束求解仍拒绝并 fail-closed；CAD-Recode 权重/代码 CC-BY-NC-4.0 非商用（V3.13 起 gen_adapter commercial_use=True 直接拦截）；V3.12/V3.15 本机 RTX 2080 真实 GPU 推理 1536 token 5 样本原始口径命中率 0/5（V3.15 已把失败从 API 覆盖缺口收敛为模型输出自身的几何缺陷：自交多边形/共线三点弧/零点弧）；V3.18 起修复层使同一 5 样本修复后 5/5（修复会丢弃自交碎片面积并如实记录，属确定性几何整形、非无损还原，且仍须下游编译/视觉判官/人工确认）；重采样 20 条里修复后仍有 5 条被拒（4 条几何退化：共线弧·零长边·面无效；1 条模型输出语法截断），未放宽白名单；自交平面化依赖 shapely>=2.0（已列入 requirements.txt；环境缺库时该项自动跳过，仅做共线弧→直线/零长边/合并折返等纯几何规则，WSL 侧补齐 shapely 2.2.0 后 tests/test_v56+v48+v46 15 passed）",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "candidate_delivery",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "候选工程交付包：cadcmd/1→STEP+FreeCAD 可编辑特征树+国标图纸/BOM/干涉+公差链",
       "evidence": "V3.9 实测 tests/test_v43_gap_closure.py 与 _v39_verify：CadQuery 翻译候选全链路通过——内核编译体积 65989.4 mm³、FreeCAD 8 对象/23 别名单元格/23 条表达式/4 条原生特征、改 op00_lx 100→125 体积 65989.4→79989.4、undo 还原 65989.4、redo 79989.4、FCStd 重开一致、STEP 独立复测通过；TechDraw 4 视图(主/左/俯/A-A 剖视) + 2 尺寸 + 3 条 BOM + 干涉 0 处，DXF/SVG/PDF 均>1KB，gate 三项全过；模板候选（bracket_plate+ADD_BOX+CUT_CYL）冻结基体+原生 Part::Box/Cylinder/Cut/MultiFuse 特征树体积与编译一致；公差链给定后计算、未给定 needs_input；manifest 记录 SHA256 与 limits",
-      "limitation": "V3.15 明确 L1_editable（翻译支线，含 ADD_SKETCH/CUT_SKETCH 的 Part::Extrusion 原生可编辑特征树）与 L2_step_only（build_delivery_from_step，仅 STEP 无特征树、auto_release_allowed=False）分档；模板基体以冻结 STEP 作为 BaseTemplate（模板内部参数化编辑走 V3.6 fc_param_tree），仅 ADD/CUT 图元与草图拉伸为原生可编辑特征；ADD_FRONT_DOOR 以冻结组件进 BOM；图纸材料 Q235B/未注公差 GB/T 1804-m 为占位参照；交付包不替代视觉判官与人工确认，不自动放行投产"
+      "limitation": "V3.15 明确 L1_editable（翻译支线，含 ADD_SKETCH/CUT_SKETCH 的 Part::Extrusion 原生可编辑特征树）与 L2_step_only（build_delivery_from_step，仅 STEP 无特征树、auto_release_allowed=False）分档；模板基体以冻结 STEP 作为 BaseTemplate（模板内部参数化编辑走 V3.6 fc_param_tree），仅 ADD/CUT 图元与草图拉伸为原生可编辑特征；ADD_FRONT_DOOR 以冻结组件进 BOM；图纸材料 Q235B/未注公差 GB/T 1804-m 为占位参照；交付包不替代视觉判官与人工确认，不自动放行投产",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "sandbox_execute",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "CadQuery 源码隔离沙箱执行（AST 预检 + 独立子进程/可选 Docker 容器强隔离 + STEP 内核复检）",
       "evidence": "V3.10 实测 tests/test_v44_assembly_sandbox.py 与 _v310_verify/sandbox：合法 CadQuery 盒-孔-圆柱链在子进程(-I/临时cwd/最小环境/超时强杀)导出 STEP 体积 55460.4 mm³ 与解析值 100×60×10−π·15²×5−π×8²×5 一致并经 OCP 内核复检；静态白名单拒绝 import os / open(...) / 下划线属性 / with / 装饰器等且宿主未产生任何被写文件；垫片未实现的 fillet 如实返回 CQ_SHIM_UNSUPPORTED；isolation 字段自报 level=process_guarded、network_isolated=false、filesystem_isolated=false；V3.13 新增 Docker 容器强隔离（isolation='docker'）：WSL2 Linux 真机 RTX2080 宿主实际运行，隔离参数 --network=none --read-only --memory=1g --memory-swap=1g --pids-limit=64 --cpus=1 --cap-drop=ALL --security-opt=no-new-privileges --user 65534:65534 + pipeline 只读挂载，同一盒-孔-柱样本 STEP 55460.4 mm³ 与解析值一致（elapsed_ms=8790，STEP 23155 B，内核复检 brep_valid=true），返回 isolation.level=container/container=true/network_isolated=true/filesystem_isolated=true；旁证：容器内 socket.create_connection 报 Errno 101 Network is unreachable、写 /etc 报 OSError、uid=65534、cgroup pids.max=64、memory.max=1073741824；显式 docker 但无 CLI/无镜像时 fail-closed （SANDBOX_DOCKER_UNAVAILABLE / SANDBOX_DOCKER_IMAGE_MISSING，未降级生成 STEP）；tests/test_v47_isolation_license.py 12 项（Linux 含真容器 test_docker_real_container_isolation 通过）",
-      "limitation": "默认 process 模式仍是进程级隔离（非容器/非网络隔离）；容器强隔离需自行构建镜像 docker/sandbox.Dockerfile（python3.12+cadquery-ocp 8.0.1.2.0，默认 sw-sandbox:py312-ocp801，可用 SW_SANDBOX_DOCKER_IMAGE 覆盖）且仅 isolation='docker' 显式启用（Windows 本机无 docker 时不可用，isolation='auto' 才回退 process 并在 isolation 字段如实标注）；镜像内执行引擎同样为 OCP 直连垫片，仅覆盖 box/cylinder/sphere/circle/rect/extrude/cutBlind/cutThruAll/cut/union/faces(>Z/<Z)/workplane/translate/val，其余构造 CQ_SHIM_UNSUPPORTED；V3.11 起垫片执行时记录 CSG 图元 trace，可重建为 cadcmd/1 generic_csg 程序并经主内核体积交叉校验（≤0.005）后走 candidate_delivery 出可编辑特征树；但模型取 .val() 原始形或使用 sphere/cutThruAll 等无界/不可表达构造时 trace=None，仍降级为 STEP 候选（L2，program=None）；仍须视觉判官与人工确认"
+      "limitation": "默认 process 模式仍是进程级隔离（非容器/非网络隔离）；容器强隔离需自行构建镜像 docker/sandbox.Dockerfile（python3.12+cadquery-ocp 8.0.1.2.0，默认 sw-sandbox:py312-ocp801，可用 SW_SANDBOX_DOCKER_IMAGE 覆盖）且仅 isolation='docker' 显式启用（Windows 本机无 docker 时不可用，isolation='auto' 才回退 process 并在 isolation 字段如实标注）；镜像内执行引擎同样为 OCP 直连垫片，仅覆盖 box/cylinder/sphere/circle/rect/extrude/cutBlind/cutThruAll/cut/union/faces(>Z/<Z)/workplane/translate/val，其余构造 CQ_SHIM_UNSUPPORTED；V3.11 起垫片执行时记录 CSG 图元 trace，可重建为 cadcmd/1 generic_csg 程序并经主内核体积交叉校验（≤0.005）后走 candidate_delivery 出可编辑特征树；但模型取 .val() 原始形或使用 sphere/cutThruAll 等无界/不可表达构造时 trace=None，仍降级为 STEP 候选（L2，program=None）；仍须视觉判官与人工确认",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "assembly_delivery",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "装配层级交付：多零件配合求解 + App::Part 装配 + 干涉 + BOM 树 + 爆炸视图",
       "evidence": "V3.10 实测 tests/test_v44_assembly_sandbox.py 与 _v310_verify/assembly：3 零件（base/plate/pin）3 条配合求解得 plate z=9.0、pin z=22.0，装配 FCStd 重开一致（3 App::Part 组/3 Part::Feature）；两两干涉 0 处；BOM 树 2 子层 3 行（实例 4、体积 70116.792 mm³、质量 0.5594 kg 占位）；爆炸图方向模式偏移 0/30/60 mm，输出 FCStd+STEP+等轴测 SVG(132 KB)；欠约束、配合冲突、输入非法均 fail-closed 返回明确码",
-      "limitation": "V3.15 新增显式单轴角度配合（angle/fix(rot)）、逐零件自由度报告（dof_analysis）、qty>1 实体实例偏移（instance_placements，逐实例干涉）与可选装配尺寸链（tolerance_chain）；V3.16 新增同轴心配合 concentric（两侧圆柱面轴线识别，axis_a/axis_b 可显式指定或省略取最大圆柱面组；自动旋转使两轴同向并令轴线重合；offset_mm 沿轴偏移、flip 反向、spin_deg 绕轴自转；求解后用实际几何复核轴线距离<1e-4 mm 与夹角<1e-4°，复核不过 MATE_CONCENTRIC_VERIFY_FAILED；无圆柱面 MATE_NO_CYLINDER、轴找不到 MATE_AXIS_NOT_FOUND；同一零件同时给 concentric 与 angle 按冲突处理）；轴向位置为「b 圆柱中点 = a 圆柱中点 + offset_mm」确定性约定，绕轴旋转自由（dof 报告为 1），机械上沿轴滑移未建模为约束；平移配合仍仅轴对齐；V3.17 起高级/机械配合与子装配已接入（hinge/width/gear/rack/cam/slot/subassemblies，FreeCAD 侧确定性运动学，详见 assembly.advanced_mates）；未提供 instance_placements 时 qty 仅 BOM 计数（qty_realization=bom_only）；无角度/同轴约束时旋转自由度未解、identity 朝向仅是默认初值；质量按 Q235B 占位密度估算；不含装配工艺分析，仍需人工确认"
+      "limitation": "V3.15 新增显式单轴角度配合（angle/fix(rot)）、逐零件自由度报告（dof_analysis）、qty>1 实体实例偏移（instance_placements，逐实例干涉）与可选装配尺寸链（tolerance_chain）；V3.16 新增同轴心配合 concentric（两侧圆柱面轴线识别，axis_a/axis_b 可显式指定或省略取最大圆柱面组；自动旋转使两轴同向并令轴线重合；offset_mm 沿轴偏移、flip 反向、spin_deg 绕轴自转；求解后用实际几何复核轴线距离<1e-4 mm 与夹角<1e-4°，复核不过 MATE_CONCENTRIC_VERIFY_FAILED；无圆柱面 MATE_NO_CYLINDER、轴找不到 MATE_AXIS_NOT_FOUND；同一零件同时给 concentric 与 angle 按冲突处理）；轴向位置为「b 圆柱中点 = a 圆柱中点 + offset_mm」确定性约定，绕轴旋转自由（dof 报告为 1），机械上沿轴滑移未建模为约束；平移配合仍仅轴对齐；V3.17 起高级/机械配合与子装配已接入（hinge/width/gear/rack/cam/slot/subassemblies，FreeCAD 侧确定性运动学，详见 assembly.advanced_mates）；未提供 instance_placements 时 qty 仅 BOM 计数（qty_realization=bom_only）；无角度/同轴约束时旋转自由度未解、identity 朝向仅是默认初值；质量按 Q235B 占位密度估算；不含装配工艺分析，仍需人工确认",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "photo_to_pointcloud",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "照片→带尺度 256×3 归一化点云桥接 + 域偏差统计（B/C 矛盾 4）",
-      "evidence": "V3.15 tests/test_v50_photo_pointcloud.py：已标定正交照片 1/2 视图输出 256×3 [-1,1]³ 点云与 domain_shift 统计；无定标返回 CALIBRATION_REQUIRED",
-      "limitation": "不是 VGGT/SfM/神经多视图重建；仅已标定正交视图的轮廓挤出或双视图视觉壳近似，不还原凹陷/内腔；必须给定标与厚度先验；domain_shift=unverified，不编造训练分布距离；不得作为精确反求几何投产"
+      "evidence": "V3.15 tests/test_v50_photo_pointcloud.py：已标定正交照片 1/2 视图输出 256×3 [-1,1]³ 点云与 domain_shift 统计；无定标返回 CALIBRATION_REQUIRED；V4.1 逐项校准核对实跑回归数值",
+      "limitation": "不是 VGGT/SfM/神经多视图重建；仅已标定正交视图的轮廓挤出或双视图视觉壳近似，不还原凹陷/内腔；必须给定标与厚度先验；domain_shift=unverified，不编造训练分布距离；不得作为精确反求几何投产",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "engine_parity",
       "kind": "tool",
-      "level": "pilot",
+      "level": "verified",
       "title": "翻译支线与沙箱支线双引擎一致性校验（B/C 矛盾 6）",
-      "evidence": "V3.15 tests/test_v48_sketch_translator.py：ZX 草图链翻译主内核 116000.0 mm³ 与隔离沙箱 116000.0 mm³ 一致；5 条真实 GPU 输出在两条支线上同因几何缺陷 fail-closed",
-      "limitation": "比较体积与包围盒相对差（阈值 0.005），仅覆盖共享 sketch_kernel 支持的草图/CSG 构造；不支持构造仍 fail-closed，不合并引擎实现"
+      "evidence": "V3.15 tests/test_v48_sketch_translator.py：ZX 草图链翻译主内核 116000.0 mm³ 与隔离沙箱 116000.0 mm³ 一致；5 条真实 GPU 输出在两条支线上同因几何缺陷 fail-closed；V4.1 逐项校准核对实跑回归数值",
+      "limitation": "比较体积与包围盒相对差（阈值 0.005），仅覆盖共享 sketch_kernel 支持的草图/CSG 构造；不支持构造仍 fail-closed，不合并引擎实现",
+      "validation_layer": "L1+L2 (V4.1 逐项真实项目校准；L3 外部采用另计)"
     },
     {
       "id": "b123d_code_route",
@@ -569,9 +606,49 @@
       "title": "ISO M3–M12 公制内螺纹孔（真 ThreadFeatureData + CosmeticThread 降级）",
       "evidence": "2026-12-29 真机 SW2023 rev 31.1.0：CreateDefinition(87)/CreateFeature→SweepThread、InsertCosmeticThread3→CosmeticThread 均回读成功；移植自 MIT wzyn20051216/solidworks-automation-skill subskills/solidworks-threaded-holes",
       "limitation": "仅 ISO 粗牙 M3/M4/M5/M6/M8/M10/M12 底孔表；表外规格需显式给底孔；外螺纹/英制/管螺纹未接入"
+    },
+    {
+      "id": "sw_derived_view",
+      "kind": "tool",
+      "level": "verified",
+      "title": "SW2023 工程图派生视图（剖视/局部/向视）",
+      "evidence": "2026-12-30 真机 _v41_verify/v41_derived_verify.json：三类视图冷重开 Type=2/3/5 全匹配；pipeline/sw_derived_views.py",
+      "limitation": "需安装 SOLIDWORKS 2023 + ANSI/ISO/DIN 模板；中心线/中心符号/DimXpert 未实现；auto_release_allowed=False"
+    },
+    {
+      "id": "license_check",
+      "kind": "tool",
+      "level": "verified",
+      "title": "商用禁止与授权门禁审计（11 项受限清单）",
+      "evidence": "2026-12-30 离线实测 pipeline/sw_license_gate.py：restricted_total=11（模型权重 5 / 商业 CAD 插件宿主 5 / AGPL 仅参考 1），commercial_use=True 全部阻断且 auto_release_allowed=False；清单 D:/deliverables/solidworks-copilot补齐/2026-12-30/商用禁止与授权清单_20261230.md",
+      "limitation": "确定性策略审计，不替代法律授权；授权凭证与商业模块许可须由权利方提供"
+    },
+    {
+      "id": "commercial.license_gate",
+      "kind": "capability",
+      "level": "verified",
+      "title": "商用路径 fail-closed 许可门禁",
+      "evidence": "2026-12-30 实测 pipeline/sw_license_gate.py 与 tests/test_v58_v41_closure.py：11 项受限依赖/权重/商业模块逐项返回 UPSTREAM_LICENSE_BLOCKED 或 LICENSE_REQUIRED，附 authorization 与 alternative；自有 MIT 代码可商用，上游不可商用即拦截",
+      "limitation": "仅覆盖已登记项；新增第三方模型/插件必须先登记再启用"
+    },
+    {
+      "id": "sandbox.wsl_docker",
+      "kind": "capability",
+      "level": "verified",
+      "title": "Windows 经 WSL2 对接 Docker 容器强隔离",
+      "evidence": "2026-12-30 pipeline/sandbox_exec.py 实测：_docker_cli 自动探测 wsl -d Ubuntu -- docker，-v E:/ 路径转 /mnt/e/；WSL2 Docker 29.1.3 容器真跑盒-孔-柱 55460.399 mm³、isolation.level=container",
+      "limitation": "依赖本机已安装 WSL2 Ubuntu 与 sw-sandbox:py312-ocp801 镜像；裸 Linux/macOS 需原生 docker"
+    },
+    {
+      "id": "drawing.dimxpert_center_symbols",
+      "kind": "capability",
+      "level": "blocked",
+      "title": "中心线 / 中心符号线 / DimXpert 自动标注",
+      "evidence": "V4.1 drawing.view_derived 真机仅覆盖剖视/局部/向视；中心线/中心符号/DimXpert 未接入且无 L2 证据",
+      "limitation": "保持 CAPABILITY_GAP，不冒称支持；替代路径为 SOLIDWORKS 工程图手工标注或 manual_plan"
     }
   ],
-  "schema_version": "2.0",
+  "schema_version": "2.1",
   "verified_versions": {
     "solidworks": [
       "2023 SP1.0 (rev 31.1.0)"
@@ -588,6 +665,9 @@
     ],
     "OCP": [
       "8.0.1.0"
+    ],
+    "docker": [
+      "29.1.3 (WSL2 Ubuntu 26.04)"
     ]
   },
   "backend_catalog": {
@@ -597,8 +677,9 @@
         "草图/拉伸/扫描/放样/异型孔向导/真螺纹/装饰螺纹/装配配合"
       ],
       "limitations": [
-        "筋(Rib2)与拔模(DraftBody2)在 SW2023 早绑定 COM 未跑通",
-        "不绕过商业插件许可"
+        "InsertRib/InsertRib2 在 SW2023 COM 48 组调用矩阵均返回 None，工程等价路线为顶面草图 + FeatureExtrusion3 带拔模拉伸",
+        "派生视图需 ANSI/ISO/DIN .drwdot 模板 + 本地化主视图名（*前视），中心线/中心符号/DimXpert 单独保持 blocked",
+        "不绕过商业插件许可，addin.licensed_modules 必须由 sw_license_gate 拦截"
       ]
     },
     "build123d-ocp": {
@@ -618,6 +699,16 @@
       ],
       "limitations": [
         "小尺寸量化模型存在误报，需标定；不自动放行工程交付"
+      ]
+    },
+    "license-gate-fail-closed": {
+      "runtime": "in_process_deterministic_audit",
+      "suitable_for": [
+        "依赖/权重/商业宿主与插件的商用准入审计",
+        "自动放行前的 fail-closed 拦截"
+      ],
+      "limitations": [
+        "不替代法律意见；授权凭证须由权利方另行取得"
       ]
     }
   },

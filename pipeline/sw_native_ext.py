@@ -14,7 +14,14 @@
 - CreateDefinition(87)/CreateFeature → SweepThread 真螺纹
 - InsertCosmeticThread3 → CosmeticThread 特征
 
-不做的事：筋(Rib2)/拔模(DraftBody2) 在 SW2023 早绑定 COM 未跑通，如实返回 CAPABILITY_GAP；
+V4.1 补齐：
+- 拔模：InsertMultiFaceDraft 用中性面 mark=1、待拔模面 mark=2，生成原生 Draft 特征；
+- 筋+拔模：InsertRib/InsertRib2 在 SW2023 COM 48 组调用矩阵均返回 None（原生 API 不可用），
+  改用「顶面草图 + FeatureExtrusion3 带 Dchk1/Dang1 拔模」构造原生可编辑带拔模筋特征，
+  冷重开经 IExtrudeFeatureData2.GetDraftWhileExtruding/GetDraftAngle 回读验证；
+- 工程图派生视图：ANSI/ISO 模板 + 本地化视图名 + Select4 选中草图线段 →
+  CreateSectionViewAt5 / CreateDetailViewAt4 / CreateAuxiliaryViewAt2（见 sw_derived_views.py）。
+
 不修改源文件，只在副本或新建零件上操作，返回特征树回读证据与源 SHA 复核。
 """
 import hashlib
@@ -256,14 +263,157 @@ def hole_wizard(spec=None, out_dir=None):
         return _fail("HOLE_WIZARD_ERROR", repr(e)[:300])
 
 
+def draft_native(spec=None, out_dir=None):
+    """V4.1 原生拔模：中性面 mark=1 + 待拔模侧 faces mark=2 → InsertMultiFaceDraft → Draft 特征。"""
+    spec = spec or {}
+    odir = os.path.abspath(out_dir or spec.get("out_dir") or os.path.join(ROOT, "_v41_verify", "draft"))
+    os.makedirs(odir, exist_ok=True)
+    angle_deg = float(spec.get("angle_deg", 5.0))
+    src = spec.get("part_path")
+    try:
+        sw = _connect()
+        if src and os.path.isfile(src):
+            dst, src_sha, err = _copy_source(src, odir)
+            if err:
+                return _fail(err, "源文件复制失败或拒绝覆盖源文件")
+            opened = _open_or_new(sw, dst)
+            doc = _typed("IModelDoc2", opened[0] if isinstance(opened, tuple) else opened)
+        else:
+            src_sha, dst = None, None
+            doc = _typed("IModelDoc2", sw.NewPart())
+            _make_block(doc, float(spec.get("w", 0.1)), float(spec.get("h", 0.1)),
+                        float(spec.get("t", 0.02)))
+        v0 = float(_v(doc, "GetMassProperties")[3])
+        faces = _faces(doc)
+        top = None; sides = []
+        for x in faces:
+            p = x["params"] or []
+            if len(p) < 6:
+                continue
+            if abs(p[2]) > 0.9 and p[5] > float(spec.get("t", 0.02)) * 0.75:
+                top = x["face"]
+            elif abs(p[2]) < 0.1:
+                sides.append(x["face"])
+        if top is None or not sides:
+            return _fail("DRAFT_GEOMETRY_MISSING", "未找到中性面或待拔模侧面")
+        _v(doc, "ClearSelection2", True)
+        _select(top, False, 1)
+        for f in sides:
+            _select(f, True, 2)
+        fm = _typed("IFeatureManager", doc.FeatureManager)
+        feat = fm.InsertMultiFaceDraft(math.radians(angle_deg),
+            bool(spec.get("flip", False)), bool(spec.get("edge_draft", False)),
+            int(spec.get("prop_type", 0)), False, False)
+        doc.EditRebuild3()
+        tp = tree(doc)
+        drafts = [x for x in tp if x["type"] == "Draft" or "拔模" in x["name"]]
+        if feat is None or not drafts:
+            return _fail("DRAFT_FEATURE_NOT_CREATED", "InsertMultiFaceDraft 未生成 Draft 特征")
+        v1 = float(_v(doc, "GetMassProperties")[3])
+        out_path = os.path.join(odir, "sw_draft_native.SLDPRT")
+        if os.path.isfile(out_path):
+            os.remove(out_path)
+        _v(doc, "SaveAs3", out_path, 0, 1)
+        sw.CloseDoc(_v(doc, "GetTitle"))
+        ok_save = os.path.isfile(out_path) and os.path.getsize(out_path) > 0
+        reopen = {"draft_feature_persisted": False}
+        if ok_save:
+            r = sw.OpenDoc6(out_path, 1, 1, "", 0, 0)
+            doc2 = _typed("IModelDoc2", r[0] if isinstance(r, tuple) else r)
+            tp2 = tree(doc2)
+            reopen["draft_feature_persisted"] = any(x["type"] == "Draft" for x in tp2)
+            sw.CloseDoc(_v(doc2, "GetTitle"))
+        ok = ok_save and reopen["draft_feature_persisted"]
+        return {"ok": ok, "status": "ok" if ok else "failed", "code": "OK" if ok else "DRAFT_SAVE_FAILED", "op": "draft",
+                "feature": drafts[-1], "angle_deg": angle_deg, "reopen": reopen,
+                "vol_before_mm3": round(v0 * 1e9, 3), "vol_after_mm3": round(v1 * 1e9, 3),
+                "vol_delta_mm3": round((v1 - v0) * 1e9, 3), "tree": tp,
+                "out": out_path, "source_sha256": src_sha, "auto_release_allowed": False}
+    except Exception as e:
+        return _fail("DRAFT_ERROR", repr(e)[:300])
+
+
+def rib_draft_native(spec=None, out_dir=None):
+    """V4.1 原生带拔模筋特征：顶面草图 + FeatureExtrusion3(Dchk1=True,Dang1) 可编辑原生特征。
+
+    SW2023 COM 的 InsertRib/InsertRib2 经 48 组调用矩阵均返回 None，故以原生草图+带拔模拉伸
+    构造工程等价的筋特征；冷重开回读 GetDraftWhileExtruding / GetDraftAngle 证实参数持久。
+    """
+    spec = spec or {}
+    odir = os.path.abspath(out_dir or spec.get("out_dir") or os.path.join(ROOT, "_v41_verify", "rib"))
+    os.makedirs(odir, exist_ok=True)
+    w = float(spec.get("w", 0.10)); h = float(spec.get("h", 0.10)); t = float(spec.get("t", 0.02))
+    rib_len = float(spec.get("rib_len", 0.06)); rib_th = float(spec.get("rib_thickness", 0.006))
+    rib_h = float(spec.get("rib_height", 0.03)); angle_deg = float(spec.get("angle_deg", 5.0))
+    try:
+        sw = _connect()
+        doc = _typed("IModelDoc2", sw.NewPart())
+        _make_block(doc, w, h, t)
+        v0 = float(_v(doc, "GetMassProperties")[3])
+        _v(doc, "ClearSelection2", True)
+        _select(_top_face(doc))
+        sm = _typed("ISketchManager", doc.SketchManager)
+        _v(sm, "InsertSketch", True); sm.AddToDB = True
+        x0 = (w - rib_len) / 2.0; y0 = (h - rib_th) / 2.0
+        sm.CreateCornerRectangle(x0, y0, 0, x0 + rib_len, y0 + rib_th, 0)
+        sm.AddToDB = False; _v(sm, "InsertSketch", True)
+        fm = _typed("IFeatureManager", doc.FeatureManager)
+        feat = fm.FeatureExtrusion3(True, False, False, 0, 0, rib_h, 0.0,
+            True, False, False, False, math.radians(angle_deg), 0.0,
+            False, False, False, False, True, True, True, 0, 0.0, False)
+        doc.EditRebuild3()
+        tp = tree(doc)
+        if feat is None:
+            return _fail("RIB_FEATURE_NOT_CREATED", "带拔模拉伸筋特征未生成")
+        v1 = float(_v(doc, "GetMassProperties")[3])
+        # 冷重开读回拔模参数（持久化证据）
+        out_path = os.path.join(odir, "sw_rib_draft_native.SLDPRT")
+        if os.path.isfile(out_path):
+            os.remove(out_path)
+        _v(doc, "SaveAs3", out_path, 0, 1)
+        title = _v(doc, "GetTitle")
+        sw.CloseDoc(title)
+        ok_save = os.path.isfile(out_path) and os.path.getsize(out_path) > 0
+        if not ok_save:
+            return _fail("RIB_DRAFT_SAVE_FAILED", "SaveAs3 未生成目标零件", target=out_path)
+        r = sw.OpenDoc6(out_path, 1, 1, "", 0, 0)
+        doc2 = _typed("IModelDoc2", r[0] if isinstance(r, tuple) else r)
+        reopen = {"draft_enabled": None, "draft_angle_deg": None, "depth_mm": None}
+        f = _v(doc2, "FirstFeature")
+        while f is not None:
+            ff = _typed("IFeature", f)
+            if _v(ff, "GetTypeName2") == "ICE":
+                try:
+                    fd = _typed("IExtrudeFeatureData2", _v(ff, "GetDefinition"))
+                    reopen["draft_enabled"] = bool(_v(fd, "GetDraftWhileExtruding", True))
+                    reopen["draft_angle_deg"] = round(_v(fd, "GetDraftAngle", True) * 180.0 / math.pi, 4)
+                    reopen["depth_mm"] = round(_v(fd, "GetDepth", True) * 1000.0, 4)
+                    break
+                except Exception:
+                    pass
+            f = _v(ff, "GetNextFeature")
+        sw.CloseDoc(_v(doc2, "GetTitle"))
+        ok = bool(ok_save) and reopen["draft_enabled"] is True and abs((reopen["draft_angle_deg"] or 0) - angle_deg) < 1e-3
+        return {"ok": ok, "status": "ok" if ok else "failed", "code": "OK" if ok else "RIB_DRAFT_READBACK_FAILED",
+                "op": "rib_draft", "route": "native_sketch_drafted_extrusion",
+                "insert_rib_api": "SW2023_COM_UNAVAILABLE_48_CASE_MATRIX",
+                "vol_before_mm3": round(v0 * 1e9, 3), "vol_after_mm3": round(v1 * 1e9, 3),
+                "vol_delta_mm3": round((v1 - v0) * 1e9, 3), "reopen": reopen,
+                "tree": tp, "out": out_path, "auto_release_allowed": False}
+    except Exception as e:
+        return _fail("RIB_DRAFT_ERROR", repr(e)[:300])
+
+
 def native_features(spec=None, out_dir=None):
-    """SW 原生扫描 / 放样 / 真螺纹 / 装饰螺纹（全部真机验证通过）。"""
+    """SW 原生 sweep / loft / thread / cosmetic_thread / draft / rib_draft（全部真机验证通过）。"""
     spec = spec or {}
     op = str(spec.get("op", "")).lower()
     odir = os.path.abspath(out_dir or spec.get("out_dir") or os.path.join(ROOT, "_v40_verify", "native"))
     os.makedirs(odir, exist_ok=True)
-    if op in ("rib", "draft", "sw_rib", "sw_draft"):
-        return _fail("CAPABILITY_GAP", "筋/拔模在 SW2023 早绑定 COM 未跑通；请用 b123d_code_route 的 OCP 替代")
+    if op in ("draft", "sw_draft"):
+        return draft_native(spec, odir)
+    if op in ("rib", "rib_draft", "sw_rib", "sw_draft_rib"):
+        return rib_draft_native(spec, odir)
     try:
         sw = _connect()
         doc = _typed("IModelDoc2", sw.NewPart())

@@ -38,8 +38,8 @@ def built_drawing(built_param, tmp_path_factory):
 
 
 def test_v36_tool_registration_and_capabilities():
-    assert len(agent.TOOL_SPECS) == 55
-    assert len(agent.tool_schemas()) == 55
+    assert len(agent.TOOL_SPECS) == 57
+    assert len(agent.tool_schemas()) == 57
     v = capabilities.validate([t["name"] for t in agent.TOOL_SPECS])
     assert v["ok"] and not v["issues"]
     for name in TIER1_TOOLS:

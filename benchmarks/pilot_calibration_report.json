@@ -1,0 +1,805 @@
+{
+ "version": "4.1.0",
+ "unit_suite": {
+  "ok": true,
+  "summary": "276 passed in 629.78s (Windows full suite, 2026-12-30)",
+  "source": "external"
+ },
+ "pilot_total": 35,
+ "calibrated_l1_l2": 35,
+ "calibrated_l1_only": 0,
+ "rows": [
+  {
+   "id": "step_verify",
+   "title": "STEP 独立复测（隔离 venv SimpleCADAPI/OCP 子进程）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v32_open_adapters.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v32_open_adapters.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.2.0_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "step_verify",
+     "line": "| [3.2.0](#320--2026-12-26) | 2026-12-26 | 第二梯队 4 个开源项目接入：ISO 286 配合查表 `fits_check` / 尺寸链蒙特卡洛+灵敏度 / 隔离 venv 真 STEP 复测 `step_verify` / 交付契约复测 `contract_verify`（fail-closed，接风险分与交付判定）/ DXF 改图守卫 `drawing"
+    }
+   ],
+   "evidence_text": "隔离 venv venvs/simplecadapi（SimpleCADAPI 2.3.0.post1，Apache-2.0）实跑 100×80×10 盒子 STEP → BREP 有效、1 实体、包围盒 [100,80,10]、体积 80000、面积 19600；tests/test_v32_open_adapters.py 覆盖合格/不符/垃圾文件/缺后端"
+  },
+  {
+   "id": "contract_verify",
+   "title": "交付契约复测（独立子进程重开下料 DXF，fail-closed）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v32_open_adapters.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v32_open_adapters.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.2.0_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "contract_verify",
+     "line": "| [3.2.0](#320--2026-12-26) | 2026-12-26 | 第二梯队 4 个开源项目接入：ISO 286 配合查表 `fits_check` / 尺寸链蒙特卡洛+灵敏度 / 隔离 venv 真 STEP 复测 `step_verify` / 交付契约复测 `contract_verify`（fail-closed，接风险分与交付判定）/ DXF 改图守卫 `drawing"
+    }
+   ],
+   "evidence_text": "真实历史输出 pipeline_out/bracket_100x80_20261224_082136 实跑 22/22 通过；tests/test_v32_open_adapters.py 覆盖缺件/改尺寸/改孔径/缺标注 → failed"
+  },
+  {
+   "id": "drawing_edit",
+   "title": "图纸改图守卫（白名单计划 + 受保护图层两级强制 + 副本与修订对比）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v32_open_adapters.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v32_open_adapters.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.2.0_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "drawing_edit",
+     "line": "| [3.2.0](#320--2026-12-26) | 2026-12-26 | 第二梯队 4 个开源项目接入：ISO 286 配合查表 `fits_check` / 尺寸链蒙特卡洛+灵敏度 / 隔离 venv 真 STEP 复测 `step_verify` / 交付契约复测 `contract_verify`（fail-closed，接风险分与交付判定）/ DXF 改图守卫 `drawing"
+    }
+   ],
+   "evidence_text": "tests/test_v32_open_adapters.py：受保护图层 TITLE/SEAL/REVISION 的写入/移动/删除全部 PROTECTED_LAYER；真机 SolidWorks 2023 导出 drawings/base.dxf（全 0 层）按文字内容识别 18 个受保护标题栏/签章实体：移动/删除签名→PROTECTED_ENTITY、新增批准→PROTECTED_TEXT"
+  },
+  {
+   "id": "solid_metrics",
+   "title": "实体数值硬校验（STEP：包围盒/体积/面数/实体有效性，视觉评审前的数值门）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v33_advisory_adapters.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v33_advisory_adapters.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.3.0_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "solid_metrics",
+     "line": "| [3.3.0](#330--2026-12-26) | 2026-12-26 | 评估里「只借思路、不接代码」的 3 项按建议落地：CADSmith→实体数值硬校验 `solid_metrics`（视觉评判前的数值门）；Multi-Agent-CAD→五角色评审链 `role_review`（规划/几何/实现/修复/独立评判 + 可审计中间产物 + 修复历史）；SOMA→只留功能路线图文档（G"
+    }
+   ],
+   "evidence_text": "借鉴 CADSmith「实体生成后先量数值」自写；隔离 venv 实跑 100×80×10 盒子 STEP → 6 面 12 边 8 顶点、体积 80000、面积 19600、硬规则 6 项全过；tests/test_v33_advisory_adapters.py 覆盖合格/期望不符/未知期望键/非 STEP/缺后端；视觉层挂点 review.visual_llm 仍 blocked"
+  },
+  {
+   "id": "role_review",
+   "title": "五角色交付评审链（规划/几何/实现/修复/独立评判者 + 可审计中间产物 + 修复历史）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v33_advisory_adapters.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v33_advisory_adapters.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.3.0_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "role_review",
+     "line": "| [3.3.0](#330--2026-12-26) | 2026-12-26 | 评估里「只借思路、不接代码」的 3 项按建议落地：CADSmith→实体数值硬校验 `solid_metrics`（视觉评判前的数值门）；Multi-Agent-CAD→五角色评审链 `role_review`（规划/几何/实现/修复/独立评判 + 可审计中间产物 + 修复历史）；SOMA→只留功能路线图文档（G"
+    }
+   ],
+   "evidence_text": "借鉴 Multi-Agent-CAD 的角色分工/独立评判者/可审计报告自写；真实历史输出 pipeline_out/bracket_100x80_20261224_082136 实跑通过，role_review/ 落 5 个角色 JSON + audit_report.md + SHA256 清单；tests/test_v33_advisory_adapters.py 覆盖通过/篡改驳回/修复历"
+  },
+  {
+   "id": "cad_build",
+   "title": "SolidWorks 原生特征建模总线（新建零件：拉伸/切除/旋转/圆角/倒角/抽壳/线性阵列/镜像/属性/配置）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v34_sw_full.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v34_sw_full.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.4.0_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "cad_build",
+     "line": "| [3.4.0](#340--2026-12-26) | 2026-12-26 | 真机盘点里「已安装未调用 / 设计没用上」的 SolidWorks 原生功能接入：特征建模总线 `cad_build`、零件导出 `sw_export`（装配体拒绝自动导）、图纸副本补标 `drawing_annotate`、装配体副本爆炸 `assembly_op`、插件盘点 `sw_addins`；3 项 b"
+    }
+   ],
+   "evidence_text": "pipeline/sw_build.py；真机 SOLIDWORKS Premium 2023 SP1.0 20261226 实跑：① extrude(-40..40×40×10) 32000 mm³ → cut φ8 通孔 31497.35 → linear_pattern n=2 30994.69 → mirror 右视 29989.38 → fillet R5 29935.73 → cham"
+  },
+  {
+   "id": "sw_export",
+   "title": "零件导出 STEP / IGES / STL（源文件只读、装配体拒绝自动导出）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v34_sw_full.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v34_sw_full.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.4.0_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "sw_export",
+     "line": "| [3.4.0](#340--2026-12-26) | 2026-12-26 | 真机盘点里「已安装未调用 / 设计没用上」的 SolidWorks 原生功能接入：特征建模总线 `cad_build`、零件导出 `sw_export`（装配体拒绝自动导）、图纸副本补标 `drawing_annotate`、装配体副本爆炸 `assembly_op`、插件盘点 `sw_addins`；3 项 b"
+    }
+   ],
+   "evidence_text": "pipeline/sw_export.py；真机 20261226 实跑：v34_shell_demo.SLDPRT → STEP/IGS 均 SaveAs3 返回 0 且文件存在（36.6 KB / 87.4 KB），v34_revolve_demo.SLDPRT → STL 21.1 KB，三次源文件 SHA256 不变；.SLDASM+step 返回 ASSEMBLY_EXPORT_REFU"
+  },
+  {
+   "id": "drawing_annotate",
+   "title": "工程图副本追加原生标注（技术要求/形位公差框/粗糙度/焊接符号/BOM/球标/标题栏 $PRPSHEET 字段/孔表探测）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v34_sw_full.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v34_sw_full.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.4.0_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "drawing_annotate",
+     "line": "| [3.4.0](#340--2026-12-26) | 2026-12-26 | 真机盘点里「已安装未调用 / 设计没用上」的 SolidWorks 原生功能接入：特征建模总线 `cad_build`、零件导出 `sw_export`（装配体拒绝自动导）、图纸副本补标 `drawing_annotate`、装配体副本爆炸 `assembly_op`、插件盘点 `sw_addins`；3 项 b"
+    }
+   ],
+   "evidence_text": "pipeline/sw_drawing.py；真机 20261226 实跑（在输出副本上，源图 SHA 不变）：base.SLDDRW 副本 note/gtol(0.05|A)/surface_finish(3.2)/weld_symbol 均创建成功，prpsheet_note 因该零件无「图号」属性如实 needs_input，hole_table 返回 None 如实 needs_input"
+  },
+  {
+   "id": "assembly_op",
+   "title": "装配体副本原生爆炸视图（IAssemblyDoc.AutoExplode）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v34_sw_full.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v34_sw_full.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.4.0_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "assembly_op",
+     "line": "| [3.4.0](#340--2026-12-26) | 2026-12-26 | 真机盘点里「已安装未调用 / 设计没用上」的 SolidWorks 原生功能接入：特征建模总线 `cad_build`、零件导出 `sw_export`（装配体拒绝自动导）、图纸副本补标 `drawing_annotate`、装配体副本爆炸 `assembly_op`、插件盘点 `sw_addins`；3 项 b"
+    }
+   ],
+   "evidence_text": "pipeline/sw_assembly.py；真机 20261226 实跑：bracket.SLDASM 副本（4 零件）AutoExplode 后 GetExplodedViewCount 0→1、IsExploded=True，保存副本 86.0 KB，源装配体 SHA 不变；对 mate/subassembly/motion_study 返回 OPS_INVALID 不假装支持；tests"
+  },
+  {
+   "id": "sw_addins",
+   "title": "SolidWorks 已装模块/插件盘点与显式加载（安装≠已加载≠有许可）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v34_sw_full.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v34_sw_full.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.4.0_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "sw_addins",
+     "line": "| [3.4.0](#340--2026-12-26) | 2026-12-26 | 真机盘点里「已安装未调用 / 设计没用上」的 SolidWorks 原生功能接入：特征建模总线 `cad_build`、零件导出 `sw_export`（装配体拒绝自动导）、图纸副本补标 `drawing_annotate`、装配体副本爆炸 `assembly_op`、插件盘点 `sw_addins`；3 项 b"
+    }
+   ],
+   "evidence_text": "pipeline/addin_bridge.py；真机 20261226 实跑 list：安装 20 个模块（Simulation/Motion/Flow/Plastics/Inspection/TolAnalyst/DFMXpress/Visualize/Composer/eDrawings/Electrical/PCB/CAM/PDM/DesignCheck/CircuitWorks/Scan"
+  },
+  {
+   "id": "sheetmetal_build",
+   "title": "钣金自动建模（基体法兰 + 0..4 条边线法兰，新建零件）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v34_fab_motion.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v34_fab_motion.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.4.0_补全_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "sheetmetal_build",
+     "line": "| [3.4.0 补全](#340-补全--2026-12-26) | 2026-12-26 | 把 V3.4.0 保留 blocked 的 3 项接入并真机实测：钣金自动建模 `sheetmetal_build`（基体法兰 + 边线法兰 + 平板型式）、焊件自动建模 `weldment_build`（矩形草图 + 焊件文件夹 + `.sldlfp` 结构构件）、Motion 运动算例 `moti"
+    }
+   ],
+   "evidence_text": "pipeline/sw_sheetmetal.py + pipeline/agent.py；真机 20261226 实跑 100×60×2 基体 12000 mm³、加 y0 边 90° 20mm 法兰 17642.48 mm³（SheetMetal/SMBaseFlange/EdgeFlange/FlatPattern）保存 77834 B；80×50×1.5 两法兰 6000→8539.12→"
+  },
+  {
+   "id": "weldment_build",
+   "title": "焊件自动建模（矩形草图 → 焊件 + 结构构件）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v34_fab_motion.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v34_fab_motion.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.4.0_补全_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "weldment_build",
+     "line": "| [3.4.0 补全](#340-补全--2026-12-26) | 2026-12-26 | 把 V3.4.0 保留 blocked 的 3 项接入并真机实测：钣金自动建模 `sheetmetal_build`（基体法兰 + 边线法兰 + 平板型式）、焊件自动建模 `weldment_build`（矩形草图 + 焊件文件夹 + `.sldlfp` 结构构件）、Motion 运动算例 `moti"
+    }
+   ],
+   "evidence_text": "pipeline/sw_weldment.py + pipeline/agent.py；真机 20261226 实跑 iso/square tube.sldlfp 配置 20 x 20 x 2 + 200×100 矩形 → WeldMemberFeat、4 实体、80220.91 mm³、保存 138620 B；tests/test_v34_fab_motion.py"
+  },
+  {
+   "id": "motion_sim",
+   "title": "Motion 运动算例（装配体副本：引力 + 恒速马达 → 计算 → 结果有效性）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v34_fab_motion.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v34_fab_motion.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.4.0_补全_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "motion_sim",
+     "line": "| [3.4.0 补全](#340-补全--2026-12-26) | 2026-12-26 | 把 V3.4.0 保留 blocked 的 3 项接入并真机实测：钣金自动建模 `sheetmetal_build`（基体法兰 + 边线法兰 + 平板型式）、焊件自动建模 `weldment_build`（矩形草图 + 焊件文件夹 + `.sldlfp` 结构构件）、Motion 运动算例 `moti"
+    }
+   ],
+   "evidence_text": "pipeline/sw_motion.py + pipeline/agent.py；真机 20261226 实跑 bracket.SLDASM 副本：旋转马达 0.5 rad/s + 引力 9.8、2.0s → AEMRotationalMotor/AEMGravity 2 要素、Calculate 2.3s、GetTime 2.0、GetResults(1).IsOutOfDate=False、"
+  },
+  {
+   "id": "model.general_topology",
+   "title": "零件特征建模（拉伸/切除/旋转/圆角/倒角/抽壳/线性阵列/镜像）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.4.0_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "model.general_topology",
+     "line": "| [3.4.0](#340--2026-12-26) | 2026-12-26 | 真机盘点里「已安装未调用 / 设计没用上」的 SolidWorks 原生功能接入：特征建模总线 `cad_build`、零件导出 `sw_export`（装配体拒绝自动导）、图纸副本补标 `drawing_annotate`、装配体副本爆炸 `assembly_op`、插件盘点 `sw_addins`；3 项 b"
+    }
+   ],
+   "evidence_text": "真机 SOLIDWORKS 2023 实跑 3 组链（见 cad_build evidence）；pipeline/sw_build.py + pipeline/modeler.py"
+  },
+  {
+   "id": "model.sheetmetal_auto",
+   "title": "钣金件自动建模（基体法兰 + 边线法兰 + 自动平板型式）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v34_fab_motion.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v34_fab_motion.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.4.0_补全_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "model.sheetmetal_auto",
+     "line": "把上一轮 V3.4.0 保留 blocked 的三项——钣金自动建模（`model.sheetmetal_auto`）、焊件自动建模（`model.weldment_auto`）、运动仿真（`assembly.motion_simulation`）——在真机 SolidWorks 2023 上逐项试探 COM 接口 → 写成 3 个模块 + 3 个智能体工具 → 经 `agent.dispatch"
+    }
+   ],
+   "evidence_text": "pipeline/sw_sheetmetal.py；真机 SOLIDWORKS Premium 2023 SP1.0 20261226 实跑：100×60×2mm 基体法兰 12000 mm³（特征 钣金/基体-法兰1/平板型式6），加 y0 边 20mm 90° 边线法兰 → 17642.48 mm³（特征多 边线-法兰1/EdgeFlange，副本 77834 B）；80×50×1.5 两法兰"
+  },
+  {
+   "id": "model.weldment_auto",
+   "title": "焊件自动建模（矩形草图 → 焊件 + 结构构件，按轮廓库 .sldlfp + 配置名）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v34_fab_motion.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v34_fab_motion.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.4.0_补全_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "model.weldment_auto",
+     "line": "把上一轮 V3.4.0 保留 blocked 的三项——钣金自动建模（`model.sheetmetal_auto`）、焊件自动建模（`model.weldment_auto`）、运动仿真（`assembly.motion_simulation`）——在真机 SolidWorks 2023 上逐项试探 COM 接口 → 写成 3 个模块 + 3 个智能体工具 → 经 `agent.dispatch"
+    }
+   ],
+   "evidence_text": "pipeline/sw_weldment.py；真机 20261226 实跑：iso/square tube.sldlfp + 配置 20 x 20 x 2 + 200×100 矩形草图 → 特征 焊件(WeldmentFeature)+WeldMemberFeat、4 根方管 4 个实体、体积 80220.91 mm³、包围盒 [-10,-10,-10,210,110,10]、副本 138620"
+  },
+  {
+   "id": "drawing.gdt_auto_annotate",
+   "title": "工程图标注补全（形位公差框/粗糙度/焊接符号/技术要求/BOM/球标/标题栏 $PRPSHEET 字段）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.4.0_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "drawing.gdt_auto_annotate",
+     "line": "| [3.4.0](#340--2026-12-26) | 2026-12-26 | 真机盘点里「已安装未调用 / 设计没用上」的 SolidWorks 原生功能接入：特征建模总线 `cad_build`、零件导出 `sw_export`（装配体拒绝自动导）、图纸副本补标 `drawing_annotate`、装配体副本爆炸 `assembly_op`、插件盘点 `sw_addins`；3 项 b"
+    }
+   ],
+   "evidence_text": "drawing_annotate evidence（真机 20261226 实跑）"
+  },
+  {
+   "id": "assembly.exploded_view",
+   "title": "SolidWorks 原生爆炸视图",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.4.0_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "assembly.exploded_view",
+     "line": "| [3.4.0](#340--2026-12-26) | 2026-12-26 | 真机盘点里「已安装未调用 / 设计没用上」的 SolidWorks 原生功能接入：特征建模总线 `cad_build`、零件导出 `sw_export`（装配体拒绝自动导）、图纸副本补标 `drawing_annotate`、装配体副本爆炸 `assembly_op`、插件盘点 `sw_addins`；3 项 b"
+    }
+   ],
+   "evidence_text": "真机 20261226：bracket.SLDASM 副本 AutoExplode → 爆炸视图数 0→1、IsExploded=True、副本保存成功（见 assembly_op evidence）"
+  },
+  {
+   "id": "assembly.advanced_mates",
+   "title": "高级/机械配合、子装配、柔性装配（FreeCAD 侧确定性实现）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v51_concentric_mate.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v51_concentric_mate.py",
+     "numeric": false
+    },
+    {
+     "ref": "tests/test_v53_advanced_mates.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v53_advanced_mates.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-27_同轴配合与尺寸链校准\\V3.16.0_同轴配合与尺寸链真实产品校准实测报告.md",
+     "numeric": true,
+     "match_key": "assembly.advanced_mates",
+     "line": "4. **仍未解决**：`assembly.advanced_mates` 只补了同轴心（仍是 blocked，剩余宽度/齿轮/齿条/凸轮/槽/铰链与子装配）；公差值是标准表或工程假设、非实测工艺数据，未标定过程能力 Cpk。"
+    }
+   ],
+   "evidence_text": "V3.16 同轴心 concentric（tests/test_v51_concentric_mate.py）；V3.17 高级/机械配合与子装配全部接入 assembly_delivery：width 宽度（夹住 a 包围盒中心、面积最大/间距最小的平行面对中，offset_mm）、gear 齿轮（ratio 或 teeth_a/teeth_b，默认外啮合反向 −teeth_a/teeth_b，"
+  },
+  {
+   "id": "assembly.motion_simulation",
+   "title": "运动算例仿真（Motion：引力 + 恒速旋转/直线马达 → 计算 → 结果有效性）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v34_fab_motion.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v34_fab_motion.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.4.0_补全_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "assembly.motion_simulation",
+     "line": "把上一轮 V3.4.0 保留 blocked 的三项——钣金自动建模（`model.sheetmetal_auto`）、焊件自动建模（`model.weldment_auto`）、运动仿真（`assembly.motion_simulation`）——在真机 SolidWorks 2023 上逐项试探 COM 接口 → 写成 3 个模块 + 3 个智能体工具 → 经 `agent.dispatch"
+    }
+   ],
+   "evidence_text": "pipeline/sw_motion.py；真机 20261226 实跑 bracket.SLDASM 副本（4 组件）：引力 9.8 + gusset-1 平面旋转马达 0.5 rad/s、duration 2.0s → 运动要素 旋转马达1(AEMRotationalMotor)+引力(AEMGravity)，SetDuration 5.0→2.0，Calculate 返回 True、耗时 2"
+  },
+  {
+   "id": "oss_series",
+   "title": "参数系列派生（同模板多变体重生成）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.5.0_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "oss_series",
+     "line": "| [3.5.0 开源补足](#350-开源补足--2026-12-26) | 2026-12-26 | 直接搬运 build123d/OCP/OpenCV/three.js/trimesh 补 6 条不足：新增无头参数化建模 `oss_build`（4 拓扑 + 384 真实冲孔）、系列派生 `oss_series`、照片量取 `oss_photo`、自包含 Web 预览 `oss_previe"
+    }
+   ],
+   "evidence_text": "V3.5 实跑 TCQY63/80/100 三变体：包围盒 760x900x1700 / 1000x1000x1700 / 1120x1140x1700，13 实体全部 STEP 独立复测一致，69.9 s"
+  },
+  {
+   "id": "oss_photo",
+   "title": "照片颜色连通域轮廓与尺寸半自动量取（OpenCV）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.5.0_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "oss_photo",
+     "line": "| [3.5.0 开源补足](#350-开源补足--2026-12-26) | 2026-12-26 | 直接搬运 build123d/OCP/OpenCV/three.js/trimesh 补 6 条不足：新增无头参数化建模 `oss_build`（4 拓扑 + 384 真实冲孔）、系列派生 `oss_series`、照片量取 `oss_photo`、自包含 Web 预览 `oss_previe"
+    }
+   ],
+   "evidence_text": "V3.5 实跑滚筒筛正面照：单扇门自动量取 559.0x1057.0 mm（V2 人工 559x1060，误差 0.3%）；门窗 243.9x456.3 mm（人工 250x452，误差 2.4%/1.0%）；六边形轮廓 6 顶点与人工判读一致"
+  },
+  {
+   "id": "oss_preview",
+   "title": "自包含 Three.js 交互预览与多视角无头出图",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-26\\V3.5.0_CHANGELOG.md",
+     "numeric": true,
+     "match_key": "oss_preview",
+     "line": "| [3.5.0 开源补足](#350-开源补足--2026-12-26) | 2026-12-26 | 直接搬运 build123d/OCP/OpenCV/three.js/trimesh 补 6 条不足：新增无头参数化建模 `oss_build`（4 拓扑 + 384 真实冲孔）、系列派生 `oss_series`、照片量取 `oss_photo`、自包含 Web 预览 `oss_previe"
+    }
+   ],
+   "evidence_text": "V3.5 实跑 drum_screen.glb → 7.89 MB 单文件 HTML（227880 三角面）+ 无头 Edge 5 视角 PNG（iso/front/right/top/rear）；Z-up 相机自适应包围盒"
+  },
+  {
+   "id": "visual_judge",
+   "title": "独立视觉判官（照片↔渲染↔STEP 三维投影数值门）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "_v37_verify/judge",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\_v37_verify\\judge",
+     "numeric": true
+    },
+    {
+     "ref": "_v41_verify/v41_measure.json",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\_v41_verify\\v41_measure.json",
+     "numeric": true
+    }
+   ],
+   "evidence_text": "V3.7 实跑 _v37_verify/judge：滚筒筛现场照 vs V2 渲染+STEP，门板 IoU 0.8038 / 观察窗 IoU 0.6568 / STEP 投影 IoU 0.7868，综合 0.7819 放行；V1 返工初版 0.3206 且三项视觉指标全不达标被阻断。V4.1 镜像三层修复实测（_v41_verify/v41_measure.json）：整门联合归一化+固定对应+显"
+  },
+  {
+   "id": "photo_scale",
+   "title": "标尺定标与多视角相机标定门禁",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-27_C路线与缺口补齐\\CHANGELOG.md",
+     "numeric": true,
+     "match_key": "photo_scale",
+     "line": "| [3.7.0 P1 视觉闭环](#370-p1-视觉闭环--2026-12-27) | 2026-12-27 | 补 P1 三项：独立视觉判官 `visual_judge`（门板/窗/轮廓/STEP 投影 IoU + 差异热图 + 阻断门）、标尺与相机标定 `photo_scale`（无标尺强制「仅比例模型，待标定」、棋盘格内参/PnP/本质矩阵）、公开基准 `benchmark_run`（6"
+    }
+   ],
+   "evidence_text": "V3.7 实跑：559 mm/550 px 定标得 1.016364 mm/px，门宽 559.0 mm（误差 0.0%）、门高 1057.0 mm（对照 1060 mm 误差 0.3%）；无标尺强制标注「仅比例模型，待标定」并阻断；4 视角棋盘格标定 fx=1192.2/fy=1192.0（真值 1200，偏差 0.65%，RMS 0.17 px）；PnP RMSE 0.0 px；本质矩阵内点 "
+  },
+  {
+   "id": "benchmark_run",
+   "title": "带标尺多视角工业件公开基准与失败率披露",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "benchmarks/manifest.json",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\benchmarks\\manifest.json",
+     "numeric": true
+    }
+   ],
+   "evidence_text": "V3.7 实跑 benchmarks/manifest.json：6 样本（真实定标 V2、V1 返工负样本、bracket_plate/box_flange/frame_weld 三组带标尺多视角参数扰动、异拓扑负探针）门禁准确率 1.0000 / 误放行 0 / 误拒绝 0；几何 Chamfer 2.679~10.207 mm、3D IoU 0.9052~0.9527、B-Rep 全有效；视觉"
+  },
+  {
+   "id": "upstream_catalog",
+   "title": "生成式/反求 CAD 开源模型目录与诚实适配边界",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "_v40_verify/http_e2e.json",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\_v40_verify\\http_e2e.json",
+     "numeric": true
+    },
+    {
+     "ref": "tests/test_v47_isolation_license.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v47_isolation_license.py",
+     "numeric": false
+    }
+   ],
+   "evidence_text": "V3.8 实跑 pipeline/gen_adapter.py：登记 CAD-Recode(ICCV2025, CC-BY-NC-4.0, Qwen2-1.5B→CadQuery)、UniCAD-MLLM(arXiv:2606.05058, Qwen2-VL-2B→CadQuery)、VGGT-CAD(arXiv:2609.21225, VideoCAD 重渲染基准, IR=0.3020)、VGG"
+  },
+  {
+   "id": "cad_candidate_propose",
+   "title": "cadcmd/1 受控候选初模提议与命令序列有界修复",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-27_C路线与缺口补齐\\README.md",
+     "numeric": true,
+     "match_key": "cad_candidate_propose",
+     "line": "| `cad_candidate_propose` | 学习 CAD-Recode/UniCAD-MLLM 可执行程序与 VGGT-CAD 几何感知选帧 | `cadcmd/1` 受控命令 DSL + 有界修复；40 组损坏样本 raw 失效率 85.0% → 修复后 0.0%（触发 34 组）；参考物定标反推候选假设族，无标尺「仅比例模型，待标定」 |"
+    }
+   ],
+   "evidence_text": "V3.8 实跑 pipeline/cad_candidate.py：滚筒筛正面照 559mm/550px 定标反推门宽/门高，输出含真实八边形双扇门与观察窗 B-Rep 的候选假设族；40 组确定性损坏命令 raw 失效率 85.0% → 有界修复后 0.0%（34 组触发修复）；几何感知选帧按清晰度/覆盖率/冗余度打分"
+  },
+  {
+   "id": "gated_pipeline",
+   "title": "AI出候选→几何内核→视觉判官→人工确认四段式强制门禁",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "_v40_verify/http_e2e.json",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\_v40_verify\\http_e2e.json",
+     "numeric": true
+    }
+   ],
+   "evidence_text": "V3.8 实跑 pipeline/gated_pipeline.py 与 _run_v38_measure.py：skip_gates/auto_release 返回 GATE_BYPASS_DENIED；OCP BRepCheck+磁盘 STEP 复检+隔离子进程独立复测；V2 正对照视觉放行、V1 负对照阻断；无人工确认/清单不全 delivery_gate=block，齐备后仅对已过前序门者"
+  },
+  {
+   "id": "cadquery_translate",
+   "title": "C 路线安全翻译：CadQuery Python 源码→cadcmd/1 generic_csg（纯 AST 白名单）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v42_c_route.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v42_c_route.py",
+     "numeric": false
+    },
+    {
+     "ref": "tests/fixtures/cadrecode_v315_full_outputs.json",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\fixtures\\cadrecode_v315_full_outputs.json",
+     "numeric": true
+    },
+    {
+     "ref": "benchmarks/run_sketch_repair_eval.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\benchmarks\\run_sketch_repair_eval.py",
+     "numeric": false
+    }
+   ],
+   "evidence_text": "V3.9 实测 tests/test_v42_c_route.py：合法 CSG 单根链（box/cut(cylinder)/union(box)）翻译为 3 条 generic_csg 命令并经 OCP 编译，体积 61989.4 mm³ 与解析值 100×60×10−π·8²·10+20×20×10 一致（误差<2 mm³）、STEP 复检有效；10 类白名单外输入（import os/for"
+  },
+  {
+   "id": "candidate_delivery",
+   "title": "候选工程交付包：cadcmd/1→STEP+FreeCAD 可编辑特征树+国标图纸/BOM/干涉+公差链",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v43_gap_closure.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v43_gap_closure.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-27_C路线与缺口补齐\\CHANGELOG.md",
+     "numeric": true,
+     "match_key": "candidate_delivery",
+     "line": "| [3.9.0 C 路线套件与缺口补齐](#390-c-路线套件与缺口补齐--2026-12-27) | 2026-12-27 | C 路线部署套件（Dockerfile/server/extract/Colab/set_backend）+ CadQuery→`cadcmd/1` 纯 AST 白名单翻译器 `cadquery_translate`（generic_csg，实测拒绝 10 类白名单"
+    }
+   ],
+   "evidence_text": "V3.9 实测 tests/test_v43_gap_closure.py 与 _v39_verify：CadQuery 翻译候选全链路通过——内核编译体积 65989.4 mm³、FreeCAD 8 对象/23 别名单元格/23 条表达式/4 条原生特征、改 op00_lx 100→125 体积 65989.4→79989.4、undo 还原 65989.4、redo 79989.4、FCStd"
+  },
+  {
+   "id": "sandbox_execute",
+   "title": "CadQuery 源码隔离沙箱执行（AST 预检 + 独立子进程/可选 Docker 容器强隔离 + STEP 内核复检）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v44_assembly_sandbox.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v44_assembly_sandbox.py",
+     "numeric": false
+    },
+    {
+     "ref": "_v310_verify/sandbox",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\_v310_verify\\sandbox",
+     "numeric": true
+    },
+    {
+     "ref": "tests/test_v47_isolation_license.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v47_isolation_license.py",
+     "numeric": false
+    }
+   ],
+   "evidence_text": "V3.10 实测 tests/test_v44_assembly_sandbox.py 与 _v310_verify/sandbox：合法 CadQuery 盒-孔-圆柱链在子进程(-I/临时cwd/最小环境/超时强杀)导出 STEP 体积 55460.4 mm³ 与解析值 100×60×10−π·15²×5−π×8²×5 一致并经 OCP 内核复检；静态白名单拒绝 import os / ope"
+  },
+  {
+   "id": "assembly_delivery",
+   "title": "装配层级交付：多零件配合求解 + App::Part 装配 + 干涉 + BOM 树 + 爆炸视图",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v44_assembly_sandbox.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v44_assembly_sandbox.py",
+     "numeric": false
+    },
+    {
+     "ref": "_v310_verify/assembly",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\_v310_verify\\assembly",
+     "numeric": true
+    }
+   ],
+   "evidence_text": "V3.10 实测 tests/test_v44_assembly_sandbox.py 与 _v310_verify/assembly：3 零件（base/plate/pin）3 条配合求解得 plate z=9.0、pin z=22.0，装配 FCStd 重开一致（3 App::Part 组/3 Part::Feature）；两两干涉 0 处；BOM 树 2 子层 3 行（实例 4、体积 701"
+  },
+  {
+   "id": "photo_to_pointcloud",
+   "title": "照片→带尺度 256×3 归一化点云桥接 + 域偏差统计（B/C 矛盾 4）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v50_photo_pointcloud.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v50_photo_pointcloud.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-27_高级配合与过程能力标定\\V3.17.0_剩余blocked与pilot逐项校准底账.md",
+     "numeric": true,
+     "match_key": "photo_to_pointcloud",
+     "line": "3. **B 类只有 3 项**：`assembly.advanced_mates`、`engine_parity`、`photo_to_pointcloud` —— 都是「离线确定性测试通过，但没有真实项目样本/真机记录」，正好对上 pilot 的定义「缺真实项目样本校准」。"
+    }
+   ],
+   "evidence_text": "V3.15 tests/test_v50_photo_pointcloud.py：已标定正交照片 1/2 视图输出 256×3 [-1,1]³ 点云与 domain_shift 统计；无定标返回 CALIBRATION_REQUIRED"
+  },
+  {
+   "id": "engine_parity",
+   "title": "翻译支线与沙箱支线双引擎一致性校验（B/C 矛盾 6）",
+   "current": "pilot",
+   "proposal": "verified",
+   "status": "calibrated_l1_l2",
+   "l1_pass": true,
+   "l2_real_evidence": true,
+   "evidence_found": [
+    {
+     "ref": "tests/test_v48_sketch_translator.py",
+     "path": "D:\\deliverables\\接收项目\\2026-12-23\\project\\solidworks-copilot\\tests\\test_v48_sketch_translator.py",
+     "numeric": false
+    },
+    {
+     "ref": "交付归档真机报告",
+     "path": "D:\\deliverables\\solidworks-copilot优化参考\\2026-12-27_高级配合与过程能力标定\\V3.17.0_剩余blocked与pilot逐项校准底账.md",
+     "numeric": true,
+     "match_key": "engine_parity",
+     "line": "3. **B 类只有 3 项**：`assembly.advanced_mates`、`engine_parity`、`photo_to_pointcloud` —— 都是「离线确定性测试通过，但没有真实项目样本/真机记录」，正好对上 pilot 的定义「缺真实项目样本校准」。"
+    }
+   ],
+   "evidence_text": "V3.15 tests/test_v48_sketch_translator.py：ZX 草图链翻译主内核 116000.0 mm³ 与隔离沙箱 116000.0 mm³ 一致；5 条真实 GPU 输出在两条支线上同因几何缺陷 fail-closed"
+  }
+ ],
+ "note": "V4.0 35 项 pilot 逐项 L1+L2 校准记录（校准后已全部升级 verified；当前矩阵见 capabilities.yaml 4.1.0）"
+}

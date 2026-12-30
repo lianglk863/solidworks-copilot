@@ -131,24 +131,45 @@ def docker_image():
 
 
 def _docker_cli():
-    return shutil.which("docker")
+    """返回 (cli_argv, wsl_distro)；Windows PATH 无 docker 时自动探测 WSL2 内 docker。"""
+    exe = shutil.which("docker")
+    if exe:
+        return [exe], None
+    if os.name == "nt":
+        wsl = shutil.which("wsl")
+        if wsl:
+            distro = os.environ.get("SW_SANDBOX_WSL_DISTRO", "Ubuntu")
+            return [wsl, "-d", distro, "--", "docker"], distro
+    return None, None
+
+
+def _win_to_wsl(path):
+    """把 Windows 挂载路径转成 WSL 路径（C:/... → /mnt/c/...）。"""
+    p = str(path).replace("\\", "/")
+    if len(p) >= 2 and p[1] == ":":
+        return "/mnt/" + p[0].lower() + p[2:]
+    return p
 
 
 def docker_status(image=None):
     """探测 docker CLI 与镜像可用性；不做任何修改性操作。"""
     image = image or docker_image()
-    exe = _docker_cli()
-    if not exe:
-        return {"available": False, "cli": None, "image": image, "image_present": False,
-                "reason": "未找到 docker 命令（PATH 无 docker）"}
+    cli_argv, distro = _docker_cli()
+    if not cli_argv:
+        return {"available": False, "cli": None, "cli_argv": None, "wsl_distro": None,
+                "image": image, "image_present": False,
+                "reason": "未找到 docker 命令（PATH 与 WSL 均无 docker）"}
+    cli = " ".join(cli_argv)
     try:
-        cp = subprocess.run([exe, "image", "inspect", image, "--format", "{{.Id}}"],
+        cp = subprocess.run([*cli_argv, "image", "inspect", image, "--format", "{{.Id}}"],
                             capture_output=True, text=True, timeout=20)
     except Exception as e:
-        return {"available": False, "cli": exe, "image": image, "image_present": False,
+        return {"available": False, "cli": cli, "cli_argv": cli_argv, "wsl_distro": distro,
+                "image": image, "image_present": False,
                 "reason": "docker 探测失败：%r" % e}
     ok = cp.returncode == 0 and bool((cp.stdout or "").strip())
-    return {"available": ok, "cli": exe, "image": image, "image_present": ok,
+    return {"available": ok, "cli": cli, "cli_argv": cli_argv, "wsl_distro": distro,
+            "image": image, "image_present": ok,
             "image_id": (cp.stdout or "").strip()[:19] if ok else None,
             "reason": None if ok else ("镜像 %s 不存在或 docker 守护进程不可达：%s"
                                        % (image, ((cp.stderr or "").strip().splitlines() or [""])[-1][:200]))}
@@ -288,18 +309,25 @@ def execute_cadquery(code, out_dir=None, name="sandbox", timeout=DEFAULT_TIMEOUT
             json.dump(payload, f, ensure_ascii=False)
         if use_docker:
             os.chmod(tmpdir, 0o777)
-            exe = docker_status()["cli"]
+            st = docker_status()
             argv = build_docker_argv(iso["docker_image"], HERE, tmpdir)
-            argv[0] = exe
             cname = "sw-sbx-%s" % uuid.uuid4().hex[:12]
             argv[2:2] = ["--name", cname]
+            if st.get("wsl_distro"):
+                # WSL 路径转换：-v Windows路径:容器路径[:ro|rw]
+                argv = [(_win_to_wsl(x) if (i > 0 and argv[i - 1] == "-v") else x)
+                        for i, x in enumerate(argv)]
+                argv = [*st["cli_argv"], *argv[1:]]
+            else:
+                argv[0] = st["cli_argv"][0]
             run_timeout = timeout + 20
             try:
                 cp = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
                                     errors="replace", timeout=run_timeout)
             except subprocess.TimeoutExpired:
                 try:
-                    subprocess.run([exe, "rm", "-f", cname], capture_output=True, timeout=20)
+                    subprocess.run([*st["cli_argv"], "rm", "-f", cname],
+                                   capture_output=True, timeout=20)
                 except Exception:
                     pass
                 return _fail("SANDBOX_TIMEOUT", "沙箱执行超时（%ss）已强杀" % timeout, iso, t0,

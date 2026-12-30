@@ -26,11 +26,11 @@ def _read(path):
 
 
 def test_v38_registration_and_capabilities():
-    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "4.0.0"
-    assert agent_mcp.SERVER_VERSION == "4.0.0"
-    assert len(agent.TOOL_SPECS) == 55 and len(agent.tool_schemas()) == 55
+    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "4.1.0"
+    assert agent_mcp.SERVER_VERSION == "4.1.0"
+    assert len(agent.TOOL_SPECS) == 57 and len(agent.tool_schemas()) == 57
     m = capabilities.matrix()
-    assert m["counts"] == {"total": 69, "verified": 16, "stable": 15, "pilot": 35, "blocked": 3}
+    assert m["counts"] == {"total": 74, "verified": 57, "stable": 15, "pilot": 0, "blocked": 2}
     assert capabilities.validate([t["name"] for t in agent.TOOL_SPECS])["ok"]
     assert set(("upstream_catalog", "cad_candidate_propose", "gated_pipeline")) <= set(agent._TOOLS)
 

@@ -137,13 +137,13 @@ def test_fits_check_fail_closed_and_recommend():
 # ---------------------------------------------------------------- 能力矩阵登记（V3.2）
 def test_capabilities_v32_registration():
     m = capabilities.matrix()
-    assert m["counts"] == {"total": 69, "verified": 16, "stable": 15, "pilot": 35, "blocked": 3}   # V3.8 候选/门禁 +3
+    assert m["counts"] == {"total": 74, "verified": 57, "stable": 15, "pilot": 0, "blocked": 2}   # V3.8 候选/门禁 +3
     assert capabilities.tool_level("fits_check") == "stable"
-    assert capabilities.tool_level("step_verify") == "pilot"
-    assert capabilities.tool_level("contract_verify") == "pilot"
-    assert capabilities.tool_level("drawing_edit") == "pilot"
+    assert capabilities.tool_level("step_verify") == "verified"
+    assert capabilities.tool_level("contract_verify") == "verified"
+    assert capabilities.tool_level("drawing_edit") == "verified"
     v = capabilities.validate([t["name"] for t in agent.TOOL_SPECS])
-    assert v["ok"] and len(agent.TOOL_SPECS) == 55       # V3.4 补全起 31 个，V3.5 +4，V3.6 +4，V3.7 +3，V3.8 +3，V3.15 +2
+    assert v["ok"] and len(agent.TOOL_SPECS) == 57       # V3.4 补全起 31 个，V3.5 +4，V3.6 +4，V3.7 +3，V3.8 +3，V3.15 +2
     assert capabilities.gate("step_verify")["allowed"] is True
     assert capabilities.gate("review.visual_llm")["allowed"] is True      # V4.0 本地 VLM 已 verified
 
@@ -450,21 +450,21 @@ def test_agent_dispatch_v32(step_box, tmp_path):
     r = agent.dispatch("tolerance_chain_check", {"chain": BASE_CHAIN})
     assert r["ok"] and r["status"] == "ok" and r["mc"]["available"] and "灵敏度" in r["text"]
     r = agent.dispatch("step_verify", {"file_path": step_box, "expect": {"bbox_mm": [100, 80, 10], "volume_mm3": 80000}})
-    assert r["ok"] and r["status"] == "ok" and r["capability"]["level"] == "pilot" and "STEP 复测通过" in r["text"]
+    assert r["ok"] and r["status"] == "ok" and r["capability"]["level"] == "verified" and "STEP 复测通过" in r["text"]
     r = agent.dispatch("step_verify", {"file_path": step_box, "expect": {"bbox_mm": [1, 1, 1]}})
     assert not r["ok"] and r["status"] == "failed"
     out = _make_out(tmp_path)
     r = agent.dispatch("contract_verify", {"out_dir": out})
-    assert r["ok"] and r["status"] == "ok" and r["capability"]["level"] == "pilot" and "交付契约复测" in r["text"]
+    assert r["ok"] and r["status"] == "ok" and r["capability"]["level"] == "verified" and "交付契约复测" in r["text"]
     src, hs = _make_dxf(tmp_path)
     r = agent.dispatch("drawing_edit", {"file_path": src, "plan": {"ops": [{"op": "add_text", "text": "注", "at": [1, 1], "layer": "NOTES"}]}, "dry_run": True})
-    assert r["ok"] and r["status"] == "ok" and r["capability"]["level"] == "pilot"
+    assert r["ok"] and r["status"] == "ok" and r["capability"]["level"] == "verified"
     r = agent.dispatch("drawing_edit", {"file_path": src, "plan": {"ops": [{"op": "delete_entity", "handle": [h for h, t, l in hs if l == "TITLE"][0]}]}})
     assert not r["ok"] and r["status"] == "failed"
 
 
 def test_mcp_version_bumped():
     import agent_mcp
-    assert agent_mcp.SERVER_VERSION == "4.0.0"
+    assert agent_mcp.SERVER_VERSION == "4.1.0"
     assert "fits_check" in agent_mcp.INSTRUCTIONS and "step_verify" in agent_mcp.INSTRUCTIONS
     assert "contract_verify" in agent_mcp.INSTRUCTIONS and "drawing_edit" in agent_mcp.INSTRUCTIONS

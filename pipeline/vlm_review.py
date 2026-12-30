@@ -24,9 +24,20 @@ except ImportError:
 
 DEFAULT_HOST = os.environ.get("SW_VLM_HOST", "http://127.0.0.1:11434")
 DEFAULT_MODEL = os.environ.get("SW_VLM_MODEL", "qwen2.5vl:3b")
-PROMPT = ('Inspect this mechanical part render. Return ONLY compact JSON: '
-          '{"visible_features":[...],"defects":[{"type":"...","severity":"low|medium|high","description":"..."}],"confidence":0.0}. '
-          'Use [] for defects when none. Do not invent unseen details.')
+PROMPT = ('Inspect this orthographic mechanical part render. Only report visible geometry '
+          'mismatches. Allowed defect types: missing_hole, wrong_hole_count, broken_edge, '
+          'wrong_hole_position. Do NOT report cracks, material flaws, welds, internal or hidden '
+          'parts: these cannot be verified from a render. If nothing is visibly wrong, use '
+          '"defects":[] and confidence 1.0. Return ONLY compact JSON: '
+          '{"visible_features":[...],"defects":[{"type":"allowed_type",'
+          '"severity":"low|medium|high","confidence":0.0-1.0,"description":"..."}],'
+          '"confidence":0.0-1.0}.')
+
+ALLOWED_DEFECT_TYPES = frozenset(("missing_hole", "wrong_hole_count", "broken_edge",
+                                  "wrong_hole_position"))
+UNVERIFIABLE_KEYWORDS = ("crack", "weld", "material", "internal", "hidden", "missing component",
+                         "missing_component", "疲劳", "裂纹", "材质")
+MIN_DEFECT_CONFIDENCE = 0.6
 
 
 def _post(url, payload, timeout=180):
@@ -66,6 +77,38 @@ def _extract_json(text):
         return None
 
 
+def _filter_findings(defects):
+    """V4.1 误报过滤：剔除渲染图不可证实的缺陷类型与低置信度高严重度 findings。"""
+    kept, filtered = [], []
+    for d in defects:
+        typ = str(d.get("type", "")).strip()
+        low = typ.lower()
+        if typ not in ALLOWED_DEFECT_TYPES or any(k in low for k in UNVERIFIABLE_KEYWORDS):
+            filtered.append({"type": typ, "severity": d.get("severity"),
+                             "code": "VLM_UNVERIFIABLE_FILTERED",
+                             "reason": "该类缺陷无法由单张正交渲染图证实"})
+            continue
+        try:
+            dc = float(d.get("confidence"))
+            if not (0.0 <= dc <= 1.0):
+                raise ValueError()
+        except Exception:
+            dc = None
+        if dc is None or dc < MIN_DEFECT_CONFIDENCE:
+            if d.get("severity") == "high":
+                filtered.append({"type": typ, "severity": "high", "confidence": dc,
+                                 "code": "VLM_LOW_CONFIDENCE_HIGH_DOWNGRADED",
+                                 "reason": "高严重度缺陷置信度<%.1f，降为 needs_input 不阻断" % MIN_DEFECT_CONFIDENCE})
+                d = dict(d, severity="low", confidence=dc)
+            else:
+                filtered.append({"type": typ, "severity": d.get("severity"), "confidence": dc,
+                                 "code": "VLM_LOW_CONFIDENCE_FILTERED",
+                                 "reason": "置信度不足 %.1f" % MIN_DEFECT_CONFIDENCE})
+                continue
+        kept.append(dict(d, confidence=dc))
+    return kept, filtered
+
+
 def _normalize(parsed):
     """确定性归一化 VLM 输出：只认 defect 对象数组；模糊表达降级为 needs_input，不放行。"""
     warns = []
@@ -86,10 +129,13 @@ def _normalize(parsed):
             if sev not in ("low", "medium", "high"):
                 warns.append("SEVERITY_UNKNOWN"); sev = "low"
             defects.append({"type": str(d.get("type", "未分类")), "severity": sev,
+                            "confidence": d.get("confidence"),
                             "description": str(d.get("description", ""))})
         elif isinstance(d, str) and d.strip().lower() not in ("no_defects", "none", "null", "无"):
             warns.append("DEFECT_STRING_NORMALIZED")
-            defects.append({"type": "未分类", "severity": "low", "description": d.strip()})
+            defects.append({"type": "未分类", "severity": "low", "confidence": None,
+                            "description": d.strip()})
+    defects, filtered = _filter_findings(defects)
     conf = parsed.get("confidence")
     try:
         conf = float(conf)
@@ -98,7 +144,7 @@ def _normalize(parsed):
     except Exception:
         warns.append("CONFIDENCE_INVALID"); conf = None
     return {"visible_features": [str(x) for x in feats], "defects": defects,
-            "confidence": conf, "schema_warnings": warns}, warns
+            "confidence": conf, "schema_warnings": warns, "filtered_findings": filtered}, warns
 
 
 def ask_vlm(image_path, question="", host=None, model=None, timeout=180):
@@ -141,6 +187,7 @@ def ask_vlm(image_path, question="", host=None, model=None, timeout=180):
             "code": None if strict else "VLM_SCHEMA_DEGRADED",
             "model": model or DEFAULT_MODEL, "image": os.path.abspath(image_path),
             "visible_features": norm["visible_features"], "defects": norm["defects"],
+            "filtered_findings": norm["filtered_findings"],
             "confidence": norm["confidence"], "schema_warnings": warns,
             "elapsed_s": round(time.time() - t0, 3),
             "note": "辅助视觉复核结果，不构成工程放行；数值门与人工确认独立生效"}
@@ -181,7 +228,16 @@ def review(step_path=None, image_paths=None, expect=None, reference_image=None,
     all_ok = bool(items) and all(x.get("ok") for x in items)
     any_backend = any(x.get("status") not in ("needs_backend",) for x in items)
     defects = [d for it in items for d in (it.get("defects") or [])]
+    # 多视图共识：高严重度须至少 2 个视图报告同一类型，否则降为 medium 并标 needs_consensus
+    view_types = [set(d.get("type") for d in (it.get("defects") or [])) for it in items]
+    for d in defects:
+        if d.get("severity") == "high":
+            consensus_views = sum(1 for vt in view_types if d.get("type") in vt)
+            if consensus_views < 2:
+                d["severity"] = "medium"
+                d["consensus"] = "needs_consensus"
     high = [d for d in defects if d.get("severity") == "high"]
+    filtered = [f for it in items for f in (it.get("filtered_findings") or [])]
     ok_final = all_ok and not high
     status = "ok" if ok_final else ("needs_input" if any_backend else "needs_backend")
     code = None if ok_final else ("VLM_HIGH_SEVERITY_DEFECT" if high else
@@ -189,7 +245,8 @@ def review(step_path=None, image_paths=None, expect=None, reference_image=None,
     return {"ok": ok_final, "status": status, "code": code,
             "allowed": ok_final, "runtime": info,
             "numeric_gate": "passed" if step_path else "not_provided",
-            "items": items, "defects": defects, "high_severity_count": len(high),
+            "items": items, "defects": defects, "filtered_findings": filtered,
+            "high_severity_count": len(high),
             "diff_heatmap": heatmap, "auto_release_allowed": False,
             "note": "VLM 仅辅助复核；高严重度缺陷或数值门失败均阻断交付，最终放行需人工确认"}
 

@@ -56,5 +56,5 @@ def test_agent_photo_to_pointcloud_wired(tmp_path):
     bad = agent.dispatch("photo_to_pointcloud", {"photo_paths": [p]})
     assert bad["ok"] is False and bad["code"] == "CALIBRATION_REQUIRED"
     spec = {s["function"]["name"]: s["function"] for s in agent.tool_schemas()}
-    assert spec["photo_to_pointcloud"]["level"] == "pilot"
-    assert spec["engine_parity"]["level"] == "pilot"
+    assert spec["photo_to_pointcloud"]["level"] == "verified"
+    assert spec["engine_parity"]["level"] == "verified"

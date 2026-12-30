@@ -255,7 +255,7 @@ def run(spec=None, out_dir=None):
     os.makedirs(out_dir, exist_ok=True)
     t0 = time.time()
     trace = {
-        "ok": False, "status": "running", "version": "4.0.0",
+        "ok": False, "status": "running", "version": "4.1.0",
         "architecture": "AI出候选 → 几何内核校验 → 视觉判官打分 → 人工确认",
         "auto_release_allowed": False, "delivery_gate": "block",
         "input": {k: v for k, v in spec.items() if k not in ("infer_fn", "candidate_programs")},

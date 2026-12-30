@@ -4,12 +4,13 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**4.0.0**（2026-12-29）。
+- 当前版本：**4.1.0**（2026-12-30）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| [4.1.0 六类已知问题收口与商用禁止授权门禁](#410-六类已知问题收口与商用禁止授权门禁--2026-12-30) | 2026-12-30 | SW2023 真机解锁 `model.rib_draft`/`drawing.view_derived`（冷重开回读 Draft/Type=2,3,5），拆出 `drawing.dimxpert_center_symbols` 保持 blocked；35 项 pilot 逐项 L1+L2 校准升级 verified；新增 `sw_derived_view`/`license_check` 与 `sw_license_gate`（11 项受限 fail-closed）、VLM 误报过滤、Windows→WSL Docker 自动对接；能力 4.1.0（74 项：verified 57 / stable 15 / pilot 0 / blocked 2），工具 57 |
 | [4.0.0 五项硬差距补齐与 SW2023 原生特征直连](#400-五项硬差距补齐与-sw2023-原生特征直连--2026-12-29) | 2026-12-29 | 移植 MIT `solidworks-automation-skill` 三层验证边界契约与真螺纹子技能、`czuryk/SolidworksMCP` 早绑定 COM；新增 `pipeline/b123d_route.py` + `_b123d_exec_worker.py`（build123d 确定性代码路线，raw 5/5）、`pipeline/vlm_review.py`（本地 qwen2.5vl:3b 数值门前置）、`pipeline/sw_native_ext.py`（HoleWizard5/Sweep/Blend/SweepThread/CosmeticThread，SW2023 8 项操作与冷重开全过）；工具 51→55，能力 version 4.0.0（69 项：verified 16 / stable 15 / pilot 35 / blocked 3），9 项纯 L1 历史 verified 按契约降级 stable；新增 `tests/test_v57_v40_gap_closure.py` |
 | [3.18.0 草图轮廓修复层与真实 GPU 命中率复测](#3180-草图轮廓修复层与真实-gpu-命中率复测--2026-12-28) | 2026-12-28 | 新增 `pipeline/sketch_repair.py` 确定性草图轮廓修复层（仅 `make_face` 失败后启用：共线弧→直线、零长边/尖刺清理、自交平面化取最大有效多边形并记丢弃面积）；`_make_face_raw` 内孔绕向改按带符号面积判定；`measure_hit_rate` 命中率拆 raw/repaired/compile 三档 + `benchmarks/run_sketch_repair_eval.py`；真实 GPU 固定 5 样本 raw 0/5→repaired 5/5→compile 5/5、重采样 20 条 raw 6/20→repaired 15/20；能力 2.6；VERSION 3.18.0 |
 | [3.18.0 草图轮廓修复层与真实 GPU 命中率复测](#3180-草图轮廓修复层与真实-gpu-命中率复测--2026-12-28) | 2026-12-28 | 新增 `pipeline/sketch_repair.py` 确定性草图轮廓修复层（仅 `make_face` 失败后启用：共线弧→直线、零长边/尖刺清理、自交平面化取最大有效多边形并记丢弃面积）；`_make_face_raw` 内孔绕向改按带符号面积判定；`measure_hit_rate` 命中率拆 raw/repaired/compile 三档 + `benchmarks/run_sketch_repair_eval.py`；真实 GPU 固定 5 样本 raw 0/5→repaired 5/5→compile 5/5、重采样 20 条 raw 6/20→repaired 15/20；能力 2.6；VERSION 3.18.0 |
@@ -48,6 +49,13 @@
 | [1.0.0](#100--2026-12-24) | 2026-12-24 | 首个正式打包版本：V1 面板基线（只读状态/建议卡/白名单采纳/交图体检/T3/T4/交付门禁/权限分级/真机验收/GD&T/DFM/自启与 TaskPane） |
 
 ---
+
+## [4.1.0 六类已知问题收口与商用禁止授权门禁] — 2026-12-30
+
+- **新增**：`pipeline/sw_derived_views.py`（SW2023 派生视图）、`pipeline/sw_license_gate.py`（商用许可审计 11 项受限对象，fail-closed）、`benchmarks/run_pilot_calibration.py`（35 项 pilot 逐项 L1+L2 校准）、`tests/test_v58_v41_closure.py`、`_v41_verify/v41_native_verify.json`、`v41_derived_verify.json`、`v41_vlm_calibration.json`。
+- **变更**：`pipeline/sw_native_ext.py` 新增 `draft_native`/`rib_draft_native`，修正侧面选择 `Select2(True, 2)` 与 `SaveAs3` 文件存在性判定；`pipeline/agent.py` 注册 `sw_derived_view`/`license_check`（工具 55→57）；`pipeline/vlm_review.py` 增确定性误报过滤与多视图共识；`pipeline/sandbox_exec.py` 自动对接 WSL Docker 并转换 `-v` 路径；`capabilities.yaml`/`.json` 升级 4.1.0/schema 2.1（74 项：verified 57 / stable 15 / pilot 0 / blocked 2）；`VERSION`/`agent_mcp.SERVER_VERSION`/`gated_pipeline` → 4.1.0，历史测试等级与计数断言同步。
+- **真机与实测**：拔模 200000.0→207080.739 mm³、冷重开 Draft 特征持久化；带拔模筋 200000.0→205878.727 mm³、冷重开 `draft_enabled=True / 5.0° / 30.0 mm`；派生视图剖视/局部/向视冷重开 `IView.Type=2/3/5` 全匹配；VLM 三视图 `ok=true / high=0 / defects=[]`；WSL Docker 容器隔离 `55460.399 mm³`。
+- **已知边界（不伪称解决）**：`addin.licensed_modules` 与 `drawing.dimxpert_center_symbols` 保持 `CAPABILITY_GAP`；筒身 ±8 mm 实测样本 ≥30 条缺失，`awaiting_measured_samples` 保持；GitHub OAuth 缺 `workflow` scope，CI workflow 未推、Actions 未真跑；无真 macOS/裸 Linux 与企业多租户审计；所有 CC-BY-NC/未核验权重与商业插件在商用模式下 fail-closed 拦截，须另行取得授权。
 
 ## [4.0.0 五项硬差距补齐与 SW2023 原生特征直连] — 2026-12-29
 

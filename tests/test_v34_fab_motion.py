@@ -197,35 +197,35 @@ def test_motion_mock_and_paths(tmp_path):
 # ---------------------------------------------------------------- 4) 矩阵与登记
 def test_capabilities_v34_fab_registration():
     m = capabilities.matrix()
-    assert m["counts"] == {"total": 69, "verified": 16, "stable": 15, "pilot": 35, "blocked": 3}
-    assert m["version"] == "4.0.0"
+    assert m["counts"] == {"total": 74, "verified": 57, "stable": 15, "pilot": 0, "blocked": 2}
+    assert m["version"] == "4.1.0"
     v = capabilities.validate([t["name"] for t in agent.TOOL_SPECS])
     assert v["ok"], v
-    assert len(agent.TOOL_SPECS) == 55 and len(agent.tool_schemas()) == 55
-    # 3 个新工具 pilot
+    assert len(agent.TOOL_SPECS) == 57 and len(agent.tool_schemas()) == 57
+    # 3 个新工具已校准为 verified
     for t in ("sheetmetal_build", "weldment_build", "motion_sim"):
-        assert capabilities.tool_level(t) == "pilot" and capabilities.gate(t)["allowed"] is True
+        assert capabilities.tool_level(t) == "verified" and capabilities.gate(t)["allowed"] is True
     req = {t["name"]: t["parameters"].get("required", []) for t in agent.TOOL_SPECS}
     assert req["sheetmetal_build"] == ["spec", "out_path"] and req["weldment_build"] == ["spec", "out_path"]
     assert req["motion_sim"] == ["file_path", "spec"]
-    # 3 项原 blocked 升级 pilot
+    # 3 项原 blocked 升级 verified
     for cid in ("model.sheetmetal_auto", "model.weldment_auto", "assembly.motion_simulation"):
-        assert capabilities.get(cid)["level"] == "pilot" and capabilities.gate(cid)["allowed"] is True
+        assert capabilities.get(cid)["level"] == "verified" and capabilities.gate(cid)["allowed"] is True
         ev = capabilities.get(cid)["evidence"]
         assert "20261226" in ev or "真机" in ev, cid
-    # 剩余 5 项 blocked 仍拒绝且带理由（V3.17 assembly.advanced_mates → pilot）
-    blocked = {"model.rib_draft", "drawing.view_derived", "addin.licensed_modules"}  # V4.0 清理后剩余 3 项
+    # V4.1 仅剩 2 项 blocked（商业许可与 DimXpert 中心线）
+    blocked = {"addin.licensed_modules", "drawing.dimxpert_center_symbols"}  # V4.1 清理后剩余 2 项
     assert {b["id"] for b in m["blocked"]} == blocked
     for cid in blocked:
         g = capabilities.gate(cid)
         assert g["allowed"] is False and g["code"] == "CAPABILITY_GAP" and g["reason"], cid
-    assert capabilities.get("assembly.advanced_mates")["level"] == "pilot"
+    assert capabilities.get("assembly.advanced_mates")["level"] == "verified"
 
 
 def test_agent_dispatch_v34_fab(tmp_path):
     # 钣金 mock / 拒绝
     r = agent.dispatch("sheetmetal_build", {"spec": _sm_spec(), "out_path": str(tmp_path / "s.SLDPRT"), "mock": True})
-    assert r["ok"] and r["status"] == "deck_only" and r["capability"] == {"id": "sheetmetal_build", "level": "pilot"}
+    assert r["ok"] and r["status"] == "deck_only" and r["capability"] == {"id": "sheetmetal_build", "level": "verified"}
     assert not (tmp_path / "s.SLDPRT").exists()
     r = agent.dispatch("sheetmetal_build", {"out_path": str(tmp_path / "s2.SLDPRT")})
     assert not r["ok"] and r["status"] == "needs_input" and "spec" in r["text"]

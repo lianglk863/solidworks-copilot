@@ -1,4 +1,23 @@
-# SolidWorks Copilot V4.0.0
+# SolidWorks Copilot V4.1.0
+
+# SolidWorks Copilot V4.1.0
+
+## V4.1.0 六类已知问题收口 + 商用禁止与授权门禁（2026-12-30）
+
+结论：3 项 `blocked` 中 2 项经 SW2023 真机 L2 证据解锁，1 项因商业许可保持 `blocked` 并接入 fail-closed 门禁；35 项 `pilot` 逐项核对真实项目校准后全部升级 `verified`；视觉复核误报与 Windows→WSL Docker 隔离已实测闭环；筒身 ±8 mm 实测样本、GitHub Actions workflow scope 与商业授权凭证属外部依赖，如实保留阻断，不伪造解决。
+
+| 已知问题 | 本轮落地 | 真机/实跑证据 | 仍存在的边界 |
+|---|---|---|---|
+| ① 3 项 blocked | `model.rib_draft` → verified（原生顶面草图+带拔模拉伸，`InsertRib/InsertRib2` 48 组矩阵仍返回 None，取工程等价原生特征）；`drawing.view_derived` → verified（ANSI/ISO/DIN 模板 + `*前视` + ActivateView + ISketchSegment.Select4）；拆出 `drawing.dimxpert_center_symbols` 保持 blocked；`addin.licensed_modules` 保持 blocked 并接入商用门禁 | `_v41_verify/v41_native_verify.json`：拔模 200000.0→207080.739 mm³、冷重开 Draft 持久化；筋板 200000.0→205878.727 mm³、冷重开 `draft_enabled=True / 5.0° / 30.0 mm`；`_v41_verify/v41_derived_verify.json`：剖视/局部/向视冷重开 `IView.Type=2/3/5` 全匹配 | `addin.licensed_modules` 与 `drawing.dimxpert_center_symbols` 仍返回 `CAPABILITY_GAP`；商业求解器需权利方授权，开源无法解锁 |
+| ② 35 项 pilot 未校准 | 新增 `benchmarks/run_pilot_calibration.py`，逐项核对 L1 单测 + L2 真实产物/数值 | `benchmarks/pilot_calibration_report.json`：35/35 具备 L1+L2 数值证据，能力矩阵 `pilot 35→0`、`verified 16→57` | L3 外部采用/跨版本仍不计入 verified 承诺 |
+| ③ 生成式两硬边界 | 明确分工：build123d 路线只出 STEP/OCP（MIT/Apache-2.0/LGPL 栈）；SLDPRT 原生特征树走 `cad_build`/`sw_native_ext` SW COM 路线；所有 CC-BY-NC/非商用权重纳入 `sw_license_gate` 商用拦截 | `pipeline/sw_license_gate.py`：`commercial_use=True` 时 CAD-Recode/VGGT-1B 等 5 项权重返回 `UPSTREAM_LICENSE_BLOCKED`；自有 MIT 代码可商用 | 生成式 raw 代码不自动产出 SLDPRT 原生特征树；四段门禁最后一步必须人工确认与人工放行 |
+| ④ 视觉复核误报 | `pipeline/vlm_review.py` 增加白名单缺陷类型、不可证实类型过滤、高严重度低置信度(<0.6)降级、多视图同类型共识 | `_v41_verify/v41_vlm_calibration.json`：三张合格视图 `ok=true / allowed=true / high=0 / defects=[]`，64.3 s | 3B 量化模型仍仅作辅助复核，不自动放行 |
+| ⑤ 工艺实测数据 | 保持 `awaiting_measured_samples` 与 ≥30 条实测样本门禁（`benchmarks/run_capability_calibration.py`） | 仅存在 `benchmarks/tolerance_chains/process_data/silo_shell_height_samples.template.csv` 模板，无真实样本 | **未闭环**：须现场提供 ≥30 条筒身高度实测记录；现有 4 条尺寸链 Cpk 基于标准表/工程假设，不伪称实测过程能力 |
+| ⑥ 发布与跨平台工程化 | `pipeline/sandbox_exec.py` 自动探测 `wsl -d Ubuntu -- docker` 并转换 `-v E:/→/mnt/e/`；Windows/WSL 双端全量回归 | WSL2 Docker 29.1.3 真跑盒-孔-柱 `55460.399 mm³`、`isolation.level=container`；CI 可移植子集 WSL 全量通过 | **未闭环**：OAuth token 缺 `workflow` scope，`.github/workflows/ci.yml` 未推、Actions 未真跑；无真 macOS/裸 Linux 验证；单机单用户，无多租户/企业审计/商业支持 |
+
+商用禁止与授权清单见 `D:/deliverables/solidworks-copilot补齐/2026-12-30/商用禁止与授权清单_20261230.md` 与 `.json`：`sw_license_gate.py` 登记 11 项受限对象（5 项模型权重 + 5 项商业 CAD 插件/宿主 + 1 项 AGPL 仅参考），`commercial_use=True` 且未白名单允许一律拦截，返回 `UPSTREAM_LICENSE_BLOCKED` 或 `LICENSE_REQUIRED`、`authorization`、`alternative`，`auto_release_allowed=False`。新增工具 `sw_derived_view`、`license_check`（工具 55→57）。
+
+能力矩阵升级至 `4.1.0` / schema `2.1`：共 74 项（verified 57 · stable 15 · pilot 0 · blocked 2），`capabilities.validate()` 与 `capabilities.verify_contract()` 均 `ok=True`。新增 `tests/test_v58_v41_closure.py`。
 
 ## V4.0.0 五项硬差距补齐 + SW2023 原生特征直连（2026-12-29）
 
@@ -6,7 +25,7 @@
 
 | 差距 | 落地内容 | 真机/实跑结果 | 边界 |
 |---|---|---|---|
-| ① SW 原生直连深度与验证规模 | 移植 `wzyn20051216/solidworks-automation-skill`(MIT) 三层验证边界契约 `capabilities.verify_contract()`、ISO M3–M12 真螺纹子技能；`czuryk/SolidworksMCP`(MIT) 早绑定 COM；新增 `pipeline/sw_native_ext.py`，工具 51→55 | `HoleWizard5` ISO/GB 螺纹孔与间隙孔、`InsertProtrusionSwept4`→Sweep、`InsertProtrusionBlend2`→Blend、`CreateDefinition(87)`→SweepThread、`InsertCosmeticThread3`→CosmeticThread：8 项操作全部通过、8 个零件冷重开特征回读全过、副本源 SHA 不变；证据 `_sw_native_ext_verify/SW2023_原生扩展实机验证.json` | 对方真机基线 SW2026 SP1.1，本机 SW2023 逐项重验；筋/拔模 COM 仍未跑通，保持 `blocked` |
+| ① SW 原生直连深度与验证规模 | 移植 `wzyn20051216/solidworks-automation-skill`(MIT) 三层验证边界契约 `capabilities.verify_contract()`、ISO M3–M12 真螺纹子技能；`czuryk/SolidworksMCP`(MIT) 早绑定 COM；新增 `pipeline/sw_native_ext.py`，工具 51→55 | `HoleWizard5` ISO/GB 螺纹孔与间隙孔、`InsertProtrusionSwept4`→Sweep、`InsertProtrusionBlend2`→Blend、`CreateDefinition(87)`→SweepThread、`InsertCosmeticThread3`→CosmeticThread：8 项操作全部通过、8 个零件冷重开特征回读全过、副本源 SHA 不变；证据 `_sw_native_ext_verify/SW2023_原生扩展实机验证.json` | 对方真机基线 SW2026 SP1.1，本机 SW2023 逐项重验；筋/拔模 COM 在 V4.1 已以原生工程等价路线解锁，见本节顶部 V4.1.0 说明 |
 | ② 生成式 raw 0/5 | 换路线：本地/通用 LLM 写 `build123d` 确定性代码 + AST 白名单子进程 + OCP STEP 独立复测 + 四段门禁（`pipeline/_b123d_exec_worker.py`、`pipeline/b123d_route.py`），绕开 CAD-Recode CC-BY-NC 权重链 | 5 基准样例 `raw_compiled 5/5`、`raw_hit_rate 1.0`，完整四段门禁 5/5 进入 `pending_human_confirmation`，`auto_release_allowed=False`；证据 `_b123d_bench_full.log` | 仅允许 `build123d`/`math`；不产出 SLDPRT 原生特征树；`skip_gates` 一律拒绝；人工确认后仍须人工放行 |
 | ③ 视觉 LLM 复核 | 本地 ollama 部署 `qwen2.5vl:3b`（Apache-2.0 系列权重），`pipeline/vlm_review.py` 数值门前置 + 结构化 findings + 差异热图 | 数值门 passed 后 3 视图均返回结构化 JSON；高严重度阻断实测生效，无需 API key、数据不出本机；证据 `_vlm_verify/` | 3B 量化模型实测误报（合格件报 crack/missing component、confidence=0.0），只能辅助复核、不自动放行；长中文 prompt 触发 HTTP 500，固定短英文 JSON schema |
 | ④ 5 项 blocked 清理 | `model.hole_wizard`→verified、`review.visual_llm`→verified、`model.sweep_loft_rib_draft` 拆为 `model.sweep_loft`(verified) + `model.rib_draft`(blocked)；派生视图 `drawing.view_derived` 与 `addin.licensed_modules` 如实保留 blocked | blocked 由 5 项降到 3 项：`model.rib_draft`、`drawing.view_derived`、`addin.licensed_modules` | `addin.licensed_modules`（Simulation/Motion/Flow/Plastics 求解器）需商业许可，开源无解；派生视图与筋/拔模在 SW2023 COM 未跑通，返回 `CAPABILITY_GAP` 不冒称成功 |

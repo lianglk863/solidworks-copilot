@@ -104,4 +104,4 @@ def test_agent_assembly_schema_exposes_new_params():
     assert "instance_placements" in spec["parameters"]["properties"]
     assert "tolerance_chain" in spec["parameters"]["properties"]
     schemas = {s["function"]["name"]: s["function"] for s in agent.tool_schemas()}
-    assert schemas["assembly_delivery"]["level"] == "pilot"
+    assert schemas["assembly_delivery"]["level"] == "verified"

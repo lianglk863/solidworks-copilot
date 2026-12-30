@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""V3.17 ③ 逐项校准底账：审计脚本自身一致性（5 blocked + 35 pilot 全覆盖、无空底账）。"""
+"""V3.17 ③ 逐项校准底账：审计脚本自身一致性（V4.1 剩 2 blocked / 0 pilot，无空底账）。"""
 import os
 import sys
 
@@ -17,7 +17,7 @@ def test_audit_covers_all_blocked_and_pilot():
     rows = res["rows"]
     pl = [r for r in rows if r["level"] == "pilot"]
     bl = [r for r in rows if r["level"] == "blocked"]
-    assert len(pl) == 35 and len(bl) == 3, (len(pl), len(bl))
+    assert len(pl) == 0 and len(bl) == 2, (len(pl), len(bl))
     assert res["incomplete"] == 0
     # 每项 blocked 都有解锁说明，且三个字段齐全
     for r in bl:
