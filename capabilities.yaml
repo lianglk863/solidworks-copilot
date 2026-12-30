@@ -1,4 +1,4 @@
-version: 4.1.0
+version: 4.1.1
 updated: '2026-12-30'
 policy: Tool success != Task success：每个能力必须标明证据等级；blocked 一律返回 CAPABILITY_GAP，不谎报成功；没有真机/实测证据的能力不得标 verified。
 levels:

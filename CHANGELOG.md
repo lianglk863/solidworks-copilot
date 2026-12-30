@@ -4,12 +4,13 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**4.1.0**（2026-12-30）。
+- 当前版本：**4.1.1**（2026-12-30）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| [4.1.1 GitHub Actions 三平台真跑转绿](#411-github-actions-三平台真跑转绿--2026-12-30) | 2026-12-30 | 修复 tier1 CI 三平台失败根因（`fc_runtime` 派生 FreeCAD 无头环境、`step_verify`/`_step_worker` OCP 直连回退、`fc_param` 失败原因不再被覆盖、重开重算用例派生环境）；Actions run `52703096034` windows/macos/ubuntu 三平台全绿（6/6）；VERSION 4.1.1 |
 | [4.1.0 六类已知问题收口与商用禁止授权门禁](#410-六类已知问题收口与商用禁止授权门禁--2026-12-30) | 2026-12-30 | SW2023 真机解锁 `model.rib_draft`/`drawing.view_derived`（冷重开回读 Draft/Type=2,3,5），拆出 `drawing.dimxpert_center_symbols` 保持 blocked；35 项 pilot 逐项 L1+L2 校准升级 verified；新增 `sw_derived_view`/`license_check` 与 `sw_license_gate`（11 项受限 fail-closed）、VLM 误报过滤、Windows→WSL Docker 自动对接；能力 4.1.0（74 项：verified 57 / stable 15 / pilot 0 / blocked 2），工具 57 |
 | [4.0.0 五项硬差距补齐与 SW2023 原生特征直连](#400-五项硬差距补齐与-sw2023-原生特征直连--2026-12-29) | 2026-12-29 | 移植 MIT `solidworks-automation-skill` 三层验证边界契约与真螺纹子技能、`czuryk/SolidworksMCP` 早绑定 COM；新增 `pipeline/b123d_route.py` + `_b123d_exec_worker.py`（build123d 确定性代码路线，raw 5/5）、`pipeline/vlm_review.py`（本地 qwen2.5vl:3b 数值门前置）、`pipeline/sw_native_ext.py`（HoleWizard5/Sweep/Blend/SweepThread/CosmeticThread，SW2023 8 项操作与冷重开全过）；工具 51→55，能力 version 4.0.0（69 项：verified 16 / stable 15 / pilot 35 / blocked 3），9 项纯 L1 历史 verified 按契约降级 stable；新增 `tests/test_v57_v40_gap_closure.py` |
 | [3.18.0 草图轮廓修复层与真实 GPU 命中率复测](#3180-草图轮廓修复层与真实-gpu-命中率复测--2026-12-28) | 2026-12-28 | 新增 `pipeline/sketch_repair.py` 确定性草图轮廓修复层（仅 `make_face` 失败后启用：共线弧→直线、零长边/尖刺清理、自交平面化取最大有效多边形并记丢弃面积）；`_make_face_raw` 内孔绕向改按带符号面积判定；`measure_hit_rate` 命中率拆 raw/repaired/compile 三档 + `benchmarks/run_sketch_repair_eval.py`；真实 GPU 固定 5 样本 raw 0/5→repaired 5/5→compile 5/5、重采样 20 条 raw 6/20→repaired 15/20；能力 2.6；VERSION 3.18.0 |
@@ -49,6 +50,13 @@
 | [1.0.0](#100--2026-12-24) | 2026-12-24 | 首个正式打包版本：V1 面板基线（只读状态/建议卡/白名单采纳/交图体检/T3/T4/交付门禁/权限分级/真机验收/GD&T/DFM/自启与 TaskPane） |
 
 ---
+
+## [4.1.1 GitHub Actions 三平台真跑转绿] — 2026-12-30
+
+- **修复**：`pipeline/fc_runtime.py` 从 `FREECAD_HOME` 派生 Linux/macOS 无头环境（`PYTHONPATH=<home>/lib:<home>/Mod:<home>/bin`、`LD_LIBRARY_PATH`/`DYLD_LIBRARY_PATH=<home>/lib`）并注入探测与 worker 子进程；新增 `subprocess_env()`；CLI 探测失败退出码非 0。`pipeline/step_verify.py` 的 `backend_python()` 在无隔离 venv 且当前解释器可 `import OCP` 时回退 `sys.executable`；`pipeline/_step_worker.py` 新增 OCP 直连 STEP 检查（兼容 OCP 7.x/8.x：`TopTools_IndexedMapOfShape` / `collections.IndexedMap_TopoDS_Shape_*`、`TopoDS.*_s` / `TopoDS.Face()`、`Bnd_Box.Get()` / `CornerMin/CornerMax`）。`pipeline/fc_param.py` 不再无条件覆盖 `text`（失败原因保留并拼接摘要），STEP 复测异常同步置 `ok=False`。`tests/test_v36_tier1_gate.py::test_v36_fcstd_reopen_recompute` 改用 `fc_runtime.subprocess_env(info)`。
+- **真跑证据**：GitHub Actions `Tier1 cross-platform headless gate` run `52703096034`（commit `9789019`）：windows-latest ✓ 2m53s、macos-latest ✓ 6m26s、ubuntu-latest ✓ 1m32s，三平台各 6/6 通过；前一轮 run `52700538429`（commit `310ac0d`）windows-latest 已 ✓、ubuntu/macos 各 1 failed 5 passed 且失败项已在本轮修复。WSL 同一 STEP 对比：OCP 直连与 SimpleCADAPI 输出一致（4 solids / 22 面 / 42 唯一边 / 28 顶点 / 840000.0 mm³ / 163920.0 mm²）。本机回归：Windows `tests/test_v36_tier1_gate.py` 6 passed、`test_v32/test_v33` 合并 32 passed；WSL 全量 `245 passed, 31 skipped`（267.60 s）。
+- **版本**：`VERSION` 4.1.0→4.1.1、`pipeline/agent_mcp.py` `SERVER_VERSION` 4.1.1、`capabilities.json`/`capabilities.yaml` version 4.1.1（能力 74 项、工具 57 不变）。
+- **已知边界（不伪称解决）**：`.github/workflows/ci.yml` 仍因 `gh` OAuth token 缺 `workflow` scope 不能推送；`addin.licensed_modules`/`drawing.dimxpert_center_symbols` 保持 blocked；筒身 ≥30 条实测样本缺失；单机单用户无企业多租户审计。
 
 ## [4.1.0 六类已知问题收口与商用禁止授权门禁] — 2026-12-30
 

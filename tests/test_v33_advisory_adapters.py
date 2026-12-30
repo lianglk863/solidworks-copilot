@@ -345,7 +345,7 @@ def test_capabilities_v33_registration():
     assert capabilities.gate("review.visual_llm")["allowed"] is True       # V4.0 本地 VLM 已 verified
     import yaml
     y = yaml.safe_load(open(os.path.join(ROOT, "capabilities.yaml"), encoding="utf-8"))
-    assert y["version"] == "4.1.0"
+    assert y["version"] == "4.1.1"
     lim = [e for e in y["entries"] if e["id"] == "review.visual_llm"][0]
     assert lim["level"] == "verified" and "solid_metrics" in lim["evidence"]  # V4.0 数值门前置 + 本地 VLM
 
@@ -371,6 +371,6 @@ def test_agent_dispatch_v33(tmp_path, step_box):
 
 def test_mcp_version_v33():
     import agent_mcp
-    assert agent_mcp.SERVER_VERSION == "4.1.0"
+    assert agent_mcp.SERVER_VERSION == "4.1.1"
     assert "solid_metrics" in agent_mcp.INSTRUCTIONS and "role_review" in agent_mcp.INSTRUCTIONS
-    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "4.1.0"
+    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "4.1.1"

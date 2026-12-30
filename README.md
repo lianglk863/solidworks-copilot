@@ -1,6 +1,18 @@
-# SolidWorks Copilot V4.1.0
+# SolidWorks Copilot V4.1.1
 
-# SolidWorks Copilot V4.1.0
+## V4.1.1 GitHub Actions 三平台真跑转绿 + CI 根因修复（2026-12-30）
+
+结论：此前「CI 未推、Actions 未真跑」更新为真实结果——远端已有 `tier1_cross_platform.yml` 在 push 上真实运行，但 2026-12-29 的 V4.0 推送在 ubuntu / macos / windows 三平台全红；本轮定位并修复 3 个根因后，run `52703096034` 三平台全绿（windows-latest 2m53s / macos-latest 6m26s / ubuntu-latest 1m32s，各 6 项测试全过）。
+
+| 修复项 | 根因 | 方案 | 证据 |
+|---|---|---|---|
+| FreeCAD 无头运行时发现失败（Linux/macOS） | CI 只设 `FREECAD_HOME`，AppImage / FreeCAD.app 包内解释器缺 `PYTHONPATH=<home>/lib:<home>/Mod` 与 `LD_LIBRARY_PATH`（macOS 为 `DYLD_LIBRARY_PATH`）`=<home>/lib`，直接探测报 `No module named 'FreeCAD'` | `pipeline/fc_runtime.py` 新增 `_home_of` / `_python_env`，按安装根派生环境并同时注入探测与 worker 子进程；新增公开 `subprocess_env()`；CLI 探测失败退出码改为非 0（不再假绿） | 本机 WSL 设 `FREECAD_HOME=/root/fc110_extract/squashfs-root/usr` → `RUNTIME_OK True 1.1.0`；CI ubuntu / macos 转绿 |
+| STEP 复测后端缺失（Windows） | 干净 runner 无 `venvs/simplecadapi`，`tier1_cross_platform.yml` 未设 `SWCOPILOT_STEP_PYTHON`；`pipeline/fc_param.py` 末尾无条件覆盖 `text`，把「STEP 复测失败」伪装成成功文案 | `pipeline/step_verify.py` 的 `backend_python()` 在隔离 venv 不存在且当前解释器可 `import OCP` 时回退到 `sys.executable`；`pipeline/_step_worker.py` 新增 OCP 直连分支（兼容 OCP 7.x 的 `TopTools_IndexedMapOfShape` / `TopoDS.*_s` 与 8.x 的 `collections.IndexedMap_TopoDS_Shape_*` / `TopoDS.Face()` / `Bnd_Box.CornerMin`）；`fc_param.py` 失败时保留失败原因并拼接摘要 | WSL 同一 STEP 对比：OCP 直连与 SimpleCADAPI 输出一致（4 solids / 22 面 / 42 唯一边 / 28 顶点 / 840000.0 mm³ / 163920.0 mm²）；CI windows 转绿 |
+| 重开重算用例直调解释器缺环境 | `tests/test_v36_tier1_gate.py::test_v36_fcstd_reopen_recompute` 用 `subprocess.run([info["python"], ...])` 未传派生环境 | 改用 `env=fc_runtime.subprocess_env(info)` | CI run `52700538429` 后仅剩此 1 项失败（1 failed, 5 passed），修复后 run `52703096034` 三平台 6/6 全过 |
+
+版本：`VERSION` 4.1.1，`agent_mcp.SERVER_VERSION` 4.1.1，`capabilities.json/yaml` version 4.1.1（能力 74 项 · verified 57 / stable 15 / pilot 0 / blocked 2 不变，工具 57 不变）。
+
+仍存在的外部阻断（如实保留）：`.github/workflows/ci.yml`（可移植子集 + Docker 隔离 job）因本机 `gh` OAuth token 缺 `workflow` scope 仍无法推送、Actions 未跑该文件；`addin.licensed_modules` 与 `drawing.dimxpert_center_symbols` 保持 blocked；筒身 ≥30 条实测样本缺失；单机单用户无企业多租户审计。
 
 ## V4.1.0 六类已知问题收口 + 商用禁止与授权门禁（2026-12-30）
 
