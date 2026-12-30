@@ -1,4 +1,22 @@
-# SolidWorks Copilot V4.1.1
+# SolidWorks Copilot V4.2.0
+
+## V4.2.0 五维未达标清单逐项补全（2026-12-30）
+
+对照「五维未达标清单」（维度4 功能覆盖度 / 维度5 输入与生成式 / 维度6 工艺实测 / 维度7 企业形态 / 维度8 外部采用与跨平台），逐项落地可在本机闭环的部分；外部数据、商业许可、人工审核与真实采用按事实保留，不伪造闭环。证据目录 `E:/sw_gap_probe/_v42_five_dims/`，道具备份 `D:/deliverables/solidworks-copilot补齐/2026-12-30/备份_V4.1.1_五维补全前/`。
+
+| 维度 | 清单原缺口 | 本轮落地 | 真机 / 实跑证据 | 仍存在的边界（如实保留） |
+|---|---|---|---|---|
+| 4 功能覆盖度 | `cad_build` 仅 10 类操作 | `sw_build.FEATURE_TYPES` 10→14：新增 `polygon`（CreatePolygon）、`slot`（CreateSketchSlot）、`circular_pattern`（FeatureCircularPattern4，总张角语义）、`move_copy_body`（InsertMoveCopyBody2） | `_run.log`：六边形 R20×h10 体积 10392.3 mm³（解析一致）；槽口 8×30 h10 → 2902.65 mm³、bbox [-4,0,-4,34,10,4]；Φ80×10 盘 + Φ8 孔 n=6 → 47249.55 mm³（= π·40²·10 − 6·π·4²·10）；平移复制 (30,0,0) → 6283.19 mm³、bbox [-10,0,-10,40,10,10] | 圆周阵列仅特征级、轴为直线或圆边；`move_copy_body` 仅平移+复制；不接镜像/线性阵列的新参数化 |
+| 4 功能覆盖度 | `sw_export` 拒绝 `.SLDASM` 导 STEP | 新增 `pipeline/sw_assembly_step.py`：逐零件 `SaveAs3(step)` + `IComponent2.Transform2.ArrayData` 变换 → OCP `BRepBuilderAPI_Transform` 合并 → AP214 → 体积回读比对；`.SLDASM + step/stp` 自动路由 | `_asmstep.log`：3 实例 3 零件装配 → 61697 字节、4 个 OCP solids，SW 19578.1 = OCP 19578.1 mm³（rel 0.0000%） | 扁平几何（无组件名层级/配合/PMI）；IGES/STL 装配仍 `ASSEMBLY_EXPORT_REFUSED`；缩放≠1 拒绝；`auto_release_allowed` 恒 False |
+| 4 功能覆盖度 | `drawing_edit` 仅 DXF 白名单 4 操作、不支持 DWG | `drawing_edit.OPS` 4→12：新增 `add_text/add_line/add_circle/add_arc/add_polyline/add_centerline/add_center_mark/add_linear_dim/move_entity/rotate_entity/copy_entity/delete_entity`；新增 `pipeline/dwg_edit.py`（ODA File Converter，缺失 fail-closed） | 离线实跑回读 LINE×5/TEXT/CIRCLE/ARC/LWPOLYLINE/DIMENSION、diff 8/0；受保护图层仍 `PROTECTED_LAYER`；本机无 ODA Converter → `DWG_CONVERTER_MISSING` | DWG 需客户自装 ODA File Converter 并接受其许可；中心符号/DimXpert 自动标注与商业求解器两项仍 `blocked` |
+| 5 输入与生成式 | build123d 路线只出 STEP、不出 SLDPRT 原生特征树 | 新增 `pipeline/b123d_to_sw.py`：同一份 `sw_build` 声明式计划 → ① SW 原生 `.SLDPRT` 特征树；② `plan_to_b123d_code` → build123d 子进程 → STEP；两路体积/包围盒自动比对 | `_dual.log`：flange SW 47249.55 vs build123d 47249.5535 mm³；plate SW 45500.73 vs 45500.731 mm³（rel 0.0000%、bbox 差 0.000 mm） | `DUAL_OPS` 仅覆盖 `sw_build` 子集，其余特征回退 SW-only；build123d 路线本身仍不产出特征树；GPU 生成权重仍不可商用（`sw_license_gate` 拦截）；视觉复核仍只辅助不放行 |
+| 5 输入与生成式 | 生成式命中率低、无人工放行闭环 | 新增 `pipeline/gen_planner.py`：4 个确定性参数模板（flange/bushing/hex_nut/slot_plate）+ 口语解析 + 可选 LLM 规划（无 Key 返回 `LLM_KEY_MISSING`）+ 证据包 `pending_human_release` → `approve_release` | `_gen_final.log`：`圆法兰 od=120 t=12 id=50 6个Φ9孔` → 特征树 4 项（凸台-拉伸1/切除-拉伸1/切除-拉伸2/阵列(圆周)1）、体积 107574.42 mm³ 与解析精确一致；证据包 released、approvals 1 | 模板仅 4 类；LLM 规划需外部 OpenAI 兼容 Key；生成结果默认不放行，必须人工签核 |
+| 6 工艺实测 | 筒身 ±8 mm `awaiting_measured_samples` 缺 ≥30 条样本 | 新增 `pipeline/measured_samples.py`：样本导入/校验（重复号拒绝）/Cp·Cpk·Ppk（ddof=1）/状态机，CLI `eval` 与 `import` | 离线实跑：36 条噪声样本 → `measured_samples_applied`（Cpk 1.2908、σ 2.014）；12 条 → 仍 `awaiting_measured_samples`；CLI import 写规范化 CSV | **未闭环**：默认通道 `silo_shell_height_samples.csv` 为现场空通道，未伪造样本；4 条尺寸链 Cpk 仍为标准表建模值；仅筒身高度一条链接通 |
+| 6 工艺实测 | 83 条知识库待人工审核 | 新增 `pipeline/knowledge_review.py`：summary/todo/approve 批量/check，逐条走 `knowledge/provenance.py approve`，无 `--by` 拒批 | 离线实跑：83 条全 `pending_human_review`、sha_check 83/83 一致、无署名拒绝 | **未闭环**：83 条实际审核需领域工程师人工署名，系统不自动批准 |
+| 7 企业形态 | 单机单用户、无多租户/权限/审计/PDM | 新增 `pipeline/enterprise.py`（SQLite 多租户 + viewer/editor/approver/admin RBAC + 哈希链审计 + token 只存 SHA256）；`pipeline/plm_adapter.py`（LocalVault 检入检出/审批禁自审批/历史 + REST 后端骨架）；`pipeline/cae_open.py`（CalculiX 子进程隔离，GPL 边界） | 单测：跨租户 `CROSS_TENANT_DENIED`、viewer 写 `FORBIDDEN`、`verify_audit_chain` 检出 UPDATE 篡改、LocalVault 全流程、REST 缺配置返回 `PLM_NOT_CONFIGURED` | 默认部署仍为单机单用户形态；企业能力是可选模块（单机 SQLite，无 SSO/LDAP，审计链不替代 WORM）；REST PLM 需客户提供 `SWCOPILOT_PLM_URL/TOKEN`；CalculiX 无内置网格、商用前须法务复核 GPL |
+| 8 外部采用与跨平台 | 仅 SW2023 真机；CI 仅 6 项；0 stars/0 forks；`ci.yml` 因缺 `workflow` scope 未推 | 本轮全部新代码为 MIT 自有，未引入外部受限资产；CI 可移植门禁保持 | 能力矩阵 74→87 项（verified 63 / stable 22 / pilot 0 / blocked 2），工具 57 不变；新增 `tests/test_v59_five_dim_closure.py` 15 项，相关子集 93 passed | **未闭环（外部依赖）**：仍仅 SW2023 真机；`gh` token 仍缺 `workflow` scope，`.github/workflows/ci.yml` 不可推；0 stars/0 forks 属真实采用度，无法由代码改动解决 |
+
+能力矩阵升级至 `4.2.0`：共 87 项（verified 63 · stable 22 · pilot 0 · blocked 2），`capabilities.validate()` 与 `capabilities.verify_contract()` 均 `ok=True`；`capabilities.render_text` 修正为只把 `level=blocked` 条目列入「明确不支持」。版本：`VERSION` 4.2.0、`agent_mcp.SERVER_VERSION` 4.2.0、`gated_pipeline` version 4.2.0。
 
 ## V4.1.1 GitHub Actions 三平台真跑转绿 + CI 根因修复（2026-12-30）
 

@@ -31,14 +31,14 @@ EVIDENCE = r"D:/deliverables/solidworks-copilot补齐/2026-12-29"
 
 
 def test_v40_version_and_capability_counts():
-    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "4.1.1"
-    assert agent_mcp.SERVER_VERSION == "4.1.1"
+    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "4.2.0"
+    assert agent_mcp.SERVER_VERSION == "4.2.0"
     m = capabilities.matrix()
-    assert m["counts"] == {"total": 74, "verified": 57, "stable": 15, "pilot": 0, "blocked": 2}
+    assert m["counts"] == {"total": 87, "verified": 63, "stable": 22, "pilot": 0, "blocked": 2}
     assert len(agent.TOOL_SPECS) == 57 and len(agent.tool_schemas()) == 57
     assert capabilities.validate()["ok"]
     c = capabilities.verify_contract()
-    assert c["ok"] and c["issues"] == [] and c["verified_with_evidence"] == 57
+    assert c["ok"] and c["issues"] == [] and c["verified_with_evidence"] == 63
 
 
 def test_v40_new_tools_registered_and_verified():

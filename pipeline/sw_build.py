@@ -15,6 +15,10 @@
     mirror         镜像（选一个已建特征 + top/front/right 基准面）
     props          写文件自定义属性（图号/名称/材料/质量/比例/日期…）
     configuration  新增配置（配置名）
+    polygon        正多边形拉伸凸台（V4.2 新增；ISketchManager.CreatePolygon 真机验证）
+    slot           直槽拉伸凸台（V4.2 新增；ISketchManager.CreateSketchSlot 真机验证）
+    circular_pattern 圆周阵列（V4.2 新增；FeatureCircularPattern4 真机验证，角度用度、间隔自动按等分）
+    move_copy_body 平移/复制实体（V4.2 新增；InsertMoveCopyBody2 历史实测槽位，AddSelectionListObject 选实体）
 
 纯函数 validate_plan() 不依赖 COM，可离线单测；COM 调用集中在 _Runner。
 真机验证记录见 D:/deliverables/solidworks-copilot优化参考/2026-12-26/V3.4.0_融合交付报告.md。
@@ -26,7 +30,8 @@ import time
 PLANES = ("top", "front", "right")
 PLANE_CN = {"top": "上视基准面", "front": "前视基准面", "right": "右视基准面"}
 FEATURE_TYPES = ("extrude", "cut", "revolve", "fillet", "chamfer", "shell",
-                 "linear_pattern", "mirror", "props", "configuration")
+                 "linear_pattern", "mirror", "props", "configuration",
+                 "polygon", "slot", "circular_pattern", "move_copy_body")
 MAX_FEATURES = 40
 MAX_DIM_MM = 10000.0
 SKIP_FEATURE_TYPES = {
@@ -253,6 +258,63 @@ def validate_plan(plan):
                 errs.append(p + ".name 必须是非空配置名（≤60 字符）")
             r["name"] = str(nm or "").strip()
             r["comment"] = str(f.get("comment") or "")[:200]
+        elif t == "polygon":
+            r["plane"] = str(f.get("plane") or "top").lower()
+            if r["plane"] not in PLANES:
+                errs.append(p + ".plane 只能是 top/front/right")
+            sides = f.get("sides")
+            if isinstance(sides, bool) or not isinstance(sides, int) or not (3 <= sides <= 64):
+                errs.append(p + ".sides 必须是 3..64 的整数")
+            r["sides"] = sides
+            r["cx"] = _chk_num(f.get("cx", 0.0), -MAX_DIM_MM, MAX_DIM_MM, p + ".cx", errs, allow_zero=True)
+            r["cy"] = _chk_num(f.get("cy", 0.0), -MAX_DIM_MM, MAX_DIM_MM, p + ".cy", errs, allow_zero=True)
+            r["circumradius"] = _chk_num(f.get("circumradius"), 0, MAX_DIM_MM, p + ".circumradius", errs)
+            r["depth"] = _chk_num(f.get("depth"), 0, MAX_DIM_MM, p + ".depth", errs)
+            r["inscribed"] = bool(f.get("inscribed", True))
+        elif t == "slot":
+            r["plane"] = str(f.get("plane") or "top").lower()
+            if r["plane"] not in PLANES:
+                errs.append(p + ".plane 只能是 top/front/right")
+            r["width"] = _chk_num(f.get("width"), 0, MAX_DIM_MM, p + ".width", errs)
+            r["x1"] = _chk_num(f.get("x1", 0.0), -MAX_DIM_MM, MAX_DIM_MM, p + ".x1", errs, allow_zero=True)
+            r["y1"] = _chk_num(f.get("y1", 0.0), -MAX_DIM_MM, MAX_DIM_MM, p + ".y1", errs, allow_zero=True)
+            r["x2"] = _chk_num(f.get("x2"), -MAX_DIM_MM, MAX_DIM_MM, p + ".x2", errs, allow_zero=True)
+            r["y2"] = _chk_num(f.get("y2", 0.0), -MAX_DIM_MM, MAX_DIM_MM, p + ".y2", errs, allow_zero=True)
+            r["depth"] = _chk_num(f.get("depth"), 0, MAX_DIM_MM, p + ".depth", errs)
+            if None not in (r["x1"], r["y1"], r["x2"], r["y2"]) and abs(r["x2"] - r["x1"]) + abs(r["y2"] - r["y1"]) < 1e-9:
+                errs.append(p + " 直槽两端圆心重合（需要 x1,y1 != x2,y2）")
+        elif t == "circular_pattern":
+            name = f.get("feature")
+            if not isinstance(name, str) or not name.strip():
+                errs.append(p + ".feature 必须是已建特征名")
+            r["feature"] = str(name or "").strip()
+            n = f.get("n")
+            if isinstance(n, bool) or not isinstance(n, int) or not (2 <= n <= 200):
+                errs.append(p + ".n 必须是 2..200 的整数")
+            r["n"] = n
+            ang = f.get("angle_deg", 360.0)
+            if not _is_num(ang) or not (0 < float(ang) <= 360):
+                errs.append(p + ".angle_deg 必须在 (0,360] 度")
+            else:
+                r["angle_deg"] = float(ang)
+            ae = f.get("axis_edge")
+            if isinstance(ae, (list, tuple)) and len(ae) == 2:
+                a = _chk_point(ae[0], p + ".axis_edge[0]", errs)
+                b = _chk_point(ae[1], p + ".axis_edge[1]", errs)
+                r["axis_edge"] = [a, b] if a and b else None
+            else:
+                errs.append(p + ".axis_edge 必须是 [[x,y,z],[x,y,z]]（世界坐标 mm，取一条沿旋转轴/圆边的边）")
+        elif t == "move_copy_body":
+            for k in ("tx", "ty", "tz"):
+                r[k] = _chk_num(f.get(k, 0.0), -MAX_DIM_MM, MAX_DIM_MM, p + "." + k, errs, allow_zero=True)
+            cp = f.get("copy", False)
+            if not isinstance(cp, bool):
+                errs.append(p + ".copy 必须是布尔值")
+            r["copy"] = bool(cp)
+            nc = f.get("n_copies", 1)
+            if isinstance(nc, bool) or not isinstance(nc, int) or not (1 <= nc <= 20):
+                errs.append(p + ".n_copies 必须是 1..20 的整数")
+            r["n_copies"] = nc
         out.append(r)
     return out, errs
 
@@ -603,6 +665,113 @@ class _Runner(object):
             raise RuntimeError("镜像特征创建失败（InsertMirrorFeature 返回 None）")
         return self._model_feats()[-1]["name"]
 
+    def do_polygon(self, f):
+        """正多边形拉伸凸台（V4.2）：CreatePolygon 的参数序为 (XC, YC, Zc, Xp, Yp, Zp, Sides, Inscribed)。"""
+        sm = self._new_sketch(f["plane"])
+        cx, cy = f["cx"] / 1000.0, f["cy"] / 1000.0
+        rad = f["circumradius"] / 1000.0
+        got = sm.CreatePolygon(cx, cy, 0.0, cx + rad, cy, 0.0, int(f["sides"]), bool(f.get("inscribed", True)))
+        if not got:
+            raise RuntimeError("正多边形草图创建失败（CreatePolygon 返回空）")
+        self._exit_sketch()
+        ft = self.fm().FeatureExtrusion2(True, False, False, 0, 0, f["depth"] / 1000.0, 0.0,
+                                         False, False, False, False, 0.0, 0.0, False, False, False, False,
+                                         True, True, True, 0, 0.0, False)
+        if ft is None:
+            raise RuntimeError("正多边形拉伸失败（FeatureExtrusion2 返回 None）")
+        return self._model_feats()[-1]["name"]
+
+    def do_slot(self, f):
+        """直槽拉伸凸台（V4.2）：CreateSketchSlot(0, 1, Width, X1,Y1,Z1, X2,Y2,Z2, 0,0,0, 0, True)。"""
+        sm = self._new_sketch(f["plane"])
+        sc = sm.CreateSketchSlot(0, 1, f["width"] / 1000.0,
+                                 f["x1"] / 1000.0, f["y1"] / 1000.0, 0.0,
+                                 f["x2"] / 1000.0, f["y2"] / 1000.0, 0.0,
+                                 0.0, 0.0, 0.0, 0, True)
+        if sc is None:
+            raise RuntimeError("直槽草图创建失败（CreateSketchSlot 返回 None）")
+        self._exit_sketch()
+        ft = self.fm().FeatureExtrusion2(True, False, False, 0, 0, f["depth"] / 1000.0, 0.0,
+                                         False, False, False, False, 0.0, 0.0, False, False, False, False,
+                                         True, True, True, 0, 0.0, False)
+        if ft is None:
+            raise RuntimeError("直槽拉伸失败（FeatureExtrusion2 返回 None）")
+        return self._model_feats()[-1]["name"]
+
+    def do_circular_pattern(self, f):
+        """圆周阵列（V4.2，真机实测）：种子特征 mark=4，轴边 mark=1，FeatureCircularPattern4 角度单位弧度。"""
+        self.d.ClearSelection2(True)
+        ext = self.ext()
+        if not ext.SelectByID2(f["feature"], "BODYFEATURE", 0, 0, 0, False, 4, None, 0):
+            raise RuntimeError("选不中要阵列的特征：%s" % f["feature"])
+        a, b = f["axis_edge"]
+        mid = [(a[k] + b[k]) / 2000.0 for k in range(3)]
+        ok_axis = False
+        try:
+            ok_axis = bool(ext.SelectByID2("", "EDGE", mid[0], mid[1], mid[2], True, 1, None, 0))
+        except Exception:
+            ok_axis = False
+        if not ok_axis:
+            # 回退：遍历实体边（圆边无顶点，按 ICurve 圆心/半径匹配；直边按端点中点匹配），
+            # 用 IEntity.Select2(True, 1) 追加选择（探针验证路径）。
+            from sw_conn import typed
+            tx, ty, tz = [(a[k] + b[k]) / 2000.0 for k in range(3)]
+            best = None
+            best_d = 1e9
+            for e in self._edges():
+                d = 1e9
+                try:
+                    cp = typed("ICurve", e.GetCurve())
+                    if cp.IsCircle():
+                        pr = cp.CircleParams
+                        d = math.sqrt((math.hypot(tx - pr[0], ty - pr[1]) - pr[6]) ** 2 + (tz - pr[2]) ** 2)
+                    else:
+                        p1, p2 = self._edge_pts(e)
+                        emid = [(p1[k] + p2[k]) / 2000.0 for k in range(3)]
+                        d = math.sqrt((emid[0] - tx) ** 2 + (emid[1] - ty) ** 2 + (emid[2] - tz) ** 2)
+                except Exception:
+                    continue
+                if d < best_d:
+                    best_d, best = d, e
+            if best is not None and best_d <= 0.0005:
+                # IEntity.Select2 无返回值（探针实测 2023 COM），以选择管理器计数判定是否选上
+                typed("IEntity", best).Select2(True, 1)
+                try:
+                    ok_axis = typed("ISelectionMgr", self.d.SelectionManager).GetSelectedObjectCount2(-1) >= 2
+                except Exception:
+                    ok_axis = False
+        if not ok_axis:
+            raise RuntimeError("选不中圆周阵列转轴边（中点 %s）" % (mid,))
+        # 真机实测（V4.2）：FeatureCircularPattern4 + EqualSpacing=True 时 Spacing 是「总张角」（弧度），
+        # 实例在 [0, angle] 内均布；传 60° 给 6 实例得到相隔 12° 的实测证据（体积反算 272.3 mm² 孔面积）。
+        spacing_rad = math.radians(f.get("angle_deg", 360.0))
+        ft = self.fm().FeatureCircularPattern4(int(f["n"]), spacing_rad, False, "NULL",
+                                               False, True, False)
+        if ft is None:
+            raise RuntimeError("圆周阵列创建失败（FeatureCircularPattern4 返回 False）")
+        return self._model_feats()[-1]["name"]
+
+    def do_move_copy_body(self, f):
+        """平移/复制实体（V4.2）：先 AddSelectionListObject 选实体，再 InsertMoveCopyBody2。"""
+        from sw_conn import typed
+        self.d.ClearSelection2(True)
+        sm = typed("ISelectionMgr", self.d.SelectionManager)
+        bodies = typed("IPartDoc", self.d).GetBodies2(0, True) or []
+        if not bodies:
+            raise RuntimeError("没有可移动的实体")
+        before = len(bodies)
+        for b in bodies:
+            sm.AddSelectionListObject(b, None)
+        ft = self.fm().InsertMoveCopyBody2(f["tx"] / 1000.0, f["ty"] / 1000.0, f["tz"] / 1000.0, 1.0,
+                                           0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                                           bool(f.get("copy", False)), int(f.get("n_copies", 1)))
+        if ft is None:
+            raise RuntimeError("移动/复制实体失败（InsertMoveCopyBody2 返回 None）")
+        after = len(typed("IPartDoc", self.d).GetBodies2(0, True) or [])
+        if f.get("copy") and after <= before:
+            raise RuntimeError("复制实体后实体数未增加（%d → %d）" % (before, after))
+        return self._model_feats()[-1]["name"]
+
     def do_props(self, f):
         from sw_conn import typed
         cpm = typed("ICustomPropertyManager", self.ext().CustomPropertyManager(""))
@@ -696,6 +865,14 @@ def build_part(plan, out_path, mock=False, keep_open=False, sw=None):
                     st["feature"] = r.do_linear_pattern(f)
                 elif f["type"] == "mirror":
                     st["feature"] = r.do_mirror(f)
+                elif f["type"] == "polygon":
+                    st["feature"] = r.do_polygon(f)
+                elif f["type"] == "slot":
+                    st["feature"] = r.do_slot(f)
+                elif f["type"] == "circular_pattern":
+                    st["feature"] = r.do_circular_pattern(f)
+                elif f["type"] == "move_copy_body":
+                    st["feature"] = r.do_move_copy_body(f)
                 elif f["type"] == "props":
                     st["feature"] = "(properties)"
                     st["props"] = r.do_props(f)

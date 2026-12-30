@@ -9,11 +9,22 @@
 - 永远写副本（<原名>_rev<N>.dxf），输出路径与原图相同或已存在一律拒绝；原图 SHA256 前后必须一致；
 - 返回修订对比：新增/删除实体数、按图层分布、变更样例。
 
-白名单操作（ops）：
+白名单操作（ops，V4.2 从 4 类扩展到 12 类；全部同样受保护图层/受保护实体两级强制）：
   {"op": "add_text", "text": "...", "at": [x, y], "layer": "NOTES", "height": 3.5}
   {"op": "add_line", "start": [x1, y1], "end": [x2, y2], "layer": "NOTES"}
+  {"op": "add_circle", "center": [x, y], "r": 10, "layer": "NOTES"}
+  {"op": "add_arc", "center": [x, y], "r": 10, "start_angle": 0, "end_angle": 90, "layer": "NOTES"}
+  {"op": "add_polyline", "points": [[x, y], ...], "closed": false, "layer": "NOTES"}
+  {"op": "add_centerline", "start": [x1, y1], "end": [x2, y2], "layer": "NOTES"}      # 细点划线中心线
+  {"op": "add_center_mark", "center": [x, y], "size": 2.5, "layer": "NOTES"}          # 十字中心符号
+  {"op": "add_linear_dim", "p1": [x1, y1], "p2": [x2, y2], "offset": 8, "layer": "NOTES"}  # 线性标注
   {"op": "move_entity", "handle": "1A", "dx": 5, "dy": 0}
+  {"op": "rotate_entity", "handle": "1A", "angle_deg": 90, "base": [x, y]}
+  {"op": "copy_entity", "handle": "1A", "dx": 5, "dy": 0}
   {"op": "delete_entity", "handle": "1B"}
+
+DWG（V4.2）：本函数只吃 DXF。DWG 走 `dwg_edit.edit_dwg()` 门禁——需本机装 ODA File Converter
+（ezdxf.addons.odafc），没有转换器一律 fail-closed 返回 DWG_CONVERTER_MISSING，不谎报支持。
 
 用法：
     python pipeline/drawing_edit.py plan.json <原图.dxf> [--out 副本.dxf] [--dry-run]
@@ -39,7 +50,11 @@ PROTECTED_TOKENS = ("TITLE", "SEAL", "REVISION", "TITLEBLOCK", "STAMP", "BORDER"
 PROTECTED_TEXT_TOKENS = ("审核", "校对", "设计", "批准", "签名", "签字", "日期", "标记", "处数", "分区",
                          "更改文件号", "更改标记", "标准化", "工艺", "阶段标记", "图样代号", "图样名称",
                          "标题栏", "图框", "会签", "盖章", "签章", "签署", "比例", "材料", "重量")
-OPS = ("add_text", "add_line", "move_entity", "delete_entity")
+OPS = ("add_text", "add_line", "add_circle", "add_arc", "add_polyline", "add_centerline",
+       "add_center_mark", "add_linear_dim", "move_entity", "rotate_entity", "copy_entity", "delete_entity")
+ADD_OPS = ("add_text", "add_line", "add_circle", "add_arc", "add_polyline", "add_centerline",
+           "add_center_mark", "add_linear_dim")
+ENTITY_OPS = ("move_entity", "rotate_entity", "copy_entity", "delete_entity")
 MAX_OPS = 200
 _UESC = re.compile(r"\\U\+([0-9A-Fa-f]{4})")
 
@@ -191,7 +206,7 @@ def _validate(ops, doc):
             errors.append({"op_index": i, "code": "UNSUPPORTED_OP",
                            "detail": "%s 不支持的操作 %r（白名单：%s）" % (where, kind, "、".join(OPS))})
             continue
-        if kind in ("add_text", "add_line"):
+        if kind in ADD_OPS:
             layer = op.get("layer")
             if not layer or not isinstance(layer, str):
                 errors.append({"op_index": i, "code": "NEEDS_LAYER", "detail": "%s 必须给 layer" % where})
@@ -222,12 +237,67 @@ def _validate(ops, doc):
                     continue
                 norm.append({"op": kind, "text": text, "at": [float(op["at"][0]), float(op["at"][1])],
                              "layer": layer, "height": float(h)})
-            else:
+            elif kind == "add_line":
                 if not _num_pair(op.get("start")) or not _num_pair(op.get("end")):
                     errors.append({"op_index": i, "code": "BAD_POINT", "detail": "%s start/end 必须是 [x, y]" % where})
                     continue
                 norm.append({"op": kind, "start": [float(x) for x in op["start"]],
                              "end": [float(x) for x in op["end"]], "layer": layer})
+            elif kind == "add_circle":
+                c, r = op.get("center"), op.get("r")
+                if not _num_pair(c):
+                    errors.append({"op_index": i, "code": "BAD_POINT", "detail": "%s center 必须是 [x, y]" % where})
+                    continue
+                if isinstance(r, bool) or not isinstance(r, (int, float)) or r <= 0:
+                    errors.append({"op_index": i, "code": "BAD_RADIUS", "detail": "%s r 必须 > 0" % where})
+                    continue
+                norm.append({"op": kind, "center": [float(c[0]), float(c[1])], "r": float(r), "layer": layer})
+            elif kind == "add_arc":
+                c, r = op.get("center"), op.get("r")
+                sa, ea = op.get("start_angle"), op.get("end_angle")
+                if not _num_pair(c):
+                    errors.append({"op_index": i, "code": "BAD_POINT", "detail": "%s center 必须是 [x, y]" % where})
+                    continue
+                if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in (r, sa, ea)) or r <= 0:
+                    errors.append({"op_index": i, "code": "BAD_ARC",
+                                   "detail": "%s 需要 r>0 且 start_angle/end_angle 为数字（度）" % where})
+                    continue
+                norm.append({"op": kind, "center": [float(c[0]), float(c[1])], "r": float(r),
+                             "start_angle": float(sa), "end_angle": float(ea), "layer": layer})
+            elif kind == "add_polyline":
+                pts = op.get("points")
+                if (not isinstance(pts, list) or not (2 <= len(pts) <= 200)
+                        or not all(_num_pair(p) for p in pts)):
+                    errors.append({"op_index": i, "code": "BAD_POINTS",
+                                   "detail": "%s points 必须是 2..200 个 [x, y]" % where})
+                    continue
+                norm.append({"op": kind, "points": [[float(p[0]), float(p[1])] for p in pts],
+                             "closed": bool(op.get("closed", False)), "layer": layer})
+            elif kind == "add_centerline":
+                if not _num_pair(op.get("start")) or not _num_pair(op.get("end")):
+                    errors.append({"op_index": i, "code": "BAD_POINT", "detail": "%s start/end 必须是 [x, y]" % where})
+                    continue
+                norm.append({"op": kind, "start": [float(x) for x in op["start"]],
+                             "end": [float(x) for x in op["end"]], "layer": layer})
+            elif kind == "add_center_mark":
+                c, s = op.get("center"), op.get("size", 2.5)
+                if not _num_pair(c):
+                    errors.append({"op_index": i, "code": "BAD_POINT", "detail": "%s center 必须是 [x, y]" % where})
+                    continue
+                if isinstance(s, bool) or not isinstance(s, (int, float)) or s <= 0:
+                    errors.append({"op_index": i, "code": "BAD_SIZE", "detail": "%s size 必须 > 0" % where})
+                    continue
+                norm.append({"op": kind, "center": [float(c[0]), float(c[1])], "size": float(s), "layer": layer})
+            elif kind == "add_linear_dim":
+                p1, p2, off = op.get("p1"), op.get("p2"), op.get("offset")
+                if not _num_pair(p1) or not _num_pair(p2):
+                    errors.append({"op_index": i, "code": "BAD_POINT", "detail": "%s p1/p2 必须是 [x, y]" % where})
+                    continue
+                if isinstance(off, bool) or not isinstance(off, (int, float)):
+                    errors.append({"op_index": i, "code": "BAD_OFFSET", "detail": "%s offset 必须是数字" % where})
+                    continue
+                norm.append({"op": kind, "p1": [float(p1[0]), float(p1[1])], "p2": [float(p2[0]), float(p2[1])],
+                             "offset": float(off), "layer": layer})
         else:
             handle = op.get("handle")
             e = doc.entitydb.get(str(handle)) if handle not in (None, "") else None
@@ -248,6 +318,23 @@ def _validate(ops, doc):
                                    where, handle, elayer)})
                 continue
             if kind == "move_entity":
+                dx, dy = op.get("dx"), op.get("dy")
+                if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in (dx, dy)):
+                    errors.append({"op_index": i, "code": "BAD_OFFSET", "detail": "%s dx/dy 必须是数值" % where})
+                    continue
+                norm.append({"op": kind, "handle": str(handle), "dx": float(dx), "dy": float(dy), "entity_layer": elayer})
+            elif kind == "rotate_entity":
+                ang = op.get("angle_deg")
+                base = op.get("base", [0.0, 0.0])
+                if isinstance(ang, bool) or not isinstance(ang, (int, float)):
+                    errors.append({"op_index": i, "code": "BAD_ANGLE", "detail": "%s angle_deg 必须是数字" % where})
+                    continue
+                if not _num_pair(base):
+                    errors.append({"op_index": i, "code": "BAD_POINT", "detail": "%s base 必须是 [x, y]" % where})
+                    continue
+                norm.append({"op": kind, "handle": str(handle), "angle_deg": float(ang),
+                             "base": [float(base[0]), float(base[1])], "entity_layer": elayer})
+            elif kind == "copy_entity":
                 dx, dy = op.get("dx"), op.get("dy")
                 if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in (dx, dy)):
                     errors.append({"op_index": i, "code": "BAD_OFFSET", "detail": "%s dx/dy 必须是数值" % where})
@@ -320,8 +407,47 @@ def apply_plan(src, plan, out_path=None):
             elif k == "add_line":
                 msp.add_line((op["start"][0], op["start"][1]), (op["end"][0], op["end"][1]),
                              dxfattribs={"layer": op["layer"]})
+            elif k == "add_circle":
+                msp.add_circle((op["center"][0], op["center"][1]), op["r"],
+                               dxfattribs={"layer": op["layer"]})
+            elif k == "add_arc":
+                msp.add_arc((op["center"][0], op["center"][1]), op["r"], op["start_angle"], op["end_angle"],
+                            dxfattribs={"layer": op["layer"]})
+            elif k == "add_polyline":
+                msp.add_lwpolyline([(p[0], p[1]) for p in op["points"]], close=bool(op.get("closed")),
+                                   dxfattribs={"layer": op["layer"]})
+            elif k == "add_centerline":
+                lt = "CENTER" if "CENTER" in {str(lt.dxf.name).upper() for lt in doc.linetypes} else "CONTINUOUS"
+                msp.add_line((op["start"][0], op["start"][1]), (op["end"][0], op["end"][1]),
+                             dxfattribs={"layer": op["layer"], "linetype": lt})
+            elif k == "add_center_mark":
+                cx, cy = op["center"]
+                sz = op["size"]
+                msp.add_line((cx - sz, cy), (cx + sz, cy), dxfattribs={"layer": op["layer"]})
+                msp.add_line((cx, cy - sz), (cx, cy + sz), dxfattribs={"layer": op["layer"]})
+            elif k == "add_linear_dim":
+                if "EZDXF" not in {str(ds.dxf.name) for ds in doc.dimstyles}:
+                    doc.dimstyles.new("EZDXF", dxfattribs={"dimtxt": 2.5, "dimasz": 2.5, "dimexe": 1.25,
+                                                           "dimexo": 0.625, "dimgap": 0.625})
+                dim = msp.add_linear_dim(base=(op["p1"][0], op["p1"][1] + op["offset"]),
+                                         p1=(op["p1"][0], op["p1"][1]), p2=(op["p2"][0], op["p2"][1]),
+                                         dimstyle="EZDXF", dxfattribs={"layer": op["layer"]})
+                dim.render()
             elif k == "move_entity":
                 doc.entitydb[op["handle"]].translate(op["dx"], op["dy"], 0.0)
+            elif k == "rotate_entity":
+                import math as _m
+                from ezdxf.math import Matrix44
+                bx, by = op["base"]
+                m = Matrix44.chain(Matrix44.translate(-bx, -by, 0.0),
+                                   Matrix44.z_rotate(_m.radians(op["angle_deg"])),
+                                   Matrix44.translate(bx, by, 0.0))
+                doc.entitydb[op["handle"]].transform(m)
+            elif k == "copy_entity":
+                ent = doc.entitydb[op["handle"]]
+                dup = ent.copy()
+                dup.translate(op["dx"], op["dy"], 0.0)
+                msp.add_entity(dup)
             elif k == "delete_entity":
                 msp.delete_entity(doc.entitydb[op["handle"]])
             applied.append({"index": i, "op": k, "layer": op.get("layer") or op.get("entity_layer")})

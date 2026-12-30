@@ -496,12 +496,12 @@ def test_capabilities_yaml_is_source_and_json_mirror():
     assert y == j, "capabilities.yaml 与 capabilities.json 不一致（改完跑 python capabilities.py export）"
     assert capabilities.load() == capabilities.load(yml) == capabilities.load(js)
     # V3.3：30 项；V3.4 新增 5 工具（cad_build/sw_export/drawing_annotate/assembly_op/sw_addins）+ 5 blocked 能力 + 3 项升级
-    assert capabilities.matrix()["counts"] == {"total": 74, "verified": 57, "stable": 15, "pilot": 0, "blocked": 2}
+    assert capabilities.matrix()["counts"] == {"total": 87, "verified": 63, "stable": 22, "pilot": 0, "blocked": 2}
     assert capabilities.validate()["ok"] is True
     td = _tmp()
     try:
         out = capabilities.export(yaml_path=os.path.join(td, "c.yaml"), json_path=os.path.join(td, "c.json"))
-        assert out["entries"] == 74
+        assert out["entries"] == 87
         with io.open(out["yaml"], encoding="utf-8") as f:
             assert yaml.safe_load(f) == y
         with io.open(out["json"], encoding="utf-8") as f:

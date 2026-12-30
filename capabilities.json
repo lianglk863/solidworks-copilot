@@ -1,5 +1,5 @@
 {
-  "version": "4.1.1",
+  "version": "4.2.0",
   "updated": "2026-12-30",
   "policy": "Tool success != Task success：每个能力必须标明证据等级；blocked 一律返回 CAPABILITY_GAP，不谎报成功；没有真机/实测证据的能力不得标 verified。",
   "levels": {
@@ -646,6 +646,123 @@
       "title": "中心线 / 中心符号线 / DimXpert 自动标注",
       "evidence": "V4.1 drawing.view_derived 真机仅覆盖剖视/局部/向视；中心线/中心符号/DimXpert 未接入且无 L2 证据",
       "limitation": "保持 CAPABILITY_GAP，不冒称支持；替代路径为 SOLIDWORKS 工程图手工标注或 manual_plan"
+    },
+    {
+      "id": "model.polygon_slot",
+      "kind": "capability",
+      "level": "verified",
+      "title": "草图正多边形与直槽口（原生 CreatePolygon / CreateSketchSlot + 拉伸）",
+      "evidence": "真机 SW2023：六边形 R20×h10 体积 10392.3 mm³ 与解析一致；槽口 8×30 h10 体积 2902.65 mm³ 一致；tests/test_v59_five_dim_closure.py",
+      "limitation": "仅拉伸成形；槽口方向仅两点/水平/垂直；不做 3D 草图",
+      "validation_layer": "L1+L2（pytest + SW2023 真机体积回读）"
+    },
+    {
+      "id": "model.circular_pattern",
+      "kind": "capability",
+      "level": "verified",
+      "title": "特征圆周阵列（FeatureCircularPattern4，总张角语义）",
+      "evidence": "真机 SW2023：Φ80×10 盘 + Φ8 孔 n=6 圆周阵列 → 体积 47249.55 mm³ = π·40²·10 − 6·π·4²·10 精确；tests/test_v59_five_dim_closure.py",
+      "limitation": "仅圆周阵列；轴为草图直线或圆边，间距按总张角(0,360]；不含镜像/线性阵列的新增参数化",
+      "validation_layer": "L1+L2（pytest + SW2023 真机体积回读）"
+    },
+    {
+      "id": "model.move_copy_body",
+      "kind": "capability",
+      "level": "verified",
+      "title": "实体平移与复制（InsertMoveCopyBody2）",
+      "evidence": "真机 SW2023：平移 (30,0,0) 复制 → 体积 6283.19 mm³、包围盒 [-10,0,-10,40,10,10] 回读一致；tests/test_v59_five_dim_closure.py",
+      "limitation": "仅平移+复制；不旋转/不缩放实体；单实体选择",
+      "validation_layer": "L1+L2（pytest + SW2023 真机体积/包围盒回读）"
+    },
+    {
+      "id": "export.assembly_step_merge",
+      "kind": "capability",
+      "level": "verified",
+      "title": "装配体 .SLDASM 导出 STEP（逐零件导出 + OCP 变换合并 + 体积比对）",
+      "evidence": "真机 SW2023：3 实例小装配 → 4 OCP solids、61697 字节，SW 19578.1 = OCP 19578.1 mm³（rel 0.0000%）；tests/test_v59_five_dim_closure.py",
+      "limitation": "仅 STEP AP214；IGES/STL 装配仍拒绝(ASSEMBLY_EXPORT_REFUSED)；缩放≠1 的实例拒绝；auto_release_allowed 恒 False 须人工复核；max_parts=200",
+      "validation_layer": "L1+L2（pytest + SW2023 真机导出与体积比对）"
+    },
+    {
+      "id": "input.b123d_dual_backend",
+      "kind": "capability",
+      "level": "verified",
+      "title": "同源双后端：sw_build 计划 → SW 原生 SLDPRT / build123d→STEP 并比对",
+      "evidence": "真机 SW2023 + build123d：flange 47249.55 vs 47249.5535、plate 45500.73 vs 45500.731（rel 0.0000%、bbox 差 0.000）；tests/test_v59_five_dim_closure.py",
+      "limitation": "DUAL_OPS 仅覆盖 sw_build 子集（拉伸/切除/孔/多边形/槽口等），其余特征回退 SW-only；build123d 路线不产出 SLDPRT 特征树",
+      "validation_layer": "L1+L2（pytest mock + SW2023/build123d 真机比对）"
+    },
+    {
+      "id": "generative.deterministic_template",
+      "kind": "capability",
+      "level": "verified",
+      "title": "确定性参数模板生成 + LLM 规划入口 + 人工放行证据包",
+      "evidence": "真机 SW2023：模板『圆法兰 od=120 t=12 id=50 6个Φ9孔』→ 特征树 4 项、体积 107574.42 mm³ 精确；证据包 pending_human_release → approve_release → released；tests/test_v59_five_dim_closure.py",
+      "limitation": "4 个确定性模板(flange/bushing/hex_nut/slot_plate)；LLM 规划需外部 OpenAI 兼容 Key（缺失返回 LLM_KEY_MISSING）；生成结果默认不放行，须人工 approve",
+      "validation_layer": "L1+L2（pytest + SW2023 真机建模）"
+    },
+    {
+      "id": "drawing.edit_extended_ops",
+      "kind": "capability",
+      "level": "stable",
+      "title": "DXF 改图 12 类操作（含中心线/中心标记/线性标注/移动/旋转/复制/删除）",
+      "evidence": "tests/test_v59_five_dim_closure.py + 离线实跑：12 类操作落盘回读 LINE×5/TEXT/CIRCLE/ARC/LWPOLYLINE/DIMENSION，diff 8/0；受保护图层仍 PROTECTED_LAYER",
+      "limitation": "仅 DXF；线性标注需 dimstyle（自动建 EZDXF）；不写 DWG（走 dwg_edit）",
+      "validation_layer": "L1（pytest + 离线实跑落盘回读）"
+    },
+    {
+      "id": "drawing.edit_dwg_gate",
+      "kind": "capability",
+      "level": "stable",
+      "title": "DWG 改图入口（经 ODA File Converter，无转换器 fail-closed）",
+      "evidence": "tests/test_v59_five_dim_closure.py；本机无 ODA File Converter → 返回 DWG_CONVERTER_MISSING（拒绝而非伪造）",
+      "limitation": "DWG 读写依赖外部 ODA File Converter（需自行下载安装并接受其许可）；未安装时一律拒绝",
+      "validation_layer": "L1（pytest；转换器缺失路径实跑）"
+    },
+    {
+      "id": "cae.open_solver_calculix",
+      "kind": "capability",
+      "level": "stable",
+      "title": "开源求解器 CalculiX 适配（子进程隔离调用）",
+      "evidence": "tests/test_v59_five_dim_closure.py：solver_status/parse_dat/commercial_boundary 单测；本机未装 ccx 时如实返回不可用",
+      "limitation": "仅 CalculiX ccx 子进程调用（GPLv2，subprocess 隔离不链接）；不内置网格划分；商用交付前须法务复核 GPL 义务",
+      "validation_layer": "L1（pytest；求解器缺失路径实跑）"
+    },
+    {
+      "id": "enterprise.rbac_audit",
+      "kind": "capability",
+      "level": "stable",
+      "title": "多租户 RBAC 与哈希链审计（SQLite）",
+      "evidence": "tests/test_v59_five_dim_closure.py：跨租户 CROSS_TENANT_DENIED、viewer 写 FORBIDDEN、token 仅存 SHA256、verify_audit_chain 检出 UPDATE 篡改",
+      "limitation": "单机 SQLite 多租户模型；无 SSO/LDAP；审计哈希链为应用层防篡改，不替代 WORM 存储",
+      "validation_layer": "L1（pytest 离线确定性）"
+    },
+    {
+      "id": "enterprise.plm_adapter",
+      "kind": "capability",
+      "level": "stable",
+      "title": "PLM 适配器：本地文件库 LocalVault + REST 后端骨架",
+      "evidence": "tests/test_v59_five_dim_closure.py：LocalVault 全流程（checkout/checkin/禁自审批/cancel/history）；REST 后端缺配置返回 PLM_NOT_CONFIGURED",
+      "limitation": "LocalVault 为本地文件库；RestPlmBackend 仅骨架，需客户提供 PLM 接口地址与令牌（SWCOPILOT_PLM_URL/TOKEN）",
+      "validation_layer": "L1（pytest 离线确定性）"
+    },
+    {
+      "id": "process.measured_samples_channel",
+      "kind": "capability",
+      "level": "stable",
+      "title": "尺寸链现场实测样本导入与 Cpk 复算（筒身高度通道）",
+      "evidence": "tests/test_v59_five_dim_closure.py + 离线实跑：36 条噪声样本 → measured_samples_applied Cpk 1.2908 σ2.014；12 条 → awaiting_measured_samples；重复号报错；CLI import 写规范化 CSV",
+      "limitation": "须 ≥30 条且字段齐（sample_id/height_mm）；默认通道 CSV 为现场空通道，未伪造样本；目前仅筒身高度一条链接通",
+      "validation_layer": "L1（pytest + 离线实跑）"
+    },
+    {
+      "id": "knowledge.human_review_workflow",
+      "kind": "capability",
+      "level": "stable",
+      "title": "知识库 83 条 provenance 人工审核工作流",
+      "evidence": "tests/test_v59_five_dim_closure.py + 离线实跑：83 条全 pending_human_review、sha_check 83/83 一致、无 --by 拒批",
+      "limitation": "审批需人工署名（--by），83 条实际审核须领域工程师完成，系统不自动批准",
+      "validation_layer": "L1（pytest + 离线实跑）"
     }
   ],
   "schema_version": "2.1",

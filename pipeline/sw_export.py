@@ -2,8 +2,11 @@
 """SolidWorks 导出（V3.4.0）：零件另存 STEP / IGES / STL，源文件只读不改。
 
 - 打开源文件（若未打开）后 `IModelDoc2.SaveAs3(目标, 0, 1)`，读回文件存在 + 字节数 + 源文件 SHA256 不变。
-- **装配体一律拒绝自动导出**：真机实测（2026-12-26，SOLIDWORKS Premium 2023 SP1.0）对 .SLDASM 做
-  `SaveAs3(STEP)` 会让 SolidWorks 进程崩溃（RPC 不可用）；返回 CAPABILITY_GAP + 替代路径（逐零件导 / 手动另存）。
+- 装配体（V4.2）：真机实测（2026-12-26，SOLIDWORKS Premium 2023 SP1.0）对 .SLDASM 直接
+  `SaveAs3(STEP)` 会让 SolidWorks 进程崩溃（RPC 不可用），所以绝不对装配体调 SaveAs3。
+  受控替代：`.SLDASM → step` 走 `sw_assembly_step.export_assembly_step()`（逐零件导 STEP +
+  Transform2 变换合并，OCP 写 AP214，读回体积与 SW GetMassProperties 比对 ≤1% 才 ok）；
+  `.SLDASM` 导 IGES/STL 仍拒绝（无受控路径）。
 - 只支持扩展名白名单；目标已存在/与源同路径一律拒绝，不覆盖。
 """
 import hashlib
@@ -41,8 +44,19 @@ def validate_export(file_path, fmt, out_path=None):
     if ext not in (".sldprt", ".sldasm"):
         return None, ["源文件不是 .SLDPRT/.SLDASM：%s" % src], "BAD_SOURCE"
     if ext == ".sldasm":
-        return None, ["装配体不自动导出：真机实测 SW 2023 对装配体 SaveAs3 导 STEP 会让 SolidWorks 崩溃（RPC 不可用）。"
-                      "替代：对装配体里的每个 .SLDPRT 逐个调用 sw_export 导 STEP，再拿 sw_addins/人工装配体另存（不建议自动化）。"], "ASSEMBLY_EXPORT_REFUSED"
+        if f not in ("step", "stp"):
+            return None, ["装配体只支持受控 STEP 合并导出（逐零件 STEP + 变换合并）；IGES/STL 不自动导出。"
+                          "直接对装配体 SaveAs3(STEP) 在 SW2023 实测会让 SolidWorks 崩溃（RPC 不可用）。"], "ASSEMBLY_EXPORT_REFUSED"
+        # 走装配 STEP 受控合并路径（见 export_file）
+        out_path = out_path or os.path.splitext(src)[0] + ".step"
+        out_path = os.path.abspath(str(out_path))
+        if not out_path.lower().endswith(".step"):
+            return None, ["out_path 扩展名应为 .step：%s" % out_path], "BAD_OUT_PATH"
+        if os.path.normcase(out_path) == os.path.normcase(src):
+            return None, ["out_path 不能等于源文件（不覆盖源文件）"], "BAD_OUT_PATH"
+        if os.path.exists(out_path):
+            return None, ["out_path 已存在，拒绝覆盖：%s" % out_path], "BAD_OUT_PATH"
+        return {"format": "step", "src": src, "out": out_path, "assembly_merge": True}, [], None
     if out_path is None:
         out_path = os.path.splitext(src)[0] + FORMATS[f]
     out_path = os.path.abspath(str(out_path))
@@ -73,6 +87,12 @@ def export_file(file_path, fmt, out_path=None, mock=False):
     if mock:
         return {"ok": True, "status": "deck_only", "mock": True, "format": spec["format"], "src": spec["src"],
                 "out": spec["out"], "bytes": 0, "text": "演练模式（mock）：未连接 SolidWorks，未导出文件。"}
+    if spec.get("assembly_merge"):
+        import sw_assembly_step
+        r = sw_assembly_step.export_assembly_step(spec["src"], spec["out"])
+        r.setdefault("format", "step")
+        r.setdefault("src", spec["src"])
+        return r
     import trust
     sha0 = _sha(spec["src"])
     d = None

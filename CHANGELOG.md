@@ -4,12 +4,13 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**4.1.1**（2026-12-30）。
+- 当前版本：**4.2.0**（2026-12-30）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| [4.2.0 五维未达标清单逐项补全](#420-五维未达标清单逐项补全--2026-12-30) | 2026-12-30 | `sw_build` 10→14 类操作（polygon/slot/circular_pattern/move_copy_body，SW2023 真机体积精确）；`.SLDASM` 导 STEP（逐零件+OCP 变换合并，SW=OCP 19578.1 mm³）；`drawing_edit` 4→12 操作 + `dwg_edit` 门禁；`b123d_to_sw` 同源双后端（SW/b123d rel 0.0000%）；`gen_planner` 模板生成+人工放行证据包；`measured_samples`/`knowledge_review`/`enterprise`/`plm_adapter`/`cae_open`；能力 87 项（verified 63 / stable 22 / pilot 0 / blocked 2），工具 57 不变 |
 | [4.1.1 GitHub Actions 三平台真跑转绿](#411-github-actions-三平台真跑转绿--2026-12-30) | 2026-12-30 | 修复 tier1 CI 三平台失败根因（`fc_runtime` 派生 FreeCAD 无头环境、`step_verify`/`_step_worker` OCP 直连回退、`fc_param` 失败原因不再被覆盖、重开重算用例派生环境）；Actions run `52703096034` windows/macos/ubuntu 三平台全绿（6/6）；VERSION 4.1.1 |
 | [4.1.0 六类已知问题收口与商用禁止授权门禁](#410-六类已知问题收口与商用禁止授权门禁--2026-12-30) | 2026-12-30 | SW2023 真机解锁 `model.rib_draft`/`drawing.view_derived`（冷重开回读 Draft/Type=2,3,5），拆出 `drawing.dimxpert_center_symbols` 保持 blocked；35 项 pilot 逐项 L1+L2 校准升级 verified；新增 `sw_derived_view`/`license_check` 与 `sw_license_gate`（11 项受限 fail-closed）、VLM 误报过滤、Windows→WSL Docker 自动对接；能力 4.1.0（74 项：verified 57 / stable 15 / pilot 0 / blocked 2），工具 57 |
 | [4.0.0 五项硬差距补齐与 SW2023 原生特征直连](#400-五项硬差距补齐与-sw2023-原生特征直连--2026-12-29) | 2026-12-29 | 移植 MIT `solidworks-automation-skill` 三层验证边界契约与真螺纹子技能、`czuryk/SolidworksMCP` 早绑定 COM；新增 `pipeline/b123d_route.py` + `_b123d_exec_worker.py`（build123d 确定性代码路线，raw 5/5）、`pipeline/vlm_review.py`（本地 qwen2.5vl:3b 数值门前置）、`pipeline/sw_native_ext.py`（HoleWizard5/Sweep/Blend/SweepThread/CosmeticThread，SW2023 8 项操作与冷重开全过）；工具 51→55，能力 version 4.0.0（69 项：verified 16 / stable 15 / pilot 35 / blocked 3），9 项纯 L1 历史 verified 按契约降级 stable；新增 `tests/test_v57_v40_gap_closure.py` |
@@ -50,6 +51,17 @@
 | [1.0.0](#100--2026-12-24) | 2026-12-24 | 首个正式打包版本：V1 面板基线（只读状态/建议卡/白名单采纳/交图体检/T3/T4/交付门禁/权限分级/真机验收/GD&T/DFM/自启与 TaskPane） |
 
 ---
+
+## [4.2.0 五维未达标清单逐项补全] — 2026-12-30
+
+- **新增（建模与导出，维度4）**：`pipeline/sw_build.py` `FEATURE_TYPES` 10→14：`polygon`（`ISketchManager.CreatePolygon`）、`slot`（`CreateSketchSlot`）、`circular_pattern`（`FeatureCircularPattern4`，Spacing 为总张角弧度；种子 mark 4、轴边 mark 1；圆边无顶点时用 `ICurve.CircleParams` 定位轴）、`move_copy_body`（`InsertMoveCopyBody2`，实体用 `AddSelectionListObject`）。新增 `pipeline/sw_assembly_step.py`（逐零件 `SaveAs3` + `Transform2.ArrayData` + OCP `BRepBuilderAPI_Transform`/`TopoDS_Compound` + AP214 + `BRepGProp` 体积比对；`auto_release_allowed=False`），`sw_export` 对 `.SLDASM + step/stp` 路由到装配合并（IGES/STL 仍 `ASSEMBLY_EXPORT_REFUSED`）。`pipeline/drawing_edit.py` `OPS` 4→12（新增 text/line/circle/arc/polyline/centerline/center_mark/linear_dim/move/rotate/copy/delete）；新增 `pipeline/dwg_edit.py`（ODA File Converter，缺失返回 `DWG_CONVERTER_MISSING`）。
+- **新增（输入与生成式，维度5）**：`pipeline/b123d_to_sw.py`（`plan_to_b123d_code` / `dual_build`：同一 `sw_build` 计划分别产出 SW 原生 `.SLDPRT` 与 build123d→STEP，并按体积 rel ≤0.5% 与包围盒差 ≤0.2 mm 比对）；`pipeline/gen_planner.py`（4 模板 flange/bushing/hex_nut/slot_plate + 参数解析 + 可选 LLM 规划 + 证据包 `pending_human_release` → `approve_release`，`auto_release_allowed=False`）。
+- **新增（工艺实测与审核，维度6）**：`pipeline/measured_samples.py`（≥30 条门禁、Cp/Cpk/Ppk ddof=1、重复 sample_id 拒绝、状态仅 `awaiting_measured_samples` / `measured_samples_applied`、CLI `eval`/`import`）；`pipeline/knowledge_review.py`（summary/todo/approve/check，逐条走 `knowledge/provenance.py approve`，无 `--by` 拒批）。
+- **新增（企业与开放求解器，维度7）**：`pipeline/enterprise.py`（SQLite 多租户、viewer/editor/approver/admin RBAC、token 只存 SHA256、哈希链审计 `verify_audit_chain`）；`pipeline/plm_adapter.py`（`LocalVault` 检入检出/审批禁自审批/历史 + `RestPlmBackend` 缺配置返回 `PLM_NOT_CONFIGURED`）；`pipeline/cae_open.py`（CalculiX `ccx` 子进程隔离、`.dat` 解析、GPL 边界声明）。
+- **真机/实跑证据**（`E:/sw_gap_probe/_v42_five_dims/`）：`_run.log` — polygon 10392.3 mm³、slot 2902.65 mm³、circular_pattern 47249.55 mm³、move_copy_body 6283.19 mm³ 均与解析一致；`_asmstep.log` — 3 实例装配 → 61697 字节、4 OCP solids、SW 19578.1 = OCP 19578.1 mm³；`_dual.log` — flange 47249.55 vs 47249.5535、plate 45500.73 vs 45500.731（rel 0.0000%）；`_gen_final.log` — `圆法兰 od=120 t=12 id=50 6个Φ9孔` 特征树 4 项、体积 107574.42 mm³ 精确、证据包 released；drawing_edit 12 op 落盘回读、36/12 条实测样本两态、83 条知识审核状态与 sha_check 均见离线实跑输出；本机无 ODA File Converter、无 ccx，对应路径如实返回 `DWG_CONVERTER_MISSING` / 不可用。
+- **变更**：`VERSION` 4.2.0；`pipeline/agent_mcp.py` `SERVER_VERSION` 4.2.0；`pipeline/gated_pipeline.py` version 4.2.0；`capabilities.yaml/.json` version 4.2.0，entries 74→87（新增 13 条 `kind: capability`：6 条 verified + 7 条 stable），counts = total 87 / verified 63 / stable 22 / pilot 0 / blocked 2，工具仍 57；`capabilities.render_text` 修正为仅 `level == blocked` 条目进「明确不支持」，非 blocked 能力条目单列一节。
+- **测试与验收**：新增 `tests/test_v59_five_dim_closure.py` 15 项（新 op 校验、sw_export 装配路由、drawing_edit 12 op、DWG fail-closed、b123d 双后端 mock/codegen、gen 模板与人工放行、measured_samples 三态、knowledge_review、enterprise RBAC/篡改、PLM vault/REST、cae_open）；同步 8 个既有测试文件版本号/能力计数断言；子集回归 `test_v59 + test_v31/v33/v34/v35/v36/v37/v38/v57` 共 **93 passed**（241.06 s，日志 `_subset_test.log`）。
+- **已知边界（不伪称解决）**：装配 STEP 为扁平几何无层级/配合/PMI；DWG 需客户自装 ODA File Converter；`addin.licensed_modules`、`drawing.dimxpert_center_symbols` 仍 blocked；筒身 ≥30 条现场实测样本与 83 条知识人工审核仍需真实数据/人工完成；企业能力为可选单机 SQLite 模块，REST PLM 需客户配置；仍仅 SW2023 真机，`gh` token 缺 `workflow` scope 使 `.github/workflows/ci.yml` 未推，仓库 0 stars/0 forks 属外部真实采用度。
 
 ## [4.1.1 GitHub Actions 三平台真跑转绿] — 2026-12-30
 

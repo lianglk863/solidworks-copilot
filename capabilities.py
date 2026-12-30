@@ -191,7 +191,17 @@ def render_text(m=None, query=""):
             continue
         lines.append("- [%s] %s — %s" % (e["level"], e["id"], e.get("title", "")))
         lines.append("    证据：%s；限制：%s" % (e.get("evidence", "-"), e.get("limitation", "-")))
-    blocked = [e for e in m["entries"] if e["kind"] == "capability"]
+    caps = [e for e in m["entries"] if e["kind"] != "tool" and e.get("level") != "blocked"]
+    if caps:
+        lines.append("")
+        lines.append("## 能力条目（非独立工具，已验证/稳定能力）")
+        for e in caps:
+            hay = ("%s %s %s" % (e["id"], e.get("title", ""), e.get("level", ""))).lower()
+            if q and q not in hay:
+                continue
+            lines.append("- [%s] %s — %s" % (e.get("level"), e["id"], e.get("title", "")))
+            lines.append("    证据：%s；限制：%s" % (e.get("evidence", "-"), e.get("limitation", "-")))
+    blocked = [e for e in m["entries"] if e.get("level") == "blocked"]
     if blocked:
         lines.append("")
         lines.append("## 明确不支持（blocked，CAPABILITY_GAP）")
