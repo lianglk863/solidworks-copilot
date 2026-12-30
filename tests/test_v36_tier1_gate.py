@@ -103,7 +103,8 @@ def test_v36_fcstd_reopen_recompute(built_param):
     cp = subprocess.run([info["python"], "-c", code, built_param["fcstd"],
                          os.path.join(ROOT, "pipeline")],
                         capture_output=True, text=True, encoding="utf-8",
-                        errors="replace", timeout=120)
+                        errors="replace", timeout=120,
+                        env=fc_runtime.subprocess_env(info))
     line = next((ln for ln in cp.stdout.splitlines() if ln.startswith("REOPEN=")), "")
     assert line, cp.stderr[-500:]
     d = json.loads(line[len("REOPEN="):])

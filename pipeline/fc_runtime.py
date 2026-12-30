@@ -132,6 +132,14 @@ def discover():
             "details": errs[:5]}
 
 
+def subprocess_env(info=None):
+    """直接调用 FreeCAD 解释器的调用方（测试/工具）取子进程环境；None 表示沿用当前环境。"""
+    info = info or discover()
+    if not info.get("ok"):
+        return None
+    return _python_env(info["python"], info.get("home"))
+
+
 def runtime_info():
     """能力矩阵与门禁用：明确当前后端是否为无 SW 依赖的跨平台内核。"""
     d = discover()
