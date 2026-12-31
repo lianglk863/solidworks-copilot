@@ -1,6 +1,6 @@
 {
-  "version": "4.2.0",
-  "updated": "2026-12-30",
+  "version": "4.3.0",
+  "updated": "2026-12-31",
   "policy": "Tool success != Task success：每个能力必须标明证据等级；blocked 一律返回 CAPABILITY_GAP，不谎报成功；没有真机/实测证据的能力不得标 verified。",
   "levels": {
     "verified": "有离线确定性测试 + 真机/实跑日志证据，可对外承诺",
@@ -652,7 +652,7 @@
       "kind": "capability",
       "level": "verified",
       "title": "草图正多边形与直槽口（原生 CreatePolygon / CreateSketchSlot + 拉伸）",
-      "evidence": "真机 SW2023：六边形 R20×h10 体积 10392.3 mm³ 与解析一致；槽口 8×30 h10 体积 2902.65 mm³ 一致；tests/test_v59_five_dim_closure.py",
+      "evidence": "evidence/v4.2.0/new_ops.log（真机体积/包围盒回读）；tests/test_v59_five_dim_closure.py",
       "limitation": "仅拉伸成形；槽口方向仅两点/水平/垂直；不做 3D 草图",
       "validation_layer": "L1+L2（pytest + SW2023 真机体积回读）"
     },
@@ -661,7 +661,7 @@
       "kind": "capability",
       "level": "verified",
       "title": "特征圆周阵列（FeatureCircularPattern4，总张角语义）",
-      "evidence": "真机 SW2023：Φ80×10 盘 + Φ8 孔 n=6 圆周阵列 → 体积 47249.55 mm³ = π·40²·10 − 6·π·4²·10 精确；tests/test_v59_five_dim_closure.py",
+      "evidence": "evidence/v4.2.0/new_ops.log（真机体积/包围盒回读）；tests/test_v59_five_dim_closure.py",
       "limitation": "仅圆周阵列；轴为草图直线或圆边，间距按总张角(0,360]；不含镜像/线性阵列的新增参数化",
       "validation_layer": "L1+L2（pytest + SW2023 真机体积回读）"
     },
@@ -670,7 +670,7 @@
       "kind": "capability",
       "level": "verified",
       "title": "实体平移与复制（InsertMoveCopyBody2）",
-      "evidence": "真机 SW2023：平移 (30,0,0) 复制 → 体积 6283.19 mm³、包围盒 [-10,0,-10,40,10,10] 回读一致；tests/test_v59_five_dim_closure.py",
+      "evidence": "evidence/v4.2.0/new_ops.log（真机体积/包围盒回读）；tests/test_v59_five_dim_closure.py",
       "limitation": "仅平移+复制；不旋转/不缩放实体；单实体选择",
       "validation_layer": "L1+L2（pytest + SW2023 真机体积/包围盒回读）"
     },
@@ -679,7 +679,7 @@
       "kind": "capability",
       "level": "verified",
       "title": "装配体 .SLDASM 导出 STEP（逐零件导出 + OCP 变换合并 + 体积比对）",
-      "evidence": "真机 SW2023：3 实例小装配 → 4 OCP solids、61697 字节，SW 19578.1 = OCP 19578.1 mm³（rel 0.0000%）；tests/test_v59_five_dim_closure.py",
+      "evidence": "evidence/v4.2.0/assembly_step.log（真机体积/包围盒回读）；tests/test_v59_five_dim_closure.py",
       "limitation": "仅 STEP AP214；IGES/STL 装配仍拒绝(ASSEMBLY_EXPORT_REFUSED)；缩放≠1 的实例拒绝；auto_release_allowed 恒 False 须人工复核；max_parts=200",
       "validation_layer": "L1+L2（pytest + SW2023 真机导出与体积比对）"
     },
@@ -688,7 +688,7 @@
       "kind": "capability",
       "level": "verified",
       "title": "同源双后端：sw_build 计划 → SW 原生 SLDPRT / build123d→STEP 并比对",
-      "evidence": "真机 SW2023 + build123d：flange 47249.55 vs 47249.5535、plate 45500.73 vs 45500.731（rel 0.0000%、bbox 差 0.000）；tests/test_v59_five_dim_closure.py",
+      "evidence": "evidence/v4.2.0/dual_backend.log（真机体积/包围盒回读）；tests/test_v59_five_dim_closure.py",
       "limitation": "DUAL_OPS 仅覆盖 sw_build 子集（拉伸/切除/孔/多边形/槽口等），其余特征回退 SW-only；build123d 路线不产出 SLDPRT 特征树",
       "validation_layer": "L1+L2（pytest mock + SW2023/build123d 真机比对）"
     },
@@ -697,7 +697,7 @@
       "kind": "capability",
       "level": "verified",
       "title": "确定性参数模板生成 + LLM 规划入口 + 人工放行证据包",
-      "evidence": "真机 SW2023：模板『圆法兰 od=120 t=12 id=50 6个Φ9孔』→ 特征树 4 项、体积 107574.42 mm³ 精确；证据包 pending_human_release → approve_release → released；tests/test_v59_five_dim_closure.py",
+      "evidence": "evidence/v4.2.0/generative_template.log（真机体积/包围盒回读）；tests/test_v59_five_dim_closure.py",
       "limitation": "4 个确定性模板(flange/bushing/hex_nut/slot_plate)；LLM 规划需外部 OpenAI 兼容 Key（缺失返回 LLM_KEY_MISSING）；生成结果默认不放行，须人工 approve",
       "validation_layer": "L1+L2（pytest + SW2023 真机建模）"
     },

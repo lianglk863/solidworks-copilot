@@ -198,7 +198,7 @@ def test_motion_mock_and_paths(tmp_path):
 def test_capabilities_v34_fab_registration():
     m = capabilities.matrix()
     assert m["counts"] == {"total": 87, "verified": 63, "stable": 22, "pilot": 0, "blocked": 2}
-    assert m["version"] == "4.2.0"
+    assert m["version"] == "4.3.0"
     v = capabilities.validate([t["name"] for t in agent.TOOL_SPECS])
     assert v["ok"], v
     assert len(agent.TOOL_SPECS) == 57 and len(agent.tool_schemas()) == 57

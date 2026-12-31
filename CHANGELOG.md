@@ -4,12 +4,13 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**4.2.0**（2026-12-30）。
+- 当前版本：**4.3.0**（2026-12-30）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| [4.3.0 产品化与可复现性修复](#430-产品化与可复现性修复--2026-12-31) | 2026-12-31 | 响应外部评审十条发现：根目录归档 42 文件、README 重写+英文版、pyproject 可编辑安装与 CLI doctor、真机证据脱敏入库与复现脚本、独立预言机对抗测试 11 项、依赖许可审计（主动移除未使用的 AGPL PyMuPDF）、知识离线审阅包、版本一致性门禁、仓库描述/topics/Issue 模板；全量 302 passed |
 | [4.2.0 五维未达标清单逐项补全](#420-五维未达标清单逐项补全--2026-12-30) | 2026-12-30 | `sw_build` 10→14 类操作（polygon/slot/circular_pattern/move_copy_body，SW2023 真机体积精确）；`.SLDASM` 导 STEP（逐零件+OCP 变换合并，SW=OCP 19578.1 mm³）；`drawing_edit` 4→12 操作 + `dwg_edit` 门禁；`b123d_to_sw` 同源双后端（SW/b123d rel 0.0000%）；`gen_planner` 模板生成+人工放行证据包；`measured_samples`/`knowledge_review`/`enterprise`/`plm_adapter`/`cae_open`；能力 87 项（verified 63 / stable 22 / pilot 0 / blocked 2），工具 57 不变 |
 | [4.1.1 GitHub Actions 三平台真跑转绿](#411-github-actions-三平台真跑转绿--2026-12-30) | 2026-12-30 | 修复 tier1 CI 三平台失败根因（`fc_runtime` 派生 FreeCAD 无头环境、`step_verify`/`_step_worker` OCP 直连回退、`fc_param` 失败原因不再被覆盖、重开重算用例派生环境）；Actions run `52703096034` windows/macos/ubuntu 三平台全绿（6/6）；VERSION 4.1.1 |
 | [4.1.0 六类已知问题收口与商用禁止授权门禁](#410-六类已知问题收口与商用禁止授权门禁--2026-12-30) | 2026-12-30 | SW2023 真机解锁 `model.rib_draft`/`drawing.view_derived`（冷重开回读 Draft/Type=2,3,5），拆出 `drawing.dimxpert_center_symbols` 保持 blocked；35 项 pilot 逐项 L1+L2 校准升级 verified；新增 `sw_derived_view`/`license_check` 与 `sw_license_gate`（11 项受限 fail-closed）、VLM 误报过滤、Windows→WSL Docker 自动对接；能力 4.1.0（74 项：verified 57 / stable 15 / pilot 0 / blocked 2），工具 57 |
@@ -51,6 +52,17 @@
 | [1.0.0](#100--2026-12-24) | 2026-12-24 | 首个正式打包版本：V1 面板基线（只读状态/建议卡/白名单采纳/交图体检/T3/T4/交付门禁/权限分级/真机验收/GD&T/DFM/自启与 TaskPane） |
 
 ---
+
+## [4.3.0 产品化与可复现性修复] — 2026-12-31
+
+外部评审结论「工程规范强、产品化与可复现弱」的逐项处置台账见 `docs/GAP_REGISTER.md`。本轮把代码侧能修的全部落地，外部事实（采用度、现场样本、人工审核、商业许可、workflow 授权、法务复核）如实保留。
+
+- **归档与文档**：`git mv` 归档 42 个一次性脚本/客户项目链路/历史报告到 `examples/grain_silo/`、`archive/scripts/`、`archive/reports/`、`docs/`；根目录入库文件 68→27（`sample_state.json` 因 3 个测试依赖保留）；新增 `archive/README.md`、`examples/grain_silo/README.md`。根目录 `README.md` 重写为定位/安装/快速上手/架构/能力边界/证据索引，旧 161k 流水账保留 `archive/README_v42_detail.md`；新增 `README_EN.md`、`docs/ARCHITECTURE.md`、`CONTRIBUTING.md`、`SECURITY.md`、`RELEASE.md`、`.github/ISSUE_TEMPLATE/*`、`.github/PULL_REQUEST_TEMPLATE.md`。
+- **可安装性**：新增 `pyproject.toml`（editable install + `core/cad/dev/all` extras + console scripts）、`cli.py`（`doctor/version/panel/mcp/selftest`）、`.env.example`、`examples/quickstart.py`（`--mock` / `--sw` 双模式均实跑）；实测 `pip install -e .` 与 `swcopilot-doctor` PASS（SolidWorks 31.1.0 在线、ODA/CalculiX 如实报缺失）。
+- **可复现性**：6 份真机/CI 日志脱敏入库 `evidence/v4.2.0/` + `MANIFEST.json` SHA256；`docs/EVIDENCE.md` 列复现命令；6 条 V4.2 verified 能力 evidence 改为仓库相对路径；新增 `evidence/verify.py`（清单/版本/契约/离线测试）与 `tests/test_v60_adversarial_oracles.py` 11 项独立预言机测试（解析几何/OCP 体积、受保护实体攻击、40 组畸形计划 fuzz、NaN/零方差样本、审计篡改、11 项受限许可 fail-closed、证据 SHA256、知识审阅包署名校验）。对抗测试暴露并修复 `pipeline/measured_samples.py::validate_samples` 对直接传入 NaN/±inf/非正数值未拒绝的缺口。
+- **合规与审核**：实测依赖元数据发现 `PyMuPDF` 为 AGPL-3.0/Artifex 双许可且全库 0 import，已从 `pyproject.toml [cad]` 移除（`.github/workflows/tier1_cross_platform.yml` 仍装它，因缺 `workflow` scope 待授权后删）；新增 `docs/LICENSE_AUDIT.md` 与 `tools/license_audit.py`（15 包元数据白名单 + 11 项受限 fail-closed，记录 `svglib` LGPLv3 条件义务）；`pipeline/knowledge_review.py` 新增 `make_packet` / `import_decisions`（离线审阅工作单 + CSV 决策表，未署名/指纹过期拒绝，具名后逐条走 provenance 自动备份）。
+- **发布治理**：`tools/version_check.py` 单源版本一致性门禁；`VERSION`/pyproject/能力矩阵/`agent_mcp`/`gated_pipeline` 同步 4.3.0；GitHub 仓库补 description 与 11 个 topics。
+- **测试与边界**：全量 `302 passed`（291 + 11 对抗测试）；`evidence/verify.py`、`tools/version_check.py`、`tools/license_audit.py` 全 PASS。仍保留：0 stars/0 forks、SW 仅 2023 真机、CI 仅 6 项可移植门禁、`.github/workflows/ci.yml` 未推（缺 `workflow` scope）、现场 ≥30 条实测样本与 83 条知识人工审核、ODA/PLM 外部依赖及商用前法务复核。
 
 ## [4.2.0 五维未达标清单逐项补全] — 2026-12-30
 

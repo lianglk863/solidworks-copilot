@@ -102,6 +102,16 @@ def validate_samples(rows, min_n=MIN_SAMPLES):
     dup = [k for k, c in Counter(ids).items() if c > 1]
     if dup:
         errs.append("sample_id 重复：%s" % "、".join(dup[:10]))
+    # 对抗输入（直接传 rows 而非 read_rows）也必须拒绝 NaN / ±inf / 非正 / 非数值
+    for i, r in enumerate(rows):
+        v = r.get("height_mm")
+        try:
+            fv = float(v)
+            ok_num = (not isinstance(v, bool)) and math.isfinite(fv) and fv > 0
+        except (TypeError, ValueError):
+            ok_num = False
+        if not ok_num:
+            errs.append("第 %s 行 height_mm 非法（须为正的有限数值）：%r" % (r.get("line", i + 1), v))
     for col in EXPECTED_COLUMNS:
         if rows and not any(r.get(col) for r in rows):
             warns.append("列 %s 全为空（建议补齐以便追溯）" % col)

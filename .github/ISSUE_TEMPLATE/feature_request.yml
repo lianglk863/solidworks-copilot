@@ -1,0 +1,29 @@
+name: Capability request
+description: 提出新能力或真实项目校准需求（附使用场景与验收口径）
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 真实使用场景
+      description: 零件/图纸类型、现场约束、为什么现有 57 个工具不够
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 可验证的验收口径
+      description: 例如输入参数、期望体积/尺寸公差、需要哪种 L2 真机证据
+    validations:
+      required: true
+  - type: textarea
+    id: license
+    attributes:
+      label: 外部依赖与许可
+      description: 是否涉及商业插件、外部求解器、模型权重或转换工具及其许可
+  - type: textarea
+    id: data
+    attributes:
+      label: 是否可提供实测样本/外部复现环境
+      description: 例如 ≥30 条现场测量记录或可访问的 CI runner

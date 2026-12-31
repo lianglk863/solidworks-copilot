@@ -1,0 +1,52 @@
+name: Bug / capability gap report
+description: 报告真实环境失败、错误码误报或能力等级与实际不符
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请提供可复现信息。本项目遵循「诚实边界」：无法完成请如实给错误码，不要把未验证能力标成 verified。
+  - type: input
+    id: version
+    attributes:
+      label: 版本 / Commit
+      placeholder: "4.2.0 / 530df5e"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统
+      options:
+        - Windows 10/11 + SOLIDWORKS 2023
+        - Windows + 其他 SolidWorks 版本
+        - Linux / WSL
+        - macOS
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python 版本与安装方式
+      placeholder: "3.11.9, pip install -e '.[cad,dev]'"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现命令与最小输入
+      description: 给出完整命令与脱敏输入，不要贴客户敏感图纸
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际返回（错误码 / 日志片段）
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为与能力矩阵等级
+      description: 若 capability_matrix 标注等级与实际不符，请指出具体条目 id

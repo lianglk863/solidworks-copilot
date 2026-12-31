@@ -25,6 +25,7 @@ backup/
 release/
 dist/
 build/
+*.egg-info/
 *.zip
 *.log
 

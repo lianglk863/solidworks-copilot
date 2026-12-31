@@ -1,0 +1,4 @@
+✓ main Tier1 cross-platform headless gate · 52765051579
+✓ v36-gate (windows-latest) in 2m36s (ID 163315250158)
+✓ v36-gate (ubuntu-latest) in 1m25s (ID 163315250485)
+✓ v36-gate (macos-latest) in 7m22s (ID 163315250830)

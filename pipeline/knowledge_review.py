@@ -11,6 +11,8 @@
 不替用户做审核决定：无 `--by` 一律拒。
 """
 import argparse
+import csv
+import datetime
 import json
 import os
 import sys
@@ -101,6 +103,75 @@ def approve_batch(ids, by, note="", kb_path=None):
             "note": note, "results": res, "summary_after": summary(kb_path)}
 
 
+def make_packet(out_dir, category="", kb_path=None):
+    """导出离线人工审阅包（Markdown 工作单 + CSV 决策表），供外部领域工程师签核。
+
+    系统不替人做决定：CSV 中 decision/reviewer 默认留空，必须由人填写并回传后
+    通过 import_decisions 应用；应用时逐条校验内容指纹与审核人署名。
+    """
+    rows = todo(kb_path=kb_path, category=category)
+    os.makedirs(out_dir, exist_ok=True)
+    md = os.path.join(out_dir, "review_packet.md")
+    csv_path = os.path.join(out_dir, "review_decisions.csv")
+    today = datetime.datetime.now().strftime("%Y-%m-%d")
+    with open(md, "w", encoding="utf-8", newline="\n") as f:
+        f.write("# 知识库人工审阅工作单\n\n")
+        f.write("生成时间：%s｜待审 %d 条｜筛选分类：%s\n\n" % (today, len(rows), category or "全部"))
+        f.write("使用方法：逐条核对来源与标准条款，在 `review_decisions.csv` 填写 "
+                "`decision`(approve/revoke/skip)、`reviewer`(真实姓名)、`note`，"
+                "再执行 `python pipeline/knowledge_review.py import-decisions %s`。\n\n" % csv_path)
+        f.write("| id | 分类 | 标准 | 标题 | 摘要 | sha256_12 | 来源 |\n|---|---|---|---|---|---|---|\n")
+        for r in rows:
+            cells = [str(r.get(k) or "").replace("|", "/").replace("\n", " ")
+                     for k in ("id", "cat", "standard", "title", "summary", "sha256_12", "file")]
+            f.write("| " + " | ".join(cells) + " |\n")
+    with open(csv_path, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["id", "content_sha256_12", "decision", "reviewer", "note", "date"])
+        for r in rows:
+            w.writerow([r["id"], r["sha256_12"], "", "", "", today])
+    return {"ok": True, "n_pending": len(rows), "packet_md": md, "decisions_csv": csv_path,
+            "note": "审阅决定必须由具名人工填写；未填 reviewer 的行将被拒绝"}
+
+
+def import_decisions(csv_path, kb_path=None):
+    """导入人工签署的决策表；按内容指纹与审核人逐条校验，调用 provenance 落盘（含备份）。"""
+    if not os.path.isfile(csv_path):
+        return {"ok": False, "detail": "决策表不存在：%s" % csv_path}
+    kb, _ = _load(kb_path)
+    by_id = {e.get("id"): e for e in kb.get("entries") or []}
+    applied, rejected = [], []
+    with open(csv_path, "r", encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            eid = (row.get("id") or "").strip()
+            dec = (row.get("decision") or "").strip().lower()
+            by = (row.get("reviewer") or "").strip()
+            sha12 = (row.get("content_sha256_12") or "").strip()
+            ent = by_id.get(eid)
+            if not ent:
+                rejected.append({"id": eid, "reason": "UNKNOWN_ID"}); continue
+            if dec == "skip" or not dec:
+                continue
+            if dec not in ("approve", "revoke"):
+                rejected.append({"id": eid, "reason": "BAD_DECISION"}); continue
+            if not by:
+                rejected.append({"id": eid, "reason": "REVIEWER_REQUIRED"}); continue
+            if sha12 and sha12 != (ent.get("content_sha256") or "")[:12]:
+                rejected.append({"id": eid, "reason": "STALE_SHA256"}); continue
+            if (ent.get("review_status") or "pending_human_review") != "pending_human_review":
+                rejected.append({"id": eid, "reason": "ALREADY_REVIEWED"}); continue
+            try:
+                r = pv.approve(eid, by, path=kb_path) if dec == "approve" else pv.revoke(eid, by, path=kb_path)
+            except TypeError:
+                r = pv.approve(eid, by) if dec == "approve" else pv.revoke(eid, by)
+            if r.get("ok"):
+                applied.append({"id": eid, "decision": dec, "reviewer": by})
+            else:
+                rejected.append({"id": eid, "reason": r.get("detail") or "APPLY_FAILED"})
+    return {"ok": not rejected, "applied": applied, "rejected": rejected,
+            "summary_after": summary(kb_path)}
+
+
 def report(kb_path=None):
     s = summary(kb_path)
     good, bad = sha_check(kb_path)
@@ -121,6 +192,10 @@ def main(argv=None):
     a = sub.add_parser("approve"); a.add_argument("ids", nargs="+"); a.add_argument("--by", required=True)
     a.add_argument("--note", default="")
     sub.add_parser("check")
+    p = sub.add_parser("packet", help="导出离线人工审阅包（工作单 + 决策表）")
+    p.add_argument("--out", required=True); p.add_argument("--cat", default="")
+    d = sub.add_parser("import-decisions", help="导入人工签署的决策表")
+    d.add_argument("csv_path")
     x = ap.parse_args(argv)
     if x.cmd == "summary":
         print(json.dumps(summary(), ensure_ascii=False, indent=1)); return 0
@@ -135,6 +210,11 @@ def main(argv=None):
         return 0
     if x.cmd == "check":
         print(report()); return 0
+    if x.cmd == "packet":
+        print(json.dumps(make_packet(x.out, x.cat), ensure_ascii=False, indent=1)); return 0
+    if x.cmd == "import-decisions":
+        r = import_decisions(x.csv_path)
+        print(json.dumps(r, ensure_ascii=False, indent=1)); return 0 if r.get("ok") else 2
     r = approve_batch(x.ids, x.by, x.note)
     print(json.dumps(r, ensure_ascii=False, indent=1)); return 0 if r.get("ok") else 2
 

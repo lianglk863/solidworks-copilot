@@ -1,0 +1,20 @@
+{
+  "version": "4.2.0",
+  "captured_at": "2026-12-30",
+  "environment": {
+    "os": "Windows",
+    "solidworks": "SOLIDWORKS Premium 2023 SP1.0 (COM 31.1.0)",
+    "python": "3.13.14 (pytest env)",
+    "ci": "GitHub Actions Tier1 cross-platform headless gate (ubuntu/windows/macos)"
+  },
+  "policy": "本目录是作者真机/实跑证据存档，路径已脱敏为 <REPO_ROOT>/<EVIDENCE_WORKDIR>。第三方不得仅凭本目录认定本机可用；请按 docs/EVIDENCE.md 的复现命令在自身环境重跑。L2 真机项依赖 SolidWorks，CI 环境无法覆盖。",
+  "files": {
+    "assembly_step.log": "7a95fea3f19e224cd978fbaa0d45c51a6abb789068034c925cd2ccb25cbe1ba5",
+    "ci_cross_platform.txt": "47a357336d438a9450b7d1861b91022d3c3427a7cf14929ebc0816420ff4dee3",
+    "dual_backend.log": "3bdb8cd95ae93b3e42e51fa0d69906d60225b551af79a2ec5b7d6376f9a8ab27",
+    "full_regression_summary.txt": "bd60508900418f5ac2ee95d4d306f81cc6672a29b9e6d53a799fd7e0c18a30eb",
+    "generative_template.log": "896ed20b33dbb284d587a119477221c120891cf01fbb721b6ac5fe7948e796a6",
+    "new_ops.log": "624837863deda59dae362d4ff7bf81ae1b62097bc8fe8da8ce488e7676e18f11"
+  },
+  "checksum_algo": "sha256(utf-8 text)"
+}

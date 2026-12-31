@@ -26,8 +26,8 @@ def _read(path):
 
 
 def test_v38_registration_and_capabilities():
-    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "4.2.0"
-    assert agent_mcp.SERVER_VERSION == "4.2.0"
+    assert open(os.path.join(ROOT, "VERSION"), encoding="utf-8").read().strip() == "4.3.0"
+    assert agent_mcp.SERVER_VERSION == "4.3.0"
     assert len(agent.TOOL_SPECS) == 57 and len(agent.tool_schemas()) == 57
     m = capabilities.matrix()
     assert m["counts"] == {"total": 87, "verified": 63, "stable": 22, "pilot": 0, "blocked": 2}
