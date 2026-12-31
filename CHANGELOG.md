@@ -77,7 +77,7 @@
 
 `gh auth status` 确认 token scopes 已含 `workflow`；远端此前只有 `tier1_cross_platform.yml`，`ci.yml` 被 `.git/info/exclude` 排除且从未入库。本轮解除排除、纳入版本控制并推送：
 - 远端 `ci.yml` 正式上线，安装命令不含 `pymupdf`，锁定 `cadquery-ocp==8.0.1.2.0` / `build123d==0.13.0`，并新增 `evidence/verify.py` 与 `test_v60` 证据清单检查。
-- 首次上线真跑（run `52939996012`）在 ubuntu/macos 的 `portable-suite` 暴露 5 个未列入忽略清单的 FreeCAD 依赖测试文件（`v44/v48/v49/v51/v53`），`docker-isolation` 作业成功；补入忽略清单后重新推送复验。
+- 首次上线真跑（run `52939996012`）在 ubuntu/macos 的 `portable-suite` 暴露 5 个未列入忽略清单的 FreeCAD 依赖测试文件（`v44/v48/v49/v51/v53`），`docker-isolation` 作业成功；补入忽略清单后重新推送复验。提交 `c6ffd85` 触发 run `52941508707`（`ci.yml`：ubuntu/macos portable-suite + docker-isolation 全 success）与 run `52941508669`（`tier1_cross_platform.yml`：三平台 v36-gate 全 success），无 `pymupdf` 安装项。
 
 ## [4.2.0 五维未达标清单逐项补全] — 2026-12-30
 
