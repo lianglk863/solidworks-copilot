@@ -2,9 +2,34 @@
 
 > Version 4.3.0 · MIT License · Windows + SOLIDWORKS 2023 COM
 
-A declarative CAD automation and trustworthy-delivery toolkit for mechanical engineers. The design goal is **explicit evidence levels and explicit failure codes**, not "claiming everything works": `verified` requires real-machine evidence; anything unsupported fails closed with a clear code and an alternative path.
+A **SolidWorks AI copilot and controlled CAD modeling / drafting assistant** for mechanical engineers. The original design goal is **helping beginners follow an expert's decision workflow**: live drawing advice, quick error lookup, CSWA/CSWP drills with point-by-point grading, mistake review, and delivery checks. Every capability also carries an explicit evidence level and failure code: `verified` requires real-machine evidence; anything unsupported fails closed with a clear code and an alternative path, never a fabricated success.
 
-[中文文档](README.md) · [Install & Quick Start](#install--quick-start) · [Architecture](#architecture) · [Honest Boundaries](#capability-boundaries--honest-disclosure) · [Evidence & Reproduction](docs/EVIDENCE.md) · [Changelog](CHANGELOG.md)
+[中文文档](README.md) · [Beginner Path](#beginner-path-drawing-with-an-experts-workflow) · [Install & Quick Start](#install--quick-start) · [Architecture](#architecture) · [Honest Boundaries](#capability-boundaries--honest-disclosure) · [Evidence & Reproduction](docs/EVIDENCE.md) · [Changelog](CHANGELOG.md)
+
+---
+
+## Beginner Path: Drawing with an Expert's Workflow
+
+You do not need to learn the COM API or internal feature-tree calls first. Follow these five steps to complete one read-to-delivery loop in the order an experienced engineer works. Every step is backed by the local panel or a deterministic module.
+
+| Step | What the beginner does | What the system provides | Real entry points |
+|---|---|---|---|
+| 1. Read the current model | Open a part or drawing in SOLIDWORKS 2023 and inspect the advice card | Read-only diagnosis: under-defined breakdown, assembly DOF / interference, GB hole-wizard recommendations with standard source and review notice, expert reasoning; auto-resets on document switch | `swcopilot panel`; `/api/snapshot`, `/api/card` |
+| 2. Decode an error | Pick the error symptom from the panel dropdown | L1 §6 ten-item quick error lookup: likely cause, rule ID, standard reference | `/api/error_quick`; `rule_engine.py` |
+| 3. Practice to proficiency | Pick a CSWA/CSWP drill, model it yourself, then submit answers | 8 drills in `drills/bank.json` (shaft / plate / bracket / housing), graded against exam points with a weak-rule profile | `/api/drills`, `/api/drill`, `/api/drill_grade`, `/api/weak_profile` |
+| 4. Check before delivery | Export PDF / DXF and run the drawing check | Sheet/title-block/view/annotation checks, GB and GD&T rules, DFM, delivery gates and live-verification records | `/api/drawing_check`, `/api/gdt`, `/api/dfm_check`, `/api/delivery_gates`, `/api/verification` |
+| 5. Review and improve | Open the weekly error table and hit-rate comparison | Based on real `/api/apply` audit logs: weekly error causes plus before/after hit-rate comparison; additive-only rule iteration | `python review.py`; `/api/review` |
+
+```bash
+swcopilot panel            # local SW2023: read-only diagnosis + drills + drawing check + review
+swcopilot panel --mock     # inspect panel, drills and review without SolidWorks
+swcopilot selftest         # read-only 10-item live-machine self-test
+```
+
+Three boundaries a beginner must know (this is deliberately not full automation):
+- Drills grade against exam points and **do not model on your behalf**; GB standard values must be checked against the original standard (L1 hard constraint #3).
+- Write actions are denied by default under read-only permissions; switching mode is explicit, with a shadow snapshot before and read-back verification after every write.
+- Live diagnosis is calibrated on SOLIDWORKS 2023 SP1.0 (COM 31.1.0) only; claims do not transfer across versions. The server handles COM STA and high-frequency polling queuing.
 
 ---
 
@@ -121,6 +146,8 @@ Requirement / declarative plan
 | `tests/` | Offline deterministic tests and contract checks (302 collected; clean env 279 passed / 23 skipped / 0 failed) |
 | `docs/` | Architecture, evidence index, license audit, topic guides |
 | `examples/` | Quickstart script and archived grain-silo customer pipeline |
+| `drills/` | CSWA/CSWP drill bank (`bank.json`) and grading engine (`drill_engine.py`) |
+| `panel/` | Local TaskPane / browser panel (advice card, error lookup, drills, review, drawing check) |
 | `archive/` | One-off scripts and historical verification reports (not the entry point) |
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -134,6 +161,22 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Unclosed external dependencies: ≥30 measured silo-shell height samples (default channel intentionally empty); 83 knowledge entries awaiting named human review; ODA Converter for DWG; PLM endpoint/token for REST adapter.
 - Live-machine evidence is recorded on SOLIDWORKS 2023 SP1.0 (COM 31.1.0) only; claims do not transfer across versions.
 - `Tool success != Task success` — honest boundaries and fail-closed behavior are deliberate design choices.
+
+### Unclosed user-value items (engineering reproducibility is not value closure)
+
+The 2026-12-31 work closed engineering debt: installation, evidence hashes, dependency upper bounds, and cross-platform CI. The following cannot be closed by adding more tests and are listed explicitly:
+
+1. **Native modeling acceptance on real engineering projects**: steel-frame work requested native SW2023 sketches, feature trees, mates, and bolted connection plates; each must be checked against real engineering drawings. `examples/grain_silo/` is an archived historical pipeline, not a general engineering template promise.
+2. **Field measurements and named human review**: the silo ±8 mm channel remains `awaiting_measured_samples`; 0 of 83 knowledge entries have passed named human review. Entry points (approval authority stays with humans; the system never self-approves):
+
+```bash
+python pipeline/measured_samples.py import <field_samples.csv> --lsl -8 --usl 8
+python pipeline/knowledge_review.py packet --out _review_packet
+python pipeline/knowledge_review.py import-decisions _review_packet/review_decisions.csv
+python pipeline/knowledge_review.py check
+```
+
+3. **External adoption**: public availability is not adoption. The repository currently has 0 stars / 0 forks / 0 issues and no release tag; all live-machine claims remain single-author self-verification. Real-environment failure reproductions and incorrect capability-level labels are welcome as Issues.
 
 ---
 
