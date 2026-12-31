@@ -3,8 +3,9 @@ name: CI (portable subset on Linux/macOS + Docker container isolation)
 # 范围说明（2026-12-27，V3.14.0 更新）：
 # - 本机外部资产（实拍照片、D:/deliverables 滚筒筛 STEP、_v3x_verify 产物）与 Windows COM/PE
 #   相关用例已加显式 skipif，不再误报失败；WSL2 Ubuntu 26.04 全量实测 193 passed / 31 skipped / 0 failed。
-# - 干净 CI 无 FreeCAD 1.1 无头运行时，故 portable-suite 忽略 v36/v43/v45 三个依赖 FreeCAD 的文件；
-#   这三者在 WSL2 + FreeCAD 1.1.0 AppImage 真机已全通过（见 V3.14.0 报告）。
+# - 干净 CI 无 FreeCAD 1.1 无头运行时，故 portable-suite 忽略 v36/v43/v44/v45/v48/v49/v51/v53
+#   共 8 个依赖 FreeCAD 的文件；这些在 WSL2 + FreeCAD 1.1.0 AppImage 真机已全通过（见 V3.14.0 报告），
+#   CI 侧由 tier1_cross_platform.yml 的 v36-gate 承担可移植门禁。
 # - docker-isolation 作业在 ubuntu-latest 上真构建沙箱镜像并跑 test_v47 的容器隔离用例（不跳过）。
 
 on:
@@ -50,7 +51,12 @@ jobs:
           python -m pytest tests -q -p no:cacheprovider
           --ignore=tests/test_v36_tier1_gate.py
           --ignore=tests/test_v43_gap_closure.py
+          --ignore=tests/test_v44_assembly_sandbox.py
           --ignore=tests/test_v45_sandbox_feature.py
+          --ignore=tests/test_v48_sketch_translator.py
+          --ignore=tests/test_v49_assembly_deepening.py
+          --ignore=tests/test_v51_concentric_mate.py
+          --ignore=tests/test_v53_advanced_mates.py
           --basetemp="${{ runner.temp }}/pytest_bt"
 
   docker-isolation:

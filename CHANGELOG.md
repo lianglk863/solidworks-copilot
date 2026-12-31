@@ -60,9 +60,9 @@
 - **归档与文档**：`git mv` 归档 42 个一次性脚本/客户项目链路/历史报告到 `examples/grain_silo/`、`archive/scripts/`、`archive/reports/`、`docs/`；根目录入库文件 68→27（`sample_state.json` 因 3 个测试依赖保留）；新增 `archive/README.md`、`examples/grain_silo/README.md`。根目录 `README.md` 重写为定位/安装/快速上手/架构/能力边界/证据索引，旧 161k 流水账保留 `archive/README_v42_detail.md`；新增 `README_EN.md`、`docs/ARCHITECTURE.md`、`CONTRIBUTING.md`、`SECURITY.md`、`RELEASE.md`、`.github/ISSUE_TEMPLATE/*`、`.github/PULL_REQUEST_TEMPLATE.md`。
 - **可安装性**：新增 `pyproject.toml`（editable install + `core/cad/dev/all` extras + console scripts）、`cli.py`（`doctor/version/panel/mcp/selftest`）、`.env.example`、`examples/quickstart.py`（`--mock` / `--sw` 双模式均实跑）；实测 `pip install -e .` 与 `swcopilot-doctor` PASS（SolidWorks 31.1.0 在线、ODA/CalculiX 如实报缺失）。
 - **可复现性**：6 份真机/CI 日志脱敏入库 `evidence/v4.2.0/` + `MANIFEST.json` SHA256；`docs/EVIDENCE.md` 列复现命令；6 条 V4.2 verified 能力 evidence 改为仓库相对路径；新增 `evidence/verify.py`（清单/版本/契约/离线测试）与 `tests/test_v60_adversarial_oracles.py` 11 项独立预言机测试（解析几何/OCP 体积、受保护实体攻击、40 组畸形计划 fuzz、NaN/零方差样本、审计篡改、11 项受限许可 fail-closed、证据 SHA256、知识审阅包署名校验）。对抗测试暴露并修复 `pipeline/measured_samples.py::validate_samples` 对直接传入 NaN/±inf/非正数值未拒绝的缺口。
-- **合规与审核**：实测依赖元数据发现 `PyMuPDF` 为 AGPL-3.0/Artifex 双许可且全库 0 import，已从 `pyproject.toml [cad]` 移除（`.github/workflows/tier1_cross_platform.yml` 仍装它，因缺 `workflow` scope 待授权后删）；新增 `docs/LICENSE_AUDIT.md` 与 `tools/license_audit.py`（15 包元数据白名单 + 11 项受限 fail-closed，记录 `svglib` LGPLv3 条件义务）；`pipeline/knowledge_review.py` 新增 `make_packet` / `import_decisions`（离线审阅工作单 + CSV 决策表，未署名/指纹过期拒绝，具名后逐条走 provenance 自动备份）。
+- **合规与审核**：实测依赖元数据发现 `PyMuPDF` 为 AGPL-3.0/Artifex 双许可且全库 0 import，已从 `pyproject.toml [cad]` 移除（两份 CI 工作流当时仍有安装项，已于当日稍后 `workflow` scope 就绪后全部删除并推送，见下方补推小节）；新增 `docs/LICENSE_AUDIT.md` 与 `tools/license_audit.py`（15 包元数据白名单 + 11 项受限 fail-closed，记录 `svglib` LGPLv3 条件义务）；`pipeline/knowledge_review.py` 新增 `make_packet` / `import_decisions`（离线审阅工作单 + CSV 决策表，未署名/指纹过期拒绝，具名后逐条走 provenance 自动备份）。
 - **发布治理**：`tools/version_check.py` 单源版本一致性门禁；`VERSION`/pyproject/能力矩阵/`agent_mcp`/`gated_pipeline` 同步 4.3.0；GitHub 仓库补 description 与 11 个 topics。
-- **测试与边界**：全量 `302 passed`（291 + 11 对抗测试）；`evidence/verify.py`、`tools/version_check.py`、`tools/license_audit.py` 全 PASS；远端提交 `4d7ed1e` 触发 Actions run `52911019480`（macOS 首次 runner 15m 超时，`gh run rerun --failed` 后 5m37s 通过），三平台全绿。仍保留：0 stars/0 forks、SW 仅 2023 真机、CI 仅 6 项可移植门禁、`.github/workflows/ci.yml` 未推（缺 `workflow` scope）、现场 ≥30 条实测样本与 83 条知识人工审核、ODA/PLM 外部依赖及商用前法务复核。
+- **测试与边界**：全量 `302 passed`（291 + 11 对抗测试）；`evidence/verify.py`、`tools/version_check.py`、`tools/license_audit.py` 全 PASS；远端提交 `4d7ed1e` 触发 Actions run `52911019480`（macOS 首次 runner 15m 超时，`gh run rerun --failed` 后 5m37s 通过），三平台全绿。仍保留：0 stars/0 forks、SW 仅 2023 真机、CI 仅 6 项可移植门禁、`.github/workflows/ci.yml` 当时未推（当日稍后已补推，见下方小节）、现场 ≥30 条实测样本与 83 条知识人工审核、ODA/PLM 外部依赖及商用前法务复核。
 
 ### 可复现性回归修复（2026-12-31 追加，提交 `07ec319`）
 
@@ -70,8 +70,14 @@
 - **依赖上界**：`pyproject.toml` 锁 `build123d>=0.13,<0.14` 与 `cadquery-ocp>=7.9,<8.1`（0.15 绑定 nanocct 与 OCP 8.x 不兼容，导致 50 项失败）；`dev` extra 补齐全量离线测试几何依赖；新增 `gpu = ["torch>=2.2"]`；README/EN 与 `docs/EVIDENCE.md` 修正「仅 `[dev]` 不需要 `[cad]`」的错误表述与过时 291 数字。
 - **证据清单**：`.gitignore` 放行 `!evidence/**/*.log` 并 `git add -f` 补入 4 份真机日志；新增 `.gitattributes`（`evidence/** text eol=lf`），`evidence/verify.py` 与 `tests/test_v60` 按 LF 归一化计算 SHA256（根因：Windows `core.autocrlf=true` 让 checkout 变 CRLF，两份 `.txt` 归一化后原本即匹配）；`ci_cross_platform.txt` 更新为真实全绿 run `52913683355` 并重算 `MANIFEST.json` 6 项哈希。
 - **残留测试**：`test_v46` 裸 `import torch` 改 `pytest.importorskip("torch")`；`test_v37` 的 `SKIP_ASSETS` 补检 `_v36_verify/param` 目录。
-- **CI 合规与门禁**：`tier1_cross_platform.yml` 删除 `pymupdf`，安装改 `pip install -e ".[dev]"`，新增 `evidence/verify.py` 与 `test_v60` 证据清单检查；本地 `ci.yml` 同步清理，远端 `ci.yml` 仍因缺 `workflow` scope 未推。
+- **CI 合规与门禁**：`tier1_cross_platform.yml` 删除 `pymupdf`，安装改 `pip install -e ".[dev]"`，新增 `evidence/verify.py` 与 `test_v60` 证据清单检查；本地 `ci.yml` 同步清理（当时远端仍缺 `workflow` scope，见下方补推小节）。
 - **复验**：评审克隆全量 302 收集 / **279 passed / 23 skipped / 0 failed**（EXIT=0，748.9 s），`evidence/verify.py` `ok=true`；新提交触发 Actions run `52925202760` 三平台全绿。详细报告 `D:\deliverables\solidworks-copilot补齐\2026-12-31\V4.3_可复现性回归修复报告_20261231.md`。
+
+### `ci.yml` 补推与 CI 门禁修复（2026-12-31 追加，提交 `a422e5a`）
+
+`gh auth status` 确认 token scopes 已含 `workflow`；远端此前只有 `tier1_cross_platform.yml`，`ci.yml` 被 `.git/info/exclude` 排除且从未入库。本轮解除排除、纳入版本控制并推送：
+- 远端 `ci.yml` 正式上线，安装命令不含 `pymupdf`，锁定 `cadquery-ocp==8.0.1.2.0` / `build123d==0.13.0`，并新增 `evidence/verify.py` 与 `test_v60` 证据清单检查。
+- 首次上线真跑（run `52939996012`）在 ubuntu/macos 的 `portable-suite` 暴露 5 个未列入忽略清单的 FreeCAD 依赖测试文件（`v44/v48/v49/v51/v53`），`docker-isolation` 作业成功；补入忽略清单后重新推送复验。
 
 ## [4.2.0 五维未达标清单逐项补全] — 2026-12-30
 
