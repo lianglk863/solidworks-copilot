@@ -19,7 +19,7 @@ swcopilot-doctor
 # 1) 校验证据清单 + 版本一致性 + 能力契约 + 核心离线测试
 python evidence/verify.py
 
-# 2) 全量离线回归（302 项收集；依赖本机资产/GPU 的用例自动 skip）
+# 2) 全量离线回归（302 项收集；干净环境 279 passed / 23 skipped / 0 failed）
 python -m pytest -q
 
 # 3) V4.2 五维补全 15 项

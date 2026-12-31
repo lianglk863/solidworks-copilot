@@ -96,7 +96,7 @@ swcopilot selftest        # 只读真机自检
 | `capabilities.yaml` / `.json` | 能力矩阵（YAML 为源，JSON 为镜像；`python capabilities.py export` 同步） |
 | `knowledge/` | 83 条国标/工艺知识条目、来源指纹与人工审核状态 |
 | `benchmarks/` | 尺寸链、命中率与校准评测 |
-| `tests/` | 离线确定性单测与契约测试（302 项收集；依赖本机资产/GPU 的用例自动 skip） |
+| `tests/` | 离线确定性单测与契约测试（302 项收集；干净环境 279 passed / 23 skipped / 0 failed） |
 | `docs/` | 架构、证据索引、许可审计与专题文档 |
 | `examples/` | 快速上手脚本与粮仓客户项目历史链路 |
 | `archive/` | 一次性脚本与历史实测报告（非推荐入口） |
@@ -118,7 +118,7 @@ swcopilot selftest        # 只读真机自检
 ## 证据与复现
 
 - 证据索引与复现命令：[docs/EVIDENCE.md](docs/EVIDENCE.md)
-- 离线全量回归：`python -m pytest -q`（302 项收集；资产/GPU 用例按环境 skip）
+- 离线全量回归：`python -m pytest -q`（302 项收集；干净环境 279 passed / 23 skipped / 0 failed）
 - 跨平台 CI：`Tier1 cross-platform headless gate`（ubuntu / windows / macos 各 6 项可移植门禁，三平台全绿）
 - 能力契约校验：`python capabilities.py check`
 

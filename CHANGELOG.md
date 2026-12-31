@@ -4,13 +4,13 @@
 
 - 记录格式：每个版本写「新增 / 变更 / 修复 / 测试与验收 / 已知边界」。
 - 日期为交付日期（GMT+8）。历史条目保留当时的实测数字与路径，未随之后版本改写；最新状态以本页顶部条目与 `README.md` 为准。
-- 当前版本：**4.3.0**（2026-12-30）。
+- 当前版本：**4.3.0**（2026-12-31）。
 
 ## 版本索引
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
-| [4.3.0 产品化与可复现性修复](#430-产品化与可复现性修复--2026-12-31) | 2026-12-31 | 响应外部评审十条发现：根目录归档 42 文件、README 重写+英文版、pyproject 可编辑安装与 CLI doctor、真机证据脱敏入库与复现脚本、独立预言机对抗测试 11 项、依赖许可审计（主动移除未使用的 AGPL PyMuPDF）、知识离线审阅包、版本一致性门禁、仓库描述/topics/Issue 模板；全量 302 passed |
+| [4.3.0 产品化与可复现性修复](#430-产品化与可复现性修复--2026-12-31) | 2026-12-31 | 响应外部评审十条发现并复验修复四项可复现性问题：根目录归档 42 文件、README 重写+英文版、pyproject 可编辑安装与依赖上界、CLI doctor、真机证据入库+LF 归一化 SHA256、独立预言机对抗测试 11 项、依赖许可审计（移除 AGPL PyMuPDF）、知识离线审阅包、版本一致性门禁；干净环境 302 收集 / 279 passed / 23 skipped / 0 failed |
 | [4.2.0 五维未达标清单逐项补全](#420-五维未达标清单逐项补全--2026-12-30) | 2026-12-30 | `sw_build` 10→14 类操作（polygon/slot/circular_pattern/move_copy_body，SW2023 真机体积精确）；`.SLDASM` 导 STEP（逐零件+OCP 变换合并，SW=OCP 19578.1 mm³）；`drawing_edit` 4→12 操作 + `dwg_edit` 门禁；`b123d_to_sw` 同源双后端（SW/b123d rel 0.0000%）；`gen_planner` 模板生成+人工放行证据包；`measured_samples`/`knowledge_review`/`enterprise`/`plm_adapter`/`cae_open`；能力 87 项（verified 63 / stable 22 / pilot 0 / blocked 2），工具 57 不变 |
 | [4.1.1 GitHub Actions 三平台真跑转绿](#411-github-actions-三平台真跑转绿--2026-12-30) | 2026-12-30 | 修复 tier1 CI 三平台失败根因（`fc_runtime` 派生 FreeCAD 无头环境、`step_verify`/`_step_worker` OCP 直连回退、`fc_param` 失败原因不再被覆盖、重开重算用例派生环境）；Actions run `52703096034` windows/macos/ubuntu 三平台全绿（6/6）；VERSION 4.1.1 |
 | [4.1.0 六类已知问题收口与商用禁止授权门禁](#410-六类已知问题收口与商用禁止授权门禁--2026-12-30) | 2026-12-30 | SW2023 真机解锁 `model.rib_draft`/`drawing.view_derived`（冷重开回读 Draft/Type=2,3,5），拆出 `drawing.dimxpert_center_symbols` 保持 blocked；35 项 pilot 逐项 L1+L2 校准升级 verified；新增 `sw_derived_view`/`license_check` 与 `sw_license_gate`（11 项受限 fail-closed）、VLM 误报过滤、Windows→WSL Docker 自动对接；能力 4.1.0（74 项：verified 57 / stable 15 / pilot 0 / blocked 2），工具 57 |
@@ -63,6 +63,15 @@
 - **合规与审核**：实测依赖元数据发现 `PyMuPDF` 为 AGPL-3.0/Artifex 双许可且全库 0 import，已从 `pyproject.toml [cad]` 移除（`.github/workflows/tier1_cross_platform.yml` 仍装它，因缺 `workflow` scope 待授权后删）；新增 `docs/LICENSE_AUDIT.md` 与 `tools/license_audit.py`（15 包元数据白名单 + 11 项受限 fail-closed，记录 `svglib` LGPLv3 条件义务）；`pipeline/knowledge_review.py` 新增 `make_packet` / `import_decisions`（离线审阅工作单 + CSV 决策表，未署名/指纹过期拒绝，具名后逐条走 provenance 自动备份）。
 - **发布治理**：`tools/version_check.py` 单源版本一致性门禁；`VERSION`/pyproject/能力矩阵/`agent_mcp`/`gated_pipeline` 同步 4.3.0；GitHub 仓库补 description 与 11 个 topics。
 - **测试与边界**：全量 `302 passed`（291 + 11 对抗测试）；`evidence/verify.py`、`tools/version_check.py`、`tools/license_audit.py` 全 PASS；远端提交 `4d7ed1e` 触发 Actions run `52911019480`（macOS 首次 runner 15m 超时，`gh run rerun --failed` 后 5m37s 通过），三平台全绿。仍保留：0 stars/0 forks、SW 仅 2023 真机、CI 仅 6 项可移植门禁、`.github/workflows/ci.yml` 未推（缺 `workflow` scope）、现场 ≥30 条实测样本与 83 条知识人工审核、ODA/PLM 外部依赖及商用前法务复核。
+
+### 可复现性回归修复（2026-12-31 追加，提交 `07ec319`）
+
+外部评审把仓库克隆到干净 venv 严格按 README 复现，暴露 4 项问题，已全部修复并复验：
+- **依赖上界**：`pyproject.toml` 锁 `build123d>=0.13,<0.14` 与 `cadquery-ocp>=7.9,<8.1`（0.15 绑定 nanocct 与 OCP 8.x 不兼容，导致 50 项失败）；`dev` extra 补齐全量离线测试几何依赖；新增 `gpu = ["torch>=2.2"]`；README/EN 与 `docs/EVIDENCE.md` 修正「仅 `[dev]` 不需要 `[cad]`」的错误表述与过时 291 数字。
+- **证据清单**：`.gitignore` 放行 `!evidence/**/*.log` 并 `git add -f` 补入 4 份真机日志；新增 `.gitattributes`（`evidence/** text eol=lf`），`evidence/verify.py` 与 `tests/test_v60` 按 LF 归一化计算 SHA256（根因：Windows `core.autocrlf=true` 让 checkout 变 CRLF，两份 `.txt` 归一化后原本即匹配）；`ci_cross_platform.txt` 更新为真实全绿 run `52913683355` 并重算 `MANIFEST.json` 6 项哈希。
+- **残留测试**：`test_v46` 裸 `import torch` 改 `pytest.importorskip("torch")`；`test_v37` 的 `SKIP_ASSETS` 补检 `_v36_verify/param` 目录。
+- **CI 合规与门禁**：`tier1_cross_platform.yml` 删除 `pymupdf`，安装改 `pip install -e ".[dev]"`，新增 `evidence/verify.py` 与 `test_v60` 证据清单检查；本地 `ci.yml` 同步清理，远端 `ci.yml` 仍因缺 `workflow` scope 未推。
+- **复验**：评审克隆全量 302 收集 / **279 passed / 23 skipped / 0 failed**（EXIT=0，748.9 s），`evidence/verify.py` `ok=true`；新提交触发 Actions run `52925202760` 三平台全绿。详细报告 `D:\deliverables\solidworks-copilot补齐\2026-12-31\V4.3_可复现性回归修复报告_20261231.md`。
 
 ## [4.2.0 五维未达标清单逐项补全] — 2026-12-30
 

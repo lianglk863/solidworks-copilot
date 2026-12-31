@@ -94,7 +94,7 @@ Requirement / declarative plan
 | `capabilities.yaml` / `.json` | Capability matrix (YAML source, JSON mirror via `python capabilities.py export`) |
 | `knowledge/` | 83 standards/process entries with content hashes and human-review status |
 | `benchmarks/` | Tolerance-chain, hit-rate, and calibration benchmarks |
-| `tests/` | Offline deterministic tests and contract checks (302 collected; asset/GPU-dependent cases skip cleanly) |
+| `tests/` | Offline deterministic tests and contract checks (302 collected; clean env 279 passed / 23 skipped / 0 failed) |
 | `docs/` | Architecture, evidence index, license audit, topic guides |
 | `examples/` | Quickstart script and archived grain-silo customer pipeline |
 | `archive/` | One-off scripts and historical verification reports (not the entry point) |
@@ -116,7 +116,7 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Evidence & Reproduction
 
 - Evidence index and reproduction commands: [docs/EVIDENCE.md](docs/EVIDENCE.md)
-- Full offline regression: `python -m pytest -q` (302 collected; asset/GPU cases skip by environment)
+- Full offline regression: `python -m pytest -q` (302 collected; clean env 279 passed / 23 skipped / 0 failed)
 - Cross-platform CI: `Tier1 cross-platform headless gate` (6 portable checks on each of ubuntu / windows / macos, all green)
 - Capability contract: `python capabilities.py check`
 
