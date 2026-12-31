@@ -12,14 +12,14 @@
 ## 任何人都能独立复现的命令
 
 ```bash
-# 0) 安装与环境自检
+# 0) 安装与环境自检（依赖上界已锁；GPU 契约单测可选 .[gpu]）
 pip install -e ".[cad,dev]"
 swcopilot-doctor
 
 # 1) 校验证据清单 + 版本一致性 + 能力契约 + 核心离线测试
 python evidence/verify.py
 
-# 2) 全量离线回归（291 passed）
+# 2) 全量离线回归（302 项收集；依赖本机资产/GPU 的用例自动 skip）
 python -m pytest -q
 
 # 3) V4.2 五维补全 15 项
@@ -41,7 +41,7 @@ python examples/quickstart.py --sw --out _quickstart_out
 | `evidence/v4.2.0/dual_backend.log` | 同源双后端 SW↔build123d | flange 47249.55 vs 47249.5535；plate 45500.73 vs 45500.731；rel 0.0000% | `pipeline/b123d_to_sw.py::dual_build` |
 | `evidence/v4.2.0/generative_template.log` | 模板生成 + 人工放行证据包 | Φ120 法兰特征树 4 项、107574.42 mm³ 精确；`pending_human_release → released` | `examples/quickstart.py --sw` |
 | `evidence/v4.2.0/full_regression_summary.txt` | 全量离线回归摘要 | `291 passed in 615.15s` | `python -m pytest -q` |
-| `evidence/v4.2.0/ci_cross_platform.txt` | Actions 三平台门禁 | run `52765051579`：windows 2m36s / ubuntu 1m25s / macos 7m22s，各 6 项全绿 | push 到 main 触发 `tier1_cross_platform.yml` |
+| `evidence/v4.2.0/ci_cross_platform.txt` | Actions 三平台门禁 | run `52913683355`（HEAD `c0b0c39`）：windows 2m41s / ubuntu 1m35s / macos 7m3s，各全绿；历史 run `52765051579` 亦全绿 | push 到 main 触发 `tier1_cross_platform.yml` |
 
 ## 第三方验收限制（诚实边界）
 

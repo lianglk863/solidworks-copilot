@@ -28,6 +28,8 @@ build/
 *.egg-info/
 *.zip
 *.log
+# 证据归档日志为受控入库文件，不受全局 *.log 忽略
+!evidence/**/*.log
 
 # 系统杂项
 .DS_Store

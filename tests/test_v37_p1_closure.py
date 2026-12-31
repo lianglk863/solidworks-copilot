@@ -21,8 +21,13 @@ V1_RENDER = os.path.join(ROOT, "benchmarks", "samples", "V1_front.png")
 OUT = os.path.join(ROOT, "_v37_verify")
 BENCH_REPORT = os.path.join(OUT, "benchmark", "benchmark_report.json")
 # 本机实拍照片与滚筒筛交付件不入库；缺失时显式跳过而非误判失败
-NEED_ASSETS = all(os.path.isfile(p) for p in (PHOTO, V2_RENDER, V2_STEP, V1_STEP, V1_RENDER))
-SKIP_ASSETS = pytest.mark.skipif(not NEED_ASSETS, reason="依赖本机照片/滚筒筛 STEP 资产（不入库）")
+NEED_ASSETS = (
+    all(os.path.isfile(p) for p in (PHOTO, V2_RENDER, V2_STEP, V1_STEP, V1_RENDER))
+    and os.path.isdir(os.path.join(ROOT, "_v36_verify", "param"))
+)
+SKIP_ASSETS = pytest.mark.skipif(
+    not NEED_ASSETS,
+    reason="依赖本机照片/滚筒筛 STEP 资产与 _v36_verify/param（不入库）")
 
 
 def test_v37_registration_and_capabilities():

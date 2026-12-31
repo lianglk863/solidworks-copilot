@@ -1,0 +1,16 @@
+== t_polygon ok= True status= ok
+   text: 特征建模完成：1/1 个特征成功，已保存 <EVIDENCE_WORKDIR>\newops\t_polygon.SLDPRT；体积 10392.3 mm³，包围盒 [-20.0, 0.0, -17.321, 20.0, 10.0, 17.321]；特征树 1 项。
+   final: {"saved": true, "bytes": 62339, "bbox_mm": [-20.0, 0.0, -17.321, 20.0, 10.0, 17.321], "vol_mm3": 10392.3}
+   polygon expect vol 10392.3 got 10392.3
+== t_slot ok= True status= ok
+   text: 特征建模完成：1/1 个特征成功，已保存 <EVIDENCE_WORKDIR>\newops\t_slot.SLDPRT；体积 2902.65 mm³，包围盒 [-4.0, 0.0, -4.0, 34.0, 10.0, 4.0]；特征树 1 项。
+   final: {"saved": true, "bytes": 64155, "bbox_mm": [-4.0, 0.0, -4.0, 34.0, 10.0, 4.0], "vol_mm3": 2902.65}
+   slot bbox [-4.0, 0.0, -4.0, 34.0, 10.0, 4.0] vol 2902.65
+== t_cpattern ok= True status= ok
+   text: 特征建模完成：3/3 个特征成功，已保存 <EVIDENCE_WORKDIR>\newops\t_cpattern.SLDPRT；体积 47249.55 mm³，包围盒 [-40.0, 0.0, -40.0, 40.0, 10.0, 40.0]；特征树 3 项。
+   final: {"saved": true, "bytes": 83032, "bbox_mm": [-40.0, 0.0, -40.0, 40.0, 10.0, 40.0], "vol_mm3": 47249.55}
+   cpattern expect ~ 47249.6 got 47249.55
+== t_movecopy ok= True status= ok
+   text: 特征建模完成：2/2 个特征成功，已保存 <EVIDENCE_WORKDIR>\newops\t_movecopy.SLDPRT；体积 6283.19 mm³，包围盒 [-10.0, 0.0, -10.0, 40.0, 10.0, 10.0]；特征树 2 项。
+   final: {"saved": true, "bytes": 72396, "bbox_mm": [-10.0, 0.0, -10.0, 40.0, 10.0, 10.0], "vol_mm3": 6283.19}
+   movecopy bbox [-10.0, 0.0, -10.0, 40.0, 10.0, 10.0] vol 6283.19

@@ -25,8 +25,8 @@ jobs:
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pytest numpy trimesh opencv-python-headless svglib svgelements ezdxf reportlab pymupdf
-          python -m pip install cadquery-ocp build123d || true
+          # 与 README 一致：editable 安装，依赖上界由 pyproject.toml 锁死；不再安装 AGPL 的 pymupdf
+          python -m pip install -e ".[dev]"
 
       - name: Install FreeCAD 1.1 (Linux AppImage)
         if: runner.os == 'Linux'
@@ -52,6 +52,12 @@ jobs:
           cp -R /Volumes/FreeCAD/FreeCAD.app /Applications/
           hdiutil detach /Volumes/FreeCAD
           echo "FREECAD_HOME=/Applications/FreeCAD.app/Contents/Resources" >> $GITHUB_ENV
+
+      - name: Verify evidence manifest, version and capability contract
+        run: python evidence/verify.py
+
+      - name: Verify adversarial evidence oracle
+        run: python -m pytest tests/test_v60_adversarial_oracles.py::test_v42_evidence_manifest_and_repo_relative_paths -q
 
       - name: Verify headless FreeCAD runtime
         run: python pipeline/fc_runtime.py

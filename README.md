@@ -23,7 +23,12 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[cad,dev]"
 ```
 
-说明：`capabilities.yaml`、`knowledge/kb.json`、`rules/`、`standards/` 按源码根定位，因此**只用 `pip install -e .`（可编辑安装）**；wheel 安装不保证运行时数据齐全。仅离线测试不需要 `[cad]`：`pip install -e ".[dev]"`。
+说明：`capabilities.yaml`、`knowledge/kb.json`、`rules/`、`standards/` 按源码根定位，因此**只用 `pip install -e .`（可编辑安装）**；wheel 安装不保证运行时数据齐全。
+
+依赖边界（按实测锁定，勿去掉上界）：
+- `build123d>=0.13,<0.14` 与 `cadquery-ocp>=7.9,<8.1`：0.15 绑定 nanocct，与 OCP 8.x 不兼容，会让 50 项测试失败。
+- 全量离线测试需要 OCP / build123d（多个测试模块顶层导入）：`pip install -e ".[dev]"` 已包含这些几何依赖；推荐统一使用 `pip install -e ".[cad,dev]"`。
+- GPU 契约单测需 `pip install -e ".[gpu]"`（torch）；未安装时该用例由 `pytest.importorskip` 显式跳过，不再报错。
 
 可选外部依赖按场景自装，未装时对应能力 fail-closed：
 - SOLIDWORKS 2023 COM（原生 `.SLDPRT` 特征树、装配 STEP 合并）
@@ -91,7 +96,7 @@ swcopilot selftest        # 只读真机自检
 | `capabilities.yaml` / `.json` | 能力矩阵（YAML 为源，JSON 为镜像；`python capabilities.py export` 同步） |
 | `knowledge/` | 83 条国标/工艺知识条目、来源指纹与人工审核状态 |
 | `benchmarks/` | 尺寸链、命中率与校准评测 |
-| `tests/` | 离线确定性单测与契约测试（291 passed） |
+| `tests/` | 离线确定性单测与契约测试（302 项收集；依赖本机资产/GPU 的用例自动 skip） |
 | `docs/` | 架构、证据索引、许可审计与专题文档 |
 | `examples/` | 快速上手脚本与粮仓客户项目历史链路 |
 | `archive/` | 一次性脚本与历史实测报告（非推荐入口） |
@@ -113,7 +118,7 @@ swcopilot selftest        # 只读真机自检
 ## 证据与复现
 
 - 证据索引与复现命令：[docs/EVIDENCE.md](docs/EVIDENCE.md)
-- 离线全量回归：`python -m pytest -q`（291 passed）
+- 离线全量回归：`python -m pytest -q`（302 项收集；资产/GPU 用例按环境 skip）
 - 跨平台 CI：`Tier1 cross-platform headless gate`（ubuntu / windows / macos 各 6 项可移植门禁，三平台全绿）
 - 能力契约校验：`python capabilities.py check`
 

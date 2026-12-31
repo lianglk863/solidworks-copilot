@@ -24,7 +24,7 @@
 
 ### 本轮主动移除的 AGPL 风险
 
-- **PyMuPDF（fitz）**：本机元数据为 `Dual Licensed - GNU AFFERO GPL 3.0 or Artifex Commercial License`。代码库**没有任何模块 import fitz/pymupdf**（`git grep` 全库 0 命中），仅旧 CI 命令和 `[cad]` extra 声明了它。本轮已从 `pyproject.toml [cad]` 移除；`.github/workflows/tier1_cross_platform.yml` 仍保留安装命令，因当前 OAuth token 缺 `workflow` scope 无法推送该工作流文件，待补授权后删除 `pymupdf` 参数。
+- **PyMuPDF（fitz）**：本机元数据为 `Dual Licensed - GNU AFFERO GPL 3.0 or Artifex Commercial License`。代码库**没有任何模块 import fitz/pymupdf**（`git grep` 全库 0 命中），仅旧 CI 命令和 `[cad]` extra 声明了它。已从 `pyproject.toml [cad]` 移除；`.github/workflows/tier1_cross_platform.yml` 的安装命令已删 `pymupdf` 并推送生效。本地 `.github/workflows/ci.yml` 亦已同步删除，但远端 `ci.yml` 因当前 OAuth token 缺 `workflow` scope 尚未推送，需 `gh auth refresh -h github.com -s workflow` 后补推。
 
 ## 2. 外部运行时与权重（不随仓库分发）
 

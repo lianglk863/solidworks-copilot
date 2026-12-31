@@ -1,0 +1,4 @@
+== flange ok= True None
+    双后端一致：SW 原生 SLDPRT（体积 47249.55 mm³）↔ build123d STEP（47249.5535 mm³，rel=0.0000%），包围盒三边差 0.000 mm
+== plate ok= True None
+    双后端一致：SW 原生 SLDPRT（体积 45500.73 mm³）↔ build123d STEP（45500.731 mm³，rel=0.0000%），包围盒三边差 0.000 mm

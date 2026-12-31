@@ -1,0 +1,5 @@
+gen: True pending_human_release None 已生成证据包（待人工签核，不得自动放行）：<EVIDENCE_WORKDIR>\gen\flange120_release_evidence.json
+vol: 107574.42 bbox: [-60.0, 0.0, -60.0, 60.0, 12.0, 60.0]
+approve: True released
+evidence status: released approvals: 1 features: ['凸台-拉伸1', '切除-拉伸1', '切除-拉伸2', '阵列(圆周)1']
+expect vol ~ 107574.4 got 107574.42

@@ -1,0 +1,2 @@
+# 证据清单按 LF 归一化文本计算 SHA256；禁止 Windows autocrlf 改写工作区换行
+evidence/** text eol=lf

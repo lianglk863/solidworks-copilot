@@ -35,16 +35,29 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# 上界为实测兼容边界：build123d 0.15 绑定 nanocct，与 cadquery-ocp 8.x 的 OCP
+# Transfer() 签名/对象不兼容，导致 50 项测试失败；0.13.x + OCP 7.9/8.0 实测全通过。
 cad = [
-  "cadquery-ocp>=7.7",
-  "build123d>=0.13",
+  "cadquery-ocp>=7.9,<8.1",
+  "build123d>=0.13,<0.14",
   "trimesh>=4.0",
   "opencv-python-headless>=4.8",
   "svglib>=1.5",
   "svgelements>=1.9",
 ]
-dev = ["pytest>=8.0"]
-all = ["solidworks-copilot[cad,dev]"]
+# 全量离线测试需要几何依赖（多个测试模块顶部导入 OCP/build123d），故 dev 一并声明。
+dev = [
+  "pytest>=8.0",
+  "cadquery-ocp>=7.9,<8.1",
+  "build123d>=0.13,<0.14",
+  "trimesh>=4.0",
+  "opencv-python-headless>=4.8",
+  "svglib>=1.5",
+  "svgelements>=1.9",
+]
+# GPU 契约单测依赖 torch；未安装时该用例由 pytest.importorskip 显式跳过。
+gpu = ["torch>=2.2"]
+all = ["solidworks-copilot[cad,dev,gpu]"]
 
 [project.urls]
 Homepage = "https://github.com/lianglk863/solidworks-copilot"

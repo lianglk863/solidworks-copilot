@@ -1,4 +1,5 @@
-✓ main Tier1 cross-platform headless gate · 52765051579
-✓ v36-gate (windows-latest) in 2m36s (ID 163315250158)
-✓ v36-gate (ubuntu-latest) in 1m25s (ID 163315250485)
-✓ v36-gate (macos-latest) in 7m22s (ID 163315250830)
+✓ main Tier1 cross-platform headless gate · 52913683355 (HEAD c0b0c39, V4.3.0)
+✓ v36-gate (windows-latest) in 2m41s success
+✓ v36-gate (ubuntu-latest) in 1m35s success
+✓ v36-gate (macos-latest) in 7m3s success
+历史记录：V4.2.0 run 52765051579（HEAD 9089a22）三平台全绿

@@ -169,7 +169,9 @@ def test_v42_evidence_manifest_and_repo_relative_paths():
     man = json.load(open(os.path.join(ev, "MANIFEST.json"), encoding="utf-8"))
     assert man["files"]
     for nm, h in man["files"].items():
-        assert hashlib.sha256(open(os.path.join(ev, nm), "rb").read()).hexdigest() == h, nm
+        # Windows core.autocrlf=true 会把 checkout 文本变为 CRLF；按 LF 归一化校验
+        raw = open(os.path.join(ev, nm), "rb").read().replace(b"\r\n", b"\n")
+        assert hashlib.sha256(raw).hexdigest() == h, nm
     m = capabilities.matrix()
     v42_ids = ("model.polygon_slot", "model.circular_pattern", "model.move_copy_body",
                "export.assembly_step_merge", "input.b123d_dual_backend",

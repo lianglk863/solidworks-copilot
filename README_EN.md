@@ -23,7 +23,12 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[cad,dev]"
 ```
 
-Runtime data (`capabilities.yaml`, `knowledge/kb.json`, `rules/`, `standards/`) is resolved from the source tree. **Use editable install (`pip install -e .`) only**; a plain wheel is not guaranteed to include those data files. For offline tests only, `pip install -e ".[dev]"` is sufficient.
+Runtime data (`capabilities.yaml`, `knowledge/kb.json`, `rules/`, `standards/`) is resolved from the source tree. **Use editable install (`pip install -e .`) only**; a plain wheel is not guaranteed to include those data files.
+
+Dependency bounds (verified empirically; do not remove the upper bounds):
+- `build123d>=0.13,<0.14` and `cadquery-ocp>=7.9,<8.1`: build123d 0.15 binds nanocct and is incompatible with OCP 8.x, causing 50 test failures.
+- The full offline suite imports OCP / build123d at module top level in several test files: `pip install -e ".[dev]"` includes those geometry dependencies; `pip install -e ".[cad,dev]"` is the recommended command.
+- The GPU contract test requires `pip install -e ".[gpu]"` (torch); without torch it is explicitly skipped via `pytest.importorskip`.
 
 Optional external runtimes (each fails closed when absent):
 - SOLIDWORKS 2023 COM (native feature tree, assembly STEP merge)
@@ -89,7 +94,7 @@ Requirement / declarative plan
 | `capabilities.yaml` / `.json` | Capability matrix (YAML source, JSON mirror via `python capabilities.py export`) |
 | `knowledge/` | 83 standards/process entries with content hashes and human-review status |
 | `benchmarks/` | Tolerance-chain, hit-rate, and calibration benchmarks |
-| `tests/` | Offline deterministic tests and contract checks (291 passed) |
+| `tests/` | Offline deterministic tests and contract checks (302 collected; asset/GPU-dependent cases skip cleanly) |
 | `docs/` | Architecture, evidence index, license audit, topic guides |
 | `examples/` | Quickstart script and archived grain-silo customer pipeline |
 | `archive/` | One-off scripts and historical verification reports (not the entry point) |
@@ -111,7 +116,7 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Evidence & Reproduction
 
 - Evidence index and reproduction commands: [docs/EVIDENCE.md](docs/EVIDENCE.md)
-- Full offline regression: `python -m pytest -q` (291 passed)
+- Full offline regression: `python -m pytest -q` (302 collected; asset/GPU cases skip by environment)
 - Cross-platform CI: `Tier1 cross-platform headless gate` (6 portable checks on each of ubuntu / windows / macos, all green)
 - Capability contract: `python capabilities.py check`
 

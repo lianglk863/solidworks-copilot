@@ -17,6 +17,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EV = os.path.join(ROOT, "evidence", "v4.2.0")
 
 
+def sha256_lf(path):
+    """按 LF 归一化文本计算 SHA256，兼容 Windows core.autocrlf=true 的 checkout。"""
+    return hashlib.sha256(io.open(path, "rb").read().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def main():
     man = json.load(io.open(os.path.join(EV, "MANIFEST.json"), encoding="utf-8"))
     bad = []
@@ -25,7 +30,7 @@ def main():
         if not os.path.isfile(p):
             bad.append("missing: %s" % nm)
             continue
-        got = hashlib.sha256(io.open(p, "rb").read()).hexdigest()
+        got = sha256_lf(p)
         if got != h:
             bad.append("sha mismatch: %s" % nm)
     sys.path.insert(0, ROOT)

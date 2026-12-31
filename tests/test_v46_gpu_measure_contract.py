@@ -11,6 +11,8 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
+import pytest
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
@@ -118,7 +120,7 @@ def test_measure_sends_server_contract_and_reads_error_flags(tmp_path):
 
 def test_server_empty_output_and_success_report_neural_flag():
     srv = _load("cadrecode_server_t2", os.path.join("tools", "cadrecode", "server.py"))
-    import torch
+    torch = pytest.importorskip("torch")
 
     class _Tok:
         pad_token_id = 0
