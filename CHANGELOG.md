@@ -79,6 +79,12 @@
 - 远端 `ci.yml` 正式上线，安装命令不含 `pymupdf`，锁定 `cadquery-ocp==8.0.1.2.0` / `build123d==0.13.0`，并新增 `evidence/verify.py` 与 `test_v60` 证据清单检查。
 - 首次上线真跑（run `52939996012`）在 ubuntu/macos 的 `portable-suite` 暴露 5 个未列入忽略清单的 FreeCAD 依赖测试文件（`v44/v48/v49/v51/v53`），`docker-isolation` 作业成功；补入忽略清单后重新推送复验。提交 `c6ffd85` 触发 run `52941508707`（`ci.yml`：ubuntu/macos portable-suite + docker-isolation 全 success）与 run `52941508669`（`tier1_cross_platform.yml`：三平台 v36-gate 全 success），无 `pymupdf` 安装项。
 
+### macOS portable-suite 排查与单源命令（2026-12-31 追加）
+
+- **实证**：CI `macos-latest`（macos-26-arm64 / Python 3.12.10 arm64）的 `portable-suite` 在 run `52941508707`、`52943978539` 均 success（含 8 项 `--ignore` 与 `SWCOPILOT_STEP_PYTHON` 隔离 venv）。本机跑不了的根因是复现条件与 CI 不一致：README/`docs/EVIDENCE.md` 此前只给 `python -m pytest -q`（全量，含 8 个强依赖 FreeCAD 1.1 无头运行时的文件，macOS 无 FreeCAD 时报 `FREECAD_RUNTIME_MISSING`），且未写 SimpleCADAPI 隔离 venv 与 macOS 平台前提。
+- **平台前提**：`simplecadapi==2.3.0.post1` 与 `torch==2.14.1` 的 macOS wheel 仅 `macosx_14_0_arm64`（Apple Silicon + macOS 14+，cp310–cp313），Intel Mac 或 macOS <14 无预编译 wheel。
+- **单源命令**：`cli.py` 新增 `PORTABLE_IGNORE` 与 `swcopilot portable-suite`（`--info` 输出忽略清单与 STEP 后端诊断，额外参数透传 pytest）；`ci.yml` 改为调用 `python -m cli portable-suite`，README/EN 与 `docs/EVIDENCE.md` 同步补齐 macOS 复现步骤。顺带修正 `cli.py::CAD_MODULES` 中已移除的 `fitz` 为 `svgelements`。
+
 ## [4.2.0 五维未达标清单逐项补全] — 2026-12-30
 
 - **新增（建模与导出，维度4）**：`pipeline/sw_build.py` `FEATURE_TYPES` 10→14：`polygon`（`ISketchManager.CreatePolygon`）、`slot`（`CreateSketchSlot`）、`circular_pattern`（`FeatureCircularPattern4`，Spacing 为总张角弧度；种子 mark 4、轴边 mark 1；圆边无顶点时用 `ICurve.CircleParams` 定位轴）、`move_copy_body`（`InsertMoveCopyBody2`，实体用 `AddSelectionListObject`）。新增 `pipeline/sw_assembly_step.py`（逐零件 `SaveAs3` + `Transform2.ArrayData` + OCP `BRepBuilderAPI_Transform`/`TopoDS_Compound` + AP214 + `BRepGProp` 体积比对；`auto_release_allowed=False`），`sw_export` 对 `.SLDASM + step/stp` 路由到装配合并（IGES/STL 仍 `ASSEMBLY_EXPORT_REFUSED`）。`pipeline/drawing_edit.py` `OPS` 4→12（新增 text/line/circle/arc/polyline/centerline/center_mark/linear_dim/move/rotate/copy/delete）；新增 `pipeline/dwg_edit.py`（ODA File Converter，缺失返回 `DWG_CONVERTER_MISSING`）。

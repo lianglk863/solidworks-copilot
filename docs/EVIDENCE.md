@@ -19,8 +19,15 @@ swcopilot-doctor
 # 1) 校验证据清单 + 版本一致性 + 能力契约 + 核心离线测试
 python evidence/verify.py
 
-# 2) 全量离线回归（302 项收集；干净环境 279 passed / 23 skipped / 0 failed）
+# 2) 全量离线回归（302 项收集；干净环境 279 passed / 23 skipped / 0 failed；
+#    需要 FreeCAD 1.1 无头运行时，否则其中 8 个文件报 FREECAD_RUNTIME_MISSING）
 python -m pytest -q
+
+# 2a) 跨平台可移植子集（macOS / 干净 Linux 无 FreeCAD 时使用；与 CI 单源一致）
+python -m cli portable-suite --info
+swcopilot portable-suite
+# macOS 前提：Apple Silicon + macOS 14+（simplecadapi / torch wheel 仅 macosx_14_0_arm64），
+# 并另建 SimpleCADAPI 隔离 venv 后设置 SWCOPILOT_STEP_PYTHON，详见 README「2.1 跨平台可移植测试集」
 
 # 3) V4.2 五维补全 15 项
 python -m pytest -q tests/test_v59_five_dim_closure.py

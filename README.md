@@ -47,6 +47,30 @@ swcopilot-doctor          # 或 python cli.py doctor
 
 如实输出核心依赖、可选 CAD 依赖、SolidWorks 版本、ODA/CalculiX/FreeCAD 状态与能力矩阵统计。核心依赖不齐返回退出码 1。
 
+### 2.1 跨平台可移植测试集（macOS / Linux / Windows）
+
+`python -m pytest -q` 是全量离线回归，**需要 FreeCAD 1.1 无头运行时**（8 个测试文件强依赖 `FreeCAD/Part/Sketcher/Spreadsheet/TechDraw`）。macOS 或干净 Linux 上直接跑全量会在这些文件报 `FREECAD_RUNTIME_MISSING`，应改跑可移植子集：
+
+```bash
+python -m cli portable-suite --info   # 查看忽略清单与 STEP 后端诊断
+swcopilot portable-suite              # 与 CI 完全同一条命令（单源清单：cli.py::PORTABLE_IGNORE）
+```
+
+macOS 本机需满足以下平台前提（与 GitHub Actions `macos-latest` 一致）：
+
+1. **Apple Silicon + macOS 14+**：`simplecadapi==2.3.0.post1` 与 `torch==2.14.1` 的 macOS wheel 仅提供 `macosx_14_0_arm64`（Python 3.10–3.13 均有）。Intel Mac 或 macOS <14 没有预编译 wheel，从源码构建大概率失败。
+2. **依赖上界**：按主安装命令锁 `build123d>=0.13,<0.14` / `cadquery-ocp>=7.9,<8.1`，否则会漂到 build123d 0.15 + OCP 8.x 引发 50 项失败。
+3. **SimpleCADAPI 隔离 venv**（STEP 复测后端，不能与主环境 OCP 混装）：
+
+```bash
+python -m venv .venv_scapi
+.venv_scapi/bin/python -m pip install "simplecadapi==2.3.0.post1"
+export SWCOPILOT_STEP_PYTHON="$(pwd)/.venv_scapi/bin/python"
+swcopilot portable-suite
+```
+
+`SWCOPILOT_STEP_PYTHON` 未设置时命令仍可运行，但 STEP 复测相关用例按 fail-closed 跳过/报错，先跑 `--info` 确认。若需在 macOS 上跑那 8 个 FreeCAD 文件，须先安装 FreeCAD 1.1 并设置 `FREECAD_HOME` / `FREECAD_PYTHON`。
+
 ### 3. 不连 SolidWorks 先跑通一条链路
 
 ```bash

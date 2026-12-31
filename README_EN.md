@@ -47,6 +47,30 @@ swcopilot-doctor          # or: python cli.py doctor
 
 Reports core dependencies, optional CAD dependencies, SolidWorks revision, ODA/CalculiX/FreeCAD status, and capability-matrix consistency. Exit code 1 when core dependencies are missing.
 
+### 2.1 Cross-platform portable suite (macOS / Linux / Windows)
+
+`python -m pytest -q` is the **full** offline regression and **requires FreeCAD 1.1 headless** (8 test files hard-import `FreeCAD/Part/Sketcher/Spreadsheet/TechDraw`). On macOS or a clean Linux host it fails with `FREECAD_RUNTIME_MISSING` in those files; run the portable subset instead:
+
+```bash
+python -m cli portable-suite --info   # print the ignore list and STEP backend diagnosis
+swcopilot portable-suite              # identical to CI (single source: cli.py::PORTABLE_IGNORE)
+```
+
+macOS prerequisites (matching GitHub Actions `macos-latest`):
+
+1. **Apple Silicon + macOS 14+**: `simplecadapi==2.3.0.post1` and `torch==2.14.1` publish macOS wheels only for `macosx_14_0_arm64` (Python 3.10–3.13). Intel Macs and macOS <14 have no prebuilt wheel; source builds typically fail.
+2. **Upper bounds**: keep `build123d>=0.13,<0.14` / `cadquery-ocp>=7.9,<8.1` from the install command; otherwise build123d 0.15 + OCP 8.x causes 50 failures.
+3. **SimpleCADAPI isolated venv** (STEP re-verification backend; must not be mixed with the main OCP environment):
+
+```bash
+python -m venv .venv_scapi
+.venv_scapi/bin/python -m pip install "simplecadapi==2.3.0.post1"
+export SWCOPILOT_STEP_PYTHON="$(pwd)/.venv_scapi/bin/python"
+swcopilot portable-suite
+```
+
+Without `SWCOPILOT_STEP_PYTHON`, the command still runs but STEP re-verification cases fail closed; check `--info` first. To run the 8 FreeCAD-dependent files on macOS, install FreeCAD 1.1 and set `FREECAD_HOME` / `FREECAD_PYTHON`.
+
 ### 3. Run an offline end-to-end example
 
 ```bash

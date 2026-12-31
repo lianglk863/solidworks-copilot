@@ -1,17 +1,19 @@
 # -*- coding: utf-8 -*-
 """SolidWorks Copilot 统一命令行入口（V4.3）。
 
-    swcopilot doctor          # 环境自检：如实报告可用/缺失，不伪造能力
-    swcopilot version         # 版本与能力矩阵统计
-    swcopilot panel [--mock]  # 启动本机面板（server.py）
-    swcopilot mcp             # 启动 MCP stdio 服务
-    swcopilot selftest        # 只读真机自检
+    swcopilot doctor            # 环境自检：如实报告可用/缺失，不伪造能力
+    swcopilot version           # 版本与能力矩阵统计
+    swcopilot portable-suite    # 跨平台可移植测试集（单源忽略清单，macOS/Linux/Windows 通用）
+    swcopilot panel [--mock]    # 启动本机面板（server.py）
+    swcopilot mcp               # 启动 MCP stdio 服务
+    swcopilot selftest          # 只读真机自检
 """
 import argparse
 import importlib.util
 import json
 import os
 import runpy
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -19,7 +21,20 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 CORE_MODULES = ("yaml", "ezdxf", "numpy", "shapely", "flask", "reportlab", "pypdf")
-CAD_MODULES = ("OCP", "build123d", "trimesh", "cv2", "svglib", "fitz")
+CAD_MODULES = ("OCP", "build123d", "trimesh", "cv2", "svglib", "svgelements")
+# 跨平台可移植测试集唯一忽略清单：下列文件依赖 FreeCAD 1.1 无头运行时
+# （FreeCAD/Part/Sketcher/Spreadsheet/TechDraw），在 macOS / 干净 Linux CI 上不可用。
+# CI 与本地复现统一调用 `swcopilot portable-suite`，避免两处清单漂移。
+PORTABLE_IGNORE = (
+    "tests/test_v36_tier1_gate.py",
+    "tests/test_v43_gap_closure.py",
+    "tests/test_v44_assembly_sandbox.py",
+    "tests/test_v45_sandbox_feature.py",
+    "tests/test_v48_sketch_translator.py",
+    "tests/test_v49_assembly_deepening.py",
+    "tests/test_v51_concentric_mate.py",
+    "tests/test_v53_advanced_mates.py",
+)
 
 
 def _has_module(name):
@@ -111,22 +126,57 @@ def doctor_main(argv=None):
     return 0 if r["ok"] else 1
 
 
+def portable_suite_info():
+    env_py = os.environ.get("SWCOPILOT_STEP_PYTHON")
+    default_py = os.path.join(ROOT, "venvs", "simplecadapi", "bin" if os.name != "nt" else "Scripts", "python")
+    return {
+        "ignore": list(PORTABLE_IGNORE),
+        "swcopilot_step_python": env_py,
+        "default_step_python_exists": os.path.isfile(default_py),
+        "step_backend_ready": bool(env_py and os.path.isfile(env_py)) or os.path.isfile(default_py),
+    }
+
+
+def portable_suite(argv=None):
+    """运行跨平台可移植测试集；额外参数原样透传给 pytest。"""
+    ap = argparse.ArgumentParser(prog="swcopilot portable-suite")
+    ap.add_argument("--info", action="store_true", help="打印忽略清单与 STEP 后端诊断，不跑测试")
+    a, extra = ap.parse_known_args(argv)
+    info = portable_suite_info()
+    if a.info:
+        print(json.dumps(info, ensure_ascii=False, indent=2))
+        return 0
+    if not info["step_backend_ready"]:
+        sys.stderr.write(
+            "[diagnostic] 未检测到 SimpleCADAPI 隔离 venv（SWCOPILOT_STEP_PYTHON 或 venvs/simplecadapi）；"
+            "STEP 复测相关用例将按 fail-closed 处理，详见 docs/EVIDENCE.md。\n")
+    cmd = [sys.executable, "-m", "pytest", "tests", "-q", "-p", "no:cacheprovider"]
+    cmd += ["--ignore=" + p for p in PORTABLE_IGNORE]
+    cmd += extra
+    return subprocess.call(cmd, cwd=ROOT)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="swcopilot", description="SolidWorks Copilot CLI")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("doctor", help="环境自检（如实报告可用/缺失）")
     sub.add_parser("version", help="版本与能力统计")
+    ps = sub.add_parser("portable-suite", help="跨平台可移植测试集（忽略 FreeCAD 依赖文件）")
+    ps.add_argument("--info", action="store_true", help="打印忽略清单与 STEP 后端诊断，不跑测试")
+    ps.add_argument("pytest_args", nargs=argparse.REMAINDER, help="原样透传给 pytest 的额外参数")
     p = sub.add_parser("panel", help="启动本机面板")
     p.add_argument("--mock", action="store_true", help="MOCK 预览模式（不连接 SolidWorks）")
     sub.add_parser("mcp", help="启动 MCP stdio 服务")
     sub.add_parser("selftest", help="只读真机自检")
-    a = ap.parse_args(argv)
+    a, unknown = ap.parse_known_args(argv)
     if a.cmd == "doctor":
         return doctor_main([])
     if a.cmd == "version":
         r = doctor()
         print("solidworks-copilot %s | capabilities %s" % (r["version"], r["capabilities"]))
         return 0
+    if a.cmd == "portable-suite":
+        return portable_suite((["--info"] if a.info else []) + a.pytest_args + unknown)
     if a.cmd == "panel":
         sys.argv = [os.path.join(ROOT, "server.py")] + (["--mock"] if a.mock else [])
         runpy.run_path(os.path.join(ROOT, "server.py"), run_name="__main__")
