@@ -62,7 +62,7 @@
 - **可复现性**：6 份真机/CI 日志脱敏入库 `evidence/v4.2.0/` + `MANIFEST.json` SHA256；`docs/EVIDENCE.md` 列复现命令；6 条 V4.2 verified 能力 evidence 改为仓库相对路径；新增 `evidence/verify.py`（清单/版本/契约/离线测试）与 `tests/test_v60_adversarial_oracles.py` 11 项独立预言机测试（解析几何/OCP 体积、受保护实体攻击、40 组畸形计划 fuzz、NaN/零方差样本、审计篡改、11 项受限许可 fail-closed、证据 SHA256、知识审阅包署名校验）。对抗测试暴露并修复 `pipeline/measured_samples.py::validate_samples` 对直接传入 NaN/±inf/非正数值未拒绝的缺口。
 - **合规与审核**：实测依赖元数据发现 `PyMuPDF` 为 AGPL-3.0/Artifex 双许可且全库 0 import，已从 `pyproject.toml [cad]` 移除（`.github/workflows/tier1_cross_platform.yml` 仍装它，因缺 `workflow` scope 待授权后删）；新增 `docs/LICENSE_AUDIT.md` 与 `tools/license_audit.py`（15 包元数据白名单 + 11 项受限 fail-closed，记录 `svglib` LGPLv3 条件义务）；`pipeline/knowledge_review.py` 新增 `make_packet` / `import_decisions`（离线审阅工作单 + CSV 决策表，未署名/指纹过期拒绝，具名后逐条走 provenance 自动备份）。
 - **发布治理**：`tools/version_check.py` 单源版本一致性门禁；`VERSION`/pyproject/能力矩阵/`agent_mcp`/`gated_pipeline` 同步 4.3.0；GitHub 仓库补 description 与 11 个 topics。
-- **测试与边界**：全量 `302 passed`（291 + 11 对抗测试）；`evidence/verify.py`、`tools/version_check.py`、`tools/license_audit.py` 全 PASS。仍保留：0 stars/0 forks、SW 仅 2023 真机、CI 仅 6 项可移植门禁、`.github/workflows/ci.yml` 未推（缺 `workflow` scope）、现场 ≥30 条实测样本与 83 条知识人工审核、ODA/PLM 外部依赖及商用前法务复核。
+- **测试与边界**：全量 `302 passed`（291 + 11 对抗测试）；`evidence/verify.py`、`tools/version_check.py`、`tools/license_audit.py` 全 PASS；远端提交 `4d7ed1e` 触发 Actions run `52911019480`（macOS 首次 runner 15m 超时，`gh run rerun --failed` 后 5m37s 通过），三平台全绿。仍保留：0 stars/0 forks、SW 仅 2023 真机、CI 仅 6 项可移植门禁、`.github/workflows/ci.yml` 未推（缺 `workflow` scope）、现场 ≥30 条实测样本与 83 条知识人工审核、ODA/PLM 外部依赖及商用前法务复核。
 
 ## [4.2.0 五维未达标清单逐项补全] — 2026-12-30
 
